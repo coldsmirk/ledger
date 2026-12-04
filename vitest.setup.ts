@@ -25,4 +25,7 @@ class ResizeObserverStub {
 }
 
 vi.stubGlobal("ResizeObserver", ResizeObserverStub);
-HTMLElement.prototype.scrollIntoView = vi.fn();
+
+if (typeof HTMLElement !== "undefined") {
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+}

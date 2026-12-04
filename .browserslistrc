@@ -1,0 +1,11 @@
+# Browser floor for @coldsmirk/ledger-mantine (docs/getting-started.md, docs/architecture.md).
+# Narrowest support across Mantine 9 (Chrome/Edge 108+, Firefox 101+, Safari/iOS 15.4+;
+# color-mix() 111/113/16.2), TanStack Table v9 & Virtual v3 (evergreen), @dnd-kit 0.5
+# (Pointer Events + feature-detected Popover/adoptedStyleSheets), and ledger's own CSS
+# (@layer 99/97/15.4, :has() 105/121/15.4, color-mix() 111/113/16.2), aligned with
+# Baseline Widely Available (Safari/iOS 16.4+) and Firefox 128 ESR.
+chrome >= 111
+edge >= 111
+firefox >= 128
+safari >= 16.4
+ios_saf >= 16.4

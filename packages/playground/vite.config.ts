@@ -3,6 +3,9 @@ import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+import { readBrowserFloorTargets } from "../../browser-floor.ts";
+
+const BROWSER_FLOOR_TARGETS = readBrowserFloorTargets();
 const fromHere = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
 
 export default defineConfig({
@@ -23,6 +26,8 @@ export default defineConfig({
     port: 5330
   },
   build: {
+    target: BROWSER_FLOOR_TARGETS,
+    cssTarget: BROWSER_FLOOR_TARGETS,
     rolldownOptions: {
       output: {
         // The libraries every page runs on, each a chunk of its own: none crosses the 500 kB the

@@ -8,7 +8,7 @@
     "build": "vite build",
     "clean": "rimraf dist",
     "dev": "vite",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc -b tsconfig.test.json"
   },
   "dependencies": {
     "@coldsmirk/ledger-mantine": "workspace:^",

@@ -1,8 +1,11 @@
 import { defineConfig } from "tsdown";
 
+import { readBrowserFloorTargets } from "../../browser-floor.ts";
+
 export default defineConfig({
   entry: ["src/index.ts", "src/locales.ts"],
   format: ["esm", "cjs"],
+  target: readBrowserFloorTargets(),
   dts: true,
   fixedExtension: false,
   sourcemap: true,

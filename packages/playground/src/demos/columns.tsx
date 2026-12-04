@@ -1,3 +1,5 @@
+import type { UseDataTableOptions } from "@coldsmirk/ledger-mantine";
+
 import type { Person } from "../data";
 
 /**
@@ -63,10 +65,10 @@ export function StatusBadge({ status }: { status: Person["status"] }) {
 
 const helper = createColumnHelper<Person>();
 
-export function usePersonColumns() {
+export function usePersonColumns(): UseDataTableOptions<Person>["columns"] {
   const t = useCopy(copy);
 
-  return useMemo(() => [
+  return useMemo<UseDataTableOptions<Person>["columns"]>(() => [
     helper.accessor("name", {
       header: t.name,
       size: 120,

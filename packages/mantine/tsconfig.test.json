@@ -1,0 +1,7 @@
+{
+  "extends": "../../tsconfig.node.json",
+  "references": [
+    { "path": "." }
+  ],
+  "include": ["src/**/*.test.ts", "src/**/*.test.tsx"]
+}
