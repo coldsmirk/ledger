@@ -93,8 +93,9 @@ function normalizeColumnPinning(value: unknown): unknown {
   }
 
   const start = new Set(value.start);
+  const end = [...new Set(value.end)].filter(id => !start.has(id));
 
-  return { end: [...new Set(value.end).difference(start)], start: [...start] };
+  return { end, start: [...start] };
 }
 
 /**

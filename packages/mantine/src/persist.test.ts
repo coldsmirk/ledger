@@ -286,4 +286,43 @@ describe("persisted column pinning", () => {
     // The same column twice — on one side or on both — would be drawn twice.
     expect(restored.columnPinning).toEqual({ end: ["city"], start: ["name", "age"] });
   });
+
+  it("resolves overlap without ES2025 Set methods", () => {
+    const es2025SetMethods = [
+      "difference",
+      "intersection",
+      "union",
+      "symmetricDifference",
+      "isSubsetOf",
+      "isSupersetOf",
+      "isDisjointFrom"
+    ] as const;
+    const spies = es2025SetMethods.map(method => vi.spyOn(Set.prototype, method).mockImplementation(() => {
+      throw new TypeError(`ES2025 Set.prototype.${method} is unavailable on the browser floor.`);
+    }));
+
+    try {
+      const storage = storageStub({
+        "ledger:demo": JSON.stringify({
+          columnPinning: { start: ["name", "name", "age"], end: ["age", "city", "city"] }
+        })
+      });
+
+      const restored = readPersistedState({
+        key: "demo",
+        slices: ["columnPinning"],
+        storage
+      });
+
+      expect(restored.columnPinning).toEqual({ end: ["city"], start: ["name", "age"] });
+
+      for (const spy of spies) {
+        expect(spy).not.toHaveBeenCalled();
+      }
+    } finally {
+      for (const spy of spies) {
+        spy.mockRestore();
+      }
+    }
+  });
 });
