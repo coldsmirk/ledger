@@ -3,6 +3,7 @@ import type { Virtualizer } from "@tanstack/react-virtual";
 import type { MouseEvent, ReactNode, RefObject } from "react";
 
 import type { RowReorderTarget } from "./row-reorder";
+import type { ScrollSnapshotData } from "./scroll-snapshot";
 import type { Cell, ColumnDef, DataTableInstantEditRenderer, Row, TableInstance } from "./types";
 import type { ColumnWindowView, RenderedCol } from "./use-column-window";
 
@@ -16,7 +17,7 @@ import type { ColumnWindowView, RenderedCol } from "./use-column-window";
 import { ActionIcon, Button, Loader, Table as MantineTable, Skeleton } from "@mantine/core";
 import { flexRender } from "@tanstack/react-table";
 import { measureElement, useVirtualizer } from "@tanstack/react-virtual";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useReducer, useState } from "react";
 
 import { columnHeaderText, EXPANDER_COLUMN_ID, isInternalColumn, ROW_DRAG_COLUMN_ID, SELECTION_COLUMN_ID } from "./build-columns";
 import { canEditCell, CellEditor, RowCellEditor } from "./cell-editor";
@@ -26,6 +27,7 @@ import { mergeElementProps, resolveElementProps } from "./element-props";
 import { warnOnce } from "./env";
 import { endsTextSelection, isOwnEvent } from "./interactive";
 import { pinnedCellStyle, pinnedEdge } from "./pinning";
+import { resolveInitialVirtualRestore } from "./scroll-snapshot";
 import { SIZES } from "./size";
 import { syncTruncationTitle } from "./truncate";
 import { renderedCols, windowRowCells, withFillerCell } from "./use-column-window";
@@ -826,6 +828,10 @@ export interface TableBodyProps {
   table: TableInstance<any>;
   virtualization: VirtualizationConfig | null;
   /**
+   * Validated mount-only scroll snapshot; applied once to the rows present at mount.
+   */
+  initialScroll: ScrollSnapshotData | null;
+  /**
    * The live column window (docs/virtualization.md#column-virtualization) — `null` renders
    * every visible leaf column.
    */
@@ -853,6 +859,7 @@ export interface TableBodyProps {
 export function TableBody({
   table,
   virtualization,
+  initialScroll,
   columnWindow,
   filler,
   viewportRef,
@@ -935,6 +942,13 @@ export function TableBody({
   );
   const estimateHeight = virtualization?.estimateHeight ?? DEFAULT_ESTIMATED_ROW_HEIGHT;
   const estimateSize = useCallback(() => estimateHeight, [estimateHeight]);
+  const [initialRestore] = useState(() => virtualization === null
+    ? null
+    : resolveInitialVirtualRestore(
+        initialScroll,
+        centerDisplayRows.map(row => row.key),
+        estimateHeight
+      ));
 
   const virtualizer = useVirtualizer({
     count: centerDisplayRows.length,
@@ -942,6 +956,11 @@ export function TableBody({
     estimateSize,
     getItemKey,
     getScrollElement: () => viewportRef.current,
+    ...initialRestore !== null && {
+      initialMeasurementsCache: initialRestore.measurements,
+      initialOffset: initialRestore.offset,
+      ...initialRestore.rect !== undefined && { initialRect: initialRestore.rect }
+    },
     measureElement: measureRow,
     overscan: virtualization?.overscan ?? DEFAULT_OVERSCAN,
     // The upstream React 19 compatibility setting: with it on, a row measured as its ref
@@ -953,7 +972,10 @@ export function TableBody({
 
   const virtualEnabled = virtualization !== null;
 
-  useEffect(() => {
+  // Layout effect so the parent's imperative handle sees the live virtualizer before any parent
+  // `useLayoutEffect` runs on mount, and still sees it while a parent `useLayoutEffect` cleanup
+  // captures a scroll snapshot on unmount.
+  useLayoutEffect(() => {
     onVirtualizerChange(virtualEnabled ? virtualizer : null);
 
     return () => onVirtualizerChange(null);

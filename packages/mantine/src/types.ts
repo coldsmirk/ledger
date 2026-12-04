@@ -39,6 +39,7 @@ import type { ReactNode } from "react";
 
 import type { DataTableElementProps } from "./element-props";
 import type { LedgerFeatures } from "./ledger-features";
+import type { DataTableScrollSnapshot } from "./scroll-snapshot";
 
 /**
  * TanStack's table instance (the enriched React shape: `state`, `Subscribe`, `FlexRender`),
@@ -501,6 +502,17 @@ export interface DataTableHandle<TData extends RowData> {
    * window is not rendering is still reachable. Pinned columns are already in view; a no-op.
    */
   scrollToColumn: (columnId: string, options?: DataTableScrollOptions) => void;
+  /**
+   * Captures an opaque, plain-data snapshot of the table's scroll offsets and measured virtualized
+   * row heights for restoration via `<DataTable initialScroll={snapshot} />`
+   * ([virtualization.md](../docs/virtualization.md#restoring-scroll-position)).
+   *
+   * Call while the table is still mounted — for example before navigating away, or in a parent
+   * component's `useLayoutEffect` cleanup (a passive `useEffect` cleanup runs after the table's
+   * DOM has already unmounted, where this returns `null`). On remount, `initialScroll` is applied
+   * once to the rows the table mounts with; rows that arrive later are not scrolled to.
+   */
+  getScrollSnapshot: () => DataTableScrollSnapshot | null;
   /**
    * Cell mode requires `columnId`; row mode takes the id of any editable column to focus, or
    * none.

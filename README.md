@@ -20,7 +20,7 @@ Mantine deliberately ships no data grid; the community options either reimplemen
 - **Rows** — selection (multi/single, shift ranges, selection bar), master–detail expansion, tree data, grouping with aggregation, row pinning, and drag or keyboard row reordering.
 - **Columns** — pinning, resizing, drag reordering, visibility with a ready-made columns panel, and header groups.
 - **Inline editing** — cell- and row-level editing with validation, async commits, and a full keyboard map.
-- **Virtualization** — row and column virtualization on real `<table>` markup, infinite loading, and imperative `scrollToRow` / `scrollToColumn`.
+- **Virtualization** — row and column virtualization on real `<table>` markup, infinite loading, imperative `scrollToRow` / `scrollToColumn`, and mount-time scroll restoration (`getScrollSnapshot` / `initialScroll`).
 - **Composition** — a sugar component for ordinary pages, a `useDataTable` hook that returns the bare TanStack `Table` instance, and compound components (`DataTable.Search`, `.ColumnsPanel`, `.Pagination`, `.SelectionBar`) for page-owned toolbars.
 - **Accessibility and i18n** — an explicit ARIA table structure, announced state changes, and every user-visible string flowing through `labels` (English defaults, `zhCN` preset included).
 

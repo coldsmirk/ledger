@@ -91,3 +91,39 @@ Two row methods rather than one parameter accepting `string | number`: `getRowId
 Virtualized tables resolve the row through the **center** display-row list and delegate to the virtualizer; a top/bottom pinned target is already mounted at its edge and does not scroll. Non-virtualized tables fall back to `scrollIntoView`. `scrollToColumn` is pure width-engine math against the visible strip the pinned overlays leave, so a column the window is not rendering is still reachable; a pinned column is already in view and the call is a no-op. `align` is `"start" | "center" | "end" | "auto"` (default `"auto"`). The handle also exposes the raw ScrollArea `viewport` element ([api.md](api.md#imperative-handle)).
 
 For the explicit ARIA table, `aria-rowcount` and `aria-rowindex` describe one logical sequence: header rows, top-pinned data/details, center data/details, bottom-pinned data/details, the infinite loader, then footer rows. A virtual window may omit center DOM rows, but every mounted row keeps its position in that complete sequence.
+
+## Restoring scroll position
+
+To return a table to the exact pixel and row a user left — including virtualized tables with variable row heights — capture an opaque snapshot with `handle.getScrollSnapshot()` before leaving and hand it back via `initialScroll` on remount:
+
+```tsx
+const handle = useRef<DataTableHandle<Person>>(null);
+
+// Capture while the table's DOM is still mounted — either before navigating away
+// or in the parent's `useLayoutEffect` cleanup (a passive `useEffect` cleanup runs
+// after the table has already unmounted, where `getScrollSnapshot()` returns `null`).
+useLayoutEffect(() => {
+  const { current } = handle;
+
+  return () => {
+    const snapshot = current?.getScrollSnapshot() ?? null;
+    if (snapshot !== null) {
+      saveScroll(routeKey, snapshot);
+    }
+  };
+}, [routeKey]);
+
+<DataTable
+  virtualizedRows
+  data={rows}
+  getRowId={row => row.id}
+  handleRef={handle}
+  initialScroll={savedScroll}
+  …
+/>
+```
+
+- **Exact on the first committed frame**: under `virtualizedRows`, the snapshot carries TanStack Virtual's measured row heights (`takeSnapshot()`), vertical offset, and viewport dimensions, feeding `initialOffset`, `initialMeasurementsCache`, and `initialRect` into the virtualizer on mount so the first committed frame lands at the saved row and offset without waiting a frame or re-measuring from estimates. Horizontal `scrollLeft` (mirrored to the header and footer) and non-virtualized vertical scroll are restored before first paint as well.
+- **Mount-only**: `initialScroll` is read once on mount and applied to the rows the table mounts with. Rows that arrive later (for example after an asynchronous fetch when the table mounted empty) are not scrolled to.
+- **Plain data and storage-safe**: a `DataTableScrollSnapshot` is plain JSON-serializable data carrying a shape version, so it survives unmounts, `structuredClone`, `history.state`, and `sessionStorage`. Validate untrusted values read back from storage with `isDataTableScrollSnapshot(value)` rather than casting.
+- **Best-effort, never throws**: snapshots from another shape version, invalid values, stale row measurements, changed columns, or offsets past the end of a shorter dataset are clamped or silently ignored.

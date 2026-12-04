@@ -17,6 +17,7 @@ import type { DataTableContextValue } from "./context";
 import type { DataAttributes, DataTableElementProps } from "./element-props";
 import type { DataTableIcons } from "./icons";
 import type { DataTableLabels } from "./labels";
+import type { DataTableScrollSnapshot } from "./scroll-snapshot";
 import type { VirtualizationConfig } from "./table-body";
 import type {
   Column,
@@ -54,7 +55,7 @@ import {
   useStyles,
   VisuallyHidden
 } from "@mantine/core";
-import { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { isInternalColumn } from "./build-columns";
 import { DataTableColumnsPanel } from "./columns-panel";
@@ -67,6 +68,7 @@ import { resolveLabels } from "./labels";
 import { ledgerCommands } from "./ledger-commands";
 import { DataTablePagination, DEFAULT_PAGE_SIZE_OPTIONS, PaginationBar } from "./pagination-bar";
 import { RowReorderScope, useRowReorder } from "./row-reorder";
+import { captureScrollSnapshot, readScrollSnapshot } from "./scroll-snapshot";
 import { DataTableSearch } from "./search";
 import { DataTableSelectionBar } from "./selection-bar";
 import { DEFAULT_SIZE, SIZES } from "./size";
@@ -244,6 +246,14 @@ export interface DataTableBaseProps<TData extends RowData>
    * stay mounted. Widths are the width engine's exact pixels, so there is nothing to estimate.
    */
   virtualizedColumns?: boolean | { overscan?: number };
+  /**
+   * Mount-only scroll snapshot from an earlier table's `handle.getScrollSnapshot()`
+   * ([virtualization.md](../docs/virtualization.md#restoring-scroll-position)).
+   *
+   * Applied once to the rows the table mounts with (rows arriving later are not scrolled to),
+   * best-effort and clamped when the dataset is shorter or the shape version does not match.
+   */
+  initialScroll?: DataTableScrollSnapshot | null;
   onEndReached?: () => void;
   endReachedOffset?: number;
   loadingMore?: boolean;
@@ -322,7 +332,7 @@ export interface DataTableBaseProps<TData extends RowData>
   icons?: Partial<DataTableIcons>;
 
   /**
-   * Imperative handle: `{ table, viewport, scrollToRow, scrollToIndex, scrollToColumn, startEditing, stopEditing }`.
+   * Imperative handle: `{ table, viewport, scrollToRow, scrollToIndex, scrollToColumn, getScrollSnapshot, startEditing, stopEditing }`.
    */
   handleRef?: Ref<DataTableHandle<TData>>;
 }
@@ -630,6 +640,7 @@ function DataTableCore<TData extends RowData>({
     columnMinSizeFromHeader,
     virtualizedRows,
     virtualizedColumns,
+    initialScroll,
     onEndReached,
     endReachedOffset,
     loadingMore,
@@ -759,6 +770,7 @@ function DataTableCore<TData extends RowData>({
   });
 
   /* ---- virtualization config ---- */
+  const [initialScrollData] = useState(() => readScrollSnapshot(initialScroll));
   const virtualization: VirtualizationConfig | null = virtualizedRows
     ? {
         estimateHeight:
@@ -1091,6 +1103,36 @@ function DataTableCore<TData extends RowData>({
     }
   });
 
+  const initialScrollApplied = useRef(false);
+
+  // Mount-only restoration for horizontal scroll (both modes) and non-virtualized vertical scroll.
+  // Under `virtualizedRows`, vertical scrollTop is handed to TanStack Virtual via `initialOffset`
+  // so the virtual window and viewport start at the same offset in one layout pass.
+  useLayoutEffect(() => {
+    if (initialScrollApplied.current || initialScrollData === null) {
+      return;
+    }
+
+    const element = viewportRef.current;
+
+    if (!element) {
+      return;
+    }
+
+    initialScrollApplied.current = true;
+
+    if (!virtualEnabled && initialScrollData.scrollTop > 0 && rowsLength > 0) {
+      element.scrollTop = initialScrollData.scrollTop;
+    }
+
+    if (initialScrollData.scrollLeft !== 0) {
+      element.scrollLeft = initialScrollData.scrollLeft;
+      mirrorBodyScrollLeft();
+      updateScrollEdges();
+    }
+    // eslint-disable-next-line @eslint-react/exhaustive-deps -- intentionally mount-only against the initial rows
+  }, []);
+
   useEffect(() => {
     updateScrollEdges();
     mirrorBodyScrollLeft();
@@ -1251,6 +1293,11 @@ function DataTableCore<TData extends RowData>({
     }
   );
 
+  const getScrollSnapshot = useCallback(
+    () => captureScrollSnapshot(viewportRef.current, virtualizerRef.current),
+    []
+  );
+
   useImperativeHandle(
     handleRef,
     () => {
@@ -1262,6 +1309,7 @@ function DataTableCore<TData extends RowData>({
         scrollToRow: scrollRowIntoView,
         scrollToIndex: scrollIndexIntoView,
         scrollToColumn: scrollColumnIntoView,
+        getScrollSnapshot,
         startEditing: (rowId, columnId) => {
           const editing = table.options.meta?.ledger?.editing;
 
@@ -1288,7 +1336,7 @@ function DataTableCore<TData extends RowData>({
         }
       };
     },
-    [table, scrollRowIntoView, scrollIndexIntoView, scrollColumnIntoView]
+    [table, scrollRowIntoView, scrollIndexIntoView, scrollColumnIntoView, getScrollSnapshot]
   );
 
   /* ---- active row keyboard (docs/rows.md): the body viewport is the focus stop ---- */
@@ -1719,6 +1767,7 @@ function DataTableCore<TData extends RowData>({
                 <TableBody
                   columnWindow={columnWindow}
                   filler={filler}
+                  initialScroll={initialScrollData}
                   loading={loading === true}
                   loadingMore={loadingMore === true}
                   loadMoreError={loadMoreError ?? false}

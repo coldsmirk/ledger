@@ -34,6 +34,8 @@ export type { LedgerFeatures } from "./ledger-features";
 export { DataTablePagination } from "./pagination-bar";
 
 export type { DataTablePaginationProps } from "./pagination-bar";
+export { isDataTableScrollSnapshot } from "./scroll-snapshot";
+export type { DataTableScrollSnapshot } from "./scroll-snapshot";
 export { DataTableSearch } from "./search";
 export type { DataTableSearchProps } from "./search";
 export { DataTableSelectionBar } from "./selection-bar";
