@@ -19,6 +19,18 @@ Peer dependencies (the host application provides them):
 
 `@tanstack/react-table` and `@tanstack/react-virtual` are **direct dependencies**, not peers — consumers import everything from `@coldsmirk/ledger-mantine` and never from `@tanstack/*`. Everything a table needs (`createColumnHelper`, `flexRender`, every state type) is re-exported from the main entry.
 
+## Browser support
+
+`@coldsmirk/ledger-mantine` supports **Chrome 111+, Edge 111+, Firefox 128+, and Safari / iOS Safari 16.4+** (declared once in `.browserslistrc`).
+
+This floor covers every runtime dependency and stylesheet feature ledger relies on:
+
+- **Mantine 9**: tested on Chrome/Edge 108+, Firefox 101+, and Safari/iOS 15.4+ (`@layer`, `:where()`, `dvh`), with runtime `color-mix()` (Chrome/Edge 111+, Firefox 113+, Safari/iOS 16.2+).
+- **TanStack Table v9, TanStack Virtual v3, and `@dnd-kit` 0.5**: modern evergreen browsers (`ResizeObserver`, `PointerEvent`, with `scrollend`, Popover API, and `adoptedStyleSheets` feature-detected).
+- **ledger's own CSS** (`styles.css`): `@layer` (Chrome/Edge 99+, Firefox 97+, Safari/iOS 15.4+), `:has()` (Chrome/Edge 105+, Firefox 121+, Safari/iOS 15.4+), and runtime `color-mix()` (Chrome/Edge 111+, Firefox 113+, Safari/iOS 16.2+), aligned with Baseline Widely Available (Safari/iOS 16.4+) and Firefox 128 ESR.
+
+Older releases — including Chrome 109 and Firefox 115 ESR — are not supported.
+
 ## Stylesheet
 
 Import the stylesheet once, after Mantine's:

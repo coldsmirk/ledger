@@ -17,6 +17,8 @@ pnpm add @coldsmirk/ledger-mantine
 
 Peer dependencies: `@mantine/core`, `@mantine/dates`, and `@mantine/hooks` `^9.0.0`; `react` and `react-dom` `^19.2.0`; and `dayjs` as required by `@mantine/dates`. `@tanstack/react-table` and `@tanstack/react-virtual` are direct dependencies — everything a table needs is re-exported from the main entry.
 
+**Browser support:** Chrome 111+, Edge 111+, Firefox 128+, and Safari / iOS Safari 16.4+.
+
 Import Mantine's styles and ledger's layered stylesheet once at the application entry point:
 
 ```tsx

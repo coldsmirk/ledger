@@ -14,8 +14,8 @@ ledger is a Mantine-native `<DataTable>` built on TanStack Table v9 (headless ta
 ## Commands
 
 - `pnpm test` — whole Vitest suite once (`vitest run`); `pnpm test:watch` is the iteration loop; `pnpm test:coverage` for coverage. Component specs render under `StrictMode` (parity with real apps — its simulated unmounts caught a live editor bug once).
-- `pnpm typecheck` — root `tsc --noEmit` plus per-package typechecks
-- `pnpm lint:check` / `pnpm lint` — ESLint verify / autofix (sealed `@coldsmirk/eslint-config`, `{ type: "lib", react: true }`, no per-repo overrides)
+- `pnpm typecheck` — root `tsc --noEmit` plus per-package `tsc -b` project-reference typechecks (`tsconfig.browser.json` holds the browser floor `lib` for non-test package `src/`; `tsconfig.node.json` holds Node `>=24` for tests, scripts, and configs)
+- `pnpm lint:check` / `pnpm lint` — ESLint verify / autofix (`@coldsmirk/eslint-config`, `{ type: "lib", react: true }`, plus the browser-floor `eslint-plugin-compat` and post-floor `unicorn` layer over non-test package `src/`, reading `.browserslistrc`)
 - `pnpm lint:css:check` / `pnpm lint:css` — Stylelint on `packages/*/src/**/*.css` (sealed `@coldsmirk/stylelint-config`; mechanically enforces the kebab-case class contract)
 - `pnpm build` — all packages via tsdown; `pnpm clean` removes `dist`
 - `pnpm check:package` — publish hygiene (`publint` + `@arethetypeswrong/cli`) against the packed output

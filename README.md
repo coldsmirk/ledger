@@ -35,6 +35,8 @@ pnpm add @coldsmirk/ledger-mantine
 
 Peer dependencies (provided by the host application): `@mantine/core`, `@mantine/dates`, and `@mantine/hooks` `^9.0.0`; `react` and `react-dom` `^19.2.0`; and `dayjs` as required by `@mantine/dates`. `@tanstack/react-table` and `@tanstack/react-virtual` are direct dependencies — everything a table needs (`createColumnHelper`, `flexRender`, every state type) is re-exported from the main entry.
 
+**Browser support:** Chrome 111+, Edge 111+, Firefox 128+, and Safari / iOS Safari 16.4+ (declared in [`.browserslistrc`](.browserslistrc); see [getting-started.md](docs/getting-started.md#browser-support)).
+
 Import the stylesheet once, after Mantine's:
 
 ```tsx
@@ -108,7 +110,7 @@ Node >= 24, pnpm (see `packageManager`).
 pnpm install
 pnpm test              # vitest, once; test:watch for the loop
 pnpm typecheck         # root config files + every package
-pnpm lint:check        # eslint (sealed @coldsmirk/eslint-config)
+pnpm lint:check        # eslint (@coldsmirk/eslint-config + browser-floor compat check on src)
 pnpm lint:css:check    # stylelint (kebab-case class contract, @coldsmirk/stylelint-config)
 pnpm build             # tsdown, all packages
 pnpm check:package     # publint + arethetypeswrong on the packed output
