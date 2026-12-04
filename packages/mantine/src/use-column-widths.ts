@@ -1,6 +1,7 @@
 import type { RowData } from "@tanstack/react-table";
 
 import type { Column, TableInstance } from "./types";
+import type { AutosizeWidths } from "./use-autosize-widths";
 
 /**
  * The width engine (docs/sizing.md): every visible leaf column resolves to an exact integer
@@ -8,9 +9,12 @@ import type { Column, TableInstance } from "./types";
  * number system — the browser never redistributes anything.
  *
  * Rules, in order:
+ * - a column's minimum is its declared `minSize`, raised to its measured header where it asks
+ * never to be narrower than it (`meta.minSizeFromHeader`) — except under a user's resize, which
+ * the declared bounds alone clamp;
  * - a column with an explicit width (user-resized `columnSizing` entry, else its fitted content
  * width under `meta.autosize`, else the author's `size`, else `defaultColumn.size`) is fixed at
- * that width, clamped to its declared min/max;
+ * that width, clamped to its minimum and its declared max;
  * - a column without one is a grow column with basis `minSize ?? 80`; container surplus is
  * distributed proportionally to the bases (integer floor, remainder in display order), capped
  * by maxSize; when the container is too small every grow column falls back to its basis and the
@@ -40,6 +44,11 @@ export interface ColumnWidthSpec {
    * been measured (`use-autosize-widths.ts`).
    */
   fit: number | undefined;
+  /**
+   * The column's measured header, for a column that asks never to be narrower than it
+   * (`meta.minSizeFromHeader`): a floor under every width but a user's resize.
+   */
+  headerWidth: number | undefined;
   size: number | undefined;
   minSize: number | undefined;
   maxSize: number | undefined;
@@ -79,6 +88,15 @@ function clampWidth(value: number, min: number | undefined, max: number | undefi
     Math.max(rounded, normalizedBound(min) ?? 0),
     normalizedBound(max) ?? Number.MAX_SAFE_INTEGER
   );
+}
+
+/**
+ * The column's declared `minSize`, raised to its measured header where it has one.
+ */
+function headerMinSize(column: ColumnWidthSpec): number | undefined {
+  const headerWidth = finiteNumber(column.headerWidth);
+
+  return headerWidth === undefined ? column.minSize : Math.max(headerWidth, finiteNumber(column.minSize) ?? 0);
 }
 
 interface SurplusRecipient {
@@ -167,10 +185,12 @@ export function resolveColumnWidths(
   const growColumns: SurplusRecipient[] = [];
 
   for (const column of columns) {
-    const sized = finiteNumber(columnSizing[column.id]) ?? finiteNumber(column.fit) ?? finiteNumber(column.size);
+    const resized = finiteNumber(columnSizing[column.id]);
+    const sized = resized ?? finiteNumber(column.fit) ?? finiteNumber(column.size);
+    const minSize = resized === undefined ? headerMinSize(column) : column.minSize;
 
     if (sized === undefined) {
-      const basis = clampWidth(column.minSize ?? DEFAULT_FLEX_BASIS, column.minSize, column.maxSize);
+      const basis = clampWidth(column.minSize ?? DEFAULT_FLEX_BASIS, minSize, column.maxSize);
       byId[column.id] = basis;
       growColumns.push({
         id: column.id,
@@ -178,7 +198,7 @@ export function resolveColumnWidths(
         max: normalizedBound(column.maxSize)
       });
     } else {
-      byId[column.id] = clampWidth(sized, column.minSize, column.maxSize);
+      byId[column.id] = clampWidth(sized, minSize, column.maxSize);
     }
   }
 
@@ -246,9 +266,10 @@ export interface ColumnWidthsInput<TData extends RowData> {
    */
   injectedWidth: number;
   /**
-   * Fitted content widths of the `meta.autosize` columns (`use-autosize-widths.ts`).
+   * The measured widths (`use-autosize-widths.ts`): the `meta.autosize` columns' fits, and the
+   * headers of the columns that ask never to be narrower than them.
    */
-  autosizeWidths: Readonly<Record<string, number>>;
+  autosizeWidths: AutosizeWidths;
 }
 
 export interface MeasuredColumnWidths extends ColumnWidths {
@@ -310,6 +331,7 @@ export function useColumnWidths<TData extends RowData>(
           return {
             id: column.id,
             fit: undefined,
+            headerWidth: undefined,
             size: raw?.size ?? injectedWidth,
             minSize: raw?.minSize ?? injectedWidth,
             maxSize: raw?.maxSize ?? injectedWidth
@@ -318,7 +340,8 @@ export function useColumnWidths<TData extends RowData>(
 
         return {
           id: column.id,
-          fit: autosizeWidths[column.id],
+          fit: autosizeWidths.fits[column.id],
+          headerWidth: autosizeWidths.headerWidths[column.id],
           size: raw ? raw.size ?? defaultColumn?.size : column.columnDef.size,
           minSize: raw ? raw.minSize ?? defaultColumn?.minSize : column.columnDef.minSize,
           maxSize: raw ? raw.maxSize ?? defaultColumn?.maxSize : column.columnDef.maxSize

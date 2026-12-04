@@ -48,8 +48,9 @@ Widths are resolved by ledger's **width engine**: every visible leaf column beco
 
 Resolution rules, in order:
 
-- A column with an **explicit width** — a user resize, else its fitted content width under [`meta.autosize`](#autosize), else its `size`, else `defaultColumn.size` — is fixed at that width, clamped to its declared `minSize`/`maxSize`.
-- A column **without one is a grow column** with basis `minSize ?? 80`. Container surplus distributes **proportionally to the bases** (a `minSize: 200` text column grows over twice as fast as a `minSize: 80` tag column), floored to integer pixels with the remainder assigned in display order. Columns leave the active distribution set when they reach `maxSize`, and the remaining space is redistributed over columns that can still grow. When the container is too small, every grow column falls back to its basis and the table overflows into horizontal scroll — grow columns are never crushed below their basis. **Give each table's main text column no `size` (and a `minSize` matching its content) and width adaptivity falls out.**
+- A column's **minimum** is its declared `minSize`, raised to its measured header where it asks never to be narrower than it ([A header held whole](#a-header-held-whole)) — except under a user's resize, which only the declared bounds clamp.
+- A column with an **explicit width** — a user resize, else its fitted content width under [`meta.autosize`](#autosize), else its `size`, else `defaultColumn.size` — is fixed at that width, clamped to its minimum and its declared `maxSize`.
+- A column **without one is a grow column** with basis `minSize ?? 80`, raised to its minimum. Container surplus distributes **proportionally to the bases** (a `minSize: 200` text column grows over twice as fast as a `minSize: 80` tag column), floored to integer pixels with the remainder assigned in display order. Columns leave the active distribution set when they reach `maxSize`, and the remaining space is redistributed over columns that can still grow. When the container is too small, every grow column falls back to its basis and the table overflows into horizontal scroll — grow columns are never crushed below their basis. **Give each table's main text column no `size` (and a `minSize` matching its content) and width adaptivity falls out.**
 - With **no grow columns at all**, surplus distributes proportionally over every column — an all-`size` table still fills its viewport while any column can grow, keeping the declared ratios. A finite `maxSize` is a hard cap: if every column reaches one, the columns stop short of the viewport instead of falsifying the declared maximum, and the [filler](#the-filler) takes what they leave. The injected columns (selection, expander, drag handle) are fixed at the width the table's `size` gives them (40px at `sm`, [styling.md](styling.md#size)); an override that sets bounds of its own wins, bound by bound ([selection.md](selection.md#overriding-the-injected-column)).
 
 The engine re-resolves on container resize (ResizeObserver on the body viewport, measured before first paint) and on any sizing/visibility/order/pinning change. A zero-basis grow set shares surplus equally, so valid `minSize: 0` definitions never produce undefined geometry. The injected columns stay fixed at the size's width unless an override sets bounds of its own.
@@ -94,6 +95,26 @@ helper.accessor("status", {
 Fits are taken before the browser paints, all fitted columns in a single reflow, so a refit never shows the old widths for a frame. Under virtualization only rendered content is measured, as for the double-click; the widen-on-settle rule is what keeps content that arrives later from being clipped, without moving columns under the reader mid-scroll.
 
 `meta.autosize` is per column. TanStack's `defaultColumn` merges definitions shallowly, so a `defaultColumn.meta` is replaced by any column's own `meta` and cannot serve as a table-wide default.
+
+### A header held whole
+
+A column's width is the author's, or its content's under `meta.autosize`, and a header longer than that width is cut with an ellipsis like any other label. A column that must never cut its header — two headers that differ only at their ends, "Buying rate (cash)" and "Buying rate (transfer)", read alike once cut — says so, and the table says it for all of its columns:
+
+```tsx
+// One column:
+helper.accessor("buying", { header: "Buying rate (cash)", size: 120, meta: { minSizeFromHeader: true } });
+
+// Every column of a table, a column's own `meta.minSizeFromHeader: false` opting it out:
+<DataTable columnMinSizeFromHeader … />
+```
+
+**What it holds.** The header measured exactly as [Autosize](#autosize) measures one — the label at its own width, the sort mark, the room the filter button's overlay takes, and the cell's padding, plus the same 8px of slack — and nothing of the body or the footer: the cells keep to the column's width and clip as they would. The header is the column's **minimum**: it raises the declared `minSize` and nothing else, so a `size` past it is kept, a grow column's basis starts from it (and its share of the surplus with it), and `maxSize` still caps it — a hard maximum outranks the header, as it outranks filling the viewport. A column under `meta.autosize` already holds its header and is not measured twice.
+
+**Where it yields.** A user's resize: a column dragged, double-clicked or given a width in the columns panel is at the user's width, which only the declared `minSize`/`maxSize` bound, and its header is not measured. A table drawn without its header (`withColumnHeaders={false}`) has none to hold.
+
+**When it is measured.** As autosize's fits are, by the same pass and in the same reflow, before the browser paints: when the column definitions or the visible set change (a translated header among them), when the table's `size` changes, when a web font finishes loading, and once a table with no layout is first laid out. Under column virtualization a header scrolled into view is measured once the scroll rests.
+
+`columnMinSizeFromHeader` is a table prop rather than a `defaultColumn.meta` key for the reason `meta.autosize` has none: TanStack merges `defaultColumn` shallowly, so a default `meta` vanishes under any column's own. Being a component prop, it can be set for a whole application through the theme (`DataTable.extend({ defaultProps: { columnMinSizeFromHeader: true } })`). It is off by default: a table's widths stay the author's until the author asks.
 
 ### Resizing interplay
 

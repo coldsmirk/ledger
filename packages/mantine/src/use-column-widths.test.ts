@@ -1,4 +1,5 @@
 import type { ColumnDef } from "./types";
+import type { AutosizeWidths } from "./use-autosize-widths";
 import type { ColumnWidthSpec } from "./use-column-widths";
 
 import { renderHook } from "@testing-library/react";
@@ -7,17 +8,21 @@ import { describe, expect, it } from "vitest";
 import { resolveColumnWidths, useColumnWidths } from "./use-column-widths";
 import { useDataTable } from "./use-data-table";
 
-function spec(id: string, sizing: { fit?: number; size?: number; minSize?: number; maxSize?: number } = {}): ColumnWidthSpec {
+function spec(
+  id: string,
+  sizing: { fit?: number; headerWidth?: number; size?: number; minSize?: number; maxSize?: number } = {}
+): ColumnWidthSpec {
   return {
     id,
     fit: sizing.fit,
+    headerWidth: sizing.headerWidth,
     size: sizing.size,
     minSize: sizing.minSize,
     maxSize: sizing.maxSize
   };
 }
 
-const NO_FITS: Record<string, number> = {};
+const NO_WIDTHS: AutosizeWidths = { fits: {}, headerWidths: {} };
 
 describe("resolveColumnWidths", () => {
   it("distributes surplus to grow columns proportionally to their bases", () => {
@@ -207,6 +212,54 @@ describe("resolveColumnWidths", () => {
     expect(widths.total).toBe(1000);
   });
 
+  it("holds a column that asks at its measured header, under every width but a user's resize", () => {
+    const widths = resolveColumnWidths(
+      [
+        spec("rate", { headerWidth: 150, size: 120 }),
+        spec("wide", { headerWidth: 90, size: 140 }),
+        spec("capped", {
+          headerWidth: 300,
+          size: 120,
+          maxSize: 200
+        }),
+        spec("declared", {
+          headerWidth: 60,
+          minSize: 100,
+          size: 80
+        }),
+        spec("resized", { headerWidth: 150, size: 120 }),
+        spec("fitted", { fit: 70, headerWidth: 110 }),
+        spec("name", { headerWidth: 260, minSize: 200 })
+      ],
+      { resized: 50 },
+      0
+    );
+
+    // A size short of the header is raised to it and one past it is kept; `maxSize` still caps
+    // the floor and a declared `minSize` above it still holds; a user's resize goes below it; and
+    // a grow column's basis starts from the header.
+    expect(widths.byId).toEqual({
+      rate: 150,
+      wide: 140,
+      capped: 200,
+      declared: 100,
+      resized: 50,
+      fitted: 110,
+      name: 260
+    });
+  });
+
+  it("weights a grow column's share of the surplus by the basis its header raised", () => {
+    const widths = resolveColumnWidths(
+      [spec("a", { headerWidth: 240, minSize: 80 }), spec("b", { minSize: 80 })],
+      {},
+      640
+    );
+
+    // Bases 240 and 80, surplus 320 split 3:1.
+    expect(widths.byId).toEqual({ a: 480, b: 160 });
+  });
+
   it("resolves to bases in unmeasured environments (available width 0)", () => {
     const widths = resolveColumnWidths([spec("a"), spec("b", { minSize: 200 })], {}, 0);
 
@@ -262,7 +315,7 @@ describe("useColumnWidths", () => {
           viewport: null,
           tableMinWidth: undefined,
           injectedWidth: 40,
-          autosizeWidths: NO_FITS
+          autosizeWidths: NO_WIDTHS
         });
       },
       { initialProps: { columns: firstColumns } }
@@ -312,7 +365,7 @@ describe("useColumnWidths", () => {
           viewport: null,
           tableMinWidth: undefined,
           injectedWidth,
-          autosizeWidths: NO_FITS
+          autosizeWidths: NO_WIDTHS
         });
       },
       { initialProps: initial }

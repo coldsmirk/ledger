@@ -769,6 +769,14 @@ declare module "@tanstack/react-table" {
      */
     autosize?: boolean;
     /**
+     * Never narrower than the column's header — its label, its sort mark, the room its filter
+     * button takes and its padding, measured as `autosize` measures a header and kept measured
+     * (docs/sizing.md#a-header-held-whole). The measured header raises the column's `minSize`;
+     * a user's resize still wins over it, and `maxSize` still caps it. Overrides the table's
+     * `columnMinSizeFromHeader` either way.
+     */
+    minSizeFromHeader?: boolean;
+    /**
      * Header filter UI: a variant shorthand, a config, or a fully custom renderer.
      */
     filter?:

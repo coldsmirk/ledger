@@ -4,8 +4,10 @@ import type { ResizerSpec } from "./use-column-resize";
 
 /**
  * Fitting columns to their rendered content (docs/sizing.md#autosize) — one measurement behind
- * both of its uses: the resizer's double-click, which writes the fit as a `columnSizing` entry,
- * and `meta.autosize`, which keeps a column fitted as its content changes (`use-autosize-widths.ts`).
+ * each of its uses: the resizer's double-click, which writes the fit as a `columnSizing` entry,
+ * `meta.autosize`, which keeps a column fitted as its content changes, and
+ * `meta.minSizeFromHeader`, which keeps a column at least as wide as its header
+ * (`use-autosize-widths.ts`).
  *
  * What is measured is what the column has to hold: the header cell, every RENDERED body cell —
  * under virtualization that is the current window, the industry contract for autosize (unrendered
@@ -40,8 +42,15 @@ const HEADER_ACTIONS_ALLOWANCE_PX = 28;
  */
 const OUTLIER_FACTOR = 1.5;
 
+/**
+ * What a measurement holds: the whole column's content — its header, its rendered body cells and
+ * its footer — or its header alone.
+ */
+export type AutosizeExtent = "content" | "header";
+
 export interface AutosizeTarget {
   columnId: string;
+  extent: AutosizeExtent;
   /**
    * The column carries a filter control, so the header reserves room for the hover overlay.
    */
@@ -129,19 +138,20 @@ function contentCells(main: HTMLElement, region: string, selector: string): HTML
 }
 
 /**
- * The width each target's rendered content needs, slack included, in integer pixels — before the
+ * The width each target's rendered extent needs, slack included, in integer pixels — before the
  * column's own `minSize`/`maxSize`, which are the caller's to apply. A column with nothing rendered
  * (one a column window left out) has no entry.
  */
 export function measureColumnWidths(main: HTMLElement, targets: readonly AutosizeTarget[]): Map<string, number> {
   const columns: MeasuredCells[] = targets.map(target => {
     const selector = `[data-ledger-column-id="${CSS.escape(target.columnId)}"]`;
+    const withContent = target.extent === "content";
 
     return {
       target,
       header: main.querySelector<HTMLElement>(`:scope .ledger-header ${selector}`),
-      body: contentCells(main, ".ledger-tbody", selector),
-      footer: contentCells(main, ".ledger-footer", selector)
+      body: withContent ? contentCells(main, ".ledger-tbody", selector) : [],
+      footer: withContent ? contentCells(main, ".ledger-footer", selector) : []
     };
   });
   const headers = columns.map(column => column.header).filter(header => header !== null);
@@ -201,7 +211,7 @@ export function measureColumnWidths(main: HTMLElement, targets: readonly Autosiz
   return widths;
 }
 
-export interface AutosizeSpec extends AutosizeTarget, Pick<ResizerSpec, "minSize" | "maxSize"> {}
+export interface AutosizeSpec extends Omit<AutosizeTarget, "extent">, Pick<ResizerSpec, "minSize" | "maxSize"> {}
 
 /**
  * The resizer's double-click: fit the column once and write the fit through `columnSizing`, clamped
@@ -217,7 +227,7 @@ export function autosizeColumn(
   }: AutosizeSpec,
   main: HTMLElement
 ): void {
-  const fitted = measureColumnWidths(main, [target]).get(target.columnId);
+  const fitted = measureColumnWidths(main, [{ ...target, extent: "content" }]).get(target.columnId);
 
   if (fitted === undefined) {
     return;

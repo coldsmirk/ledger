@@ -226,6 +226,11 @@ export interface DataTableBaseProps<TData extends RowData>
 
   /* Layout */
   tableMinWidth?: number | string;
+  /**
+   * Holds every column at least as wide as its header unless its own `meta.minSizeFromHeader`
+   * says otherwise (docs/sizing.md#a-header-held-whole).
+   */
+  columnMinSizeFromHeader?: boolean;
 
   /* Scale */
   /**
@@ -354,6 +359,7 @@ const defaultProps = {
   withBottomBorder: false,
   size: DEFAULT_SIZE,
   tabularNums: false,
+  columnMinSizeFromHeader: false,
   virtualizedRows: false,
   virtualizedColumns: false,
   endReachedOffset: 240,
@@ -621,6 +627,7 @@ function DataTableCore<TData extends RowData>({
     horizontalSpacing,
     tabularNums,
     tableMinWidth,
+    columnMinSizeFromHeader,
     virtualizedRows,
     virtualizedColumns,
     onEndReached,
@@ -706,7 +713,8 @@ function DataTableCore<TData extends RowData>({
     setViewport(element);
   }, []);
   const viewportFit = useViewportFit(viewport);
-  // The element the header, body and footer render in — where `meta.autosize` measures.
+  // The element the header, body and footer render in — where `meta.autosize` and
+  // `meta.minSizeFromHeader` measure.
   const [main, setMain] = useState<HTMLDivElement | null>(null);
 
   // ---- the width engine (docs/sizing.md) ----
@@ -737,6 +745,7 @@ function DataTableCore<TData extends RowData>({
     columnSizing: table.state.columnSizing,
     columns: visibleLeafColumns,
     main,
+    minSizeFromHeader: columnMinSizeFromHeader === true,
     rows: table.getRowModel().rows,
     viewport,
     virtualized: Boolean(virtualizedRows) || Boolean(virtualizedColumns)

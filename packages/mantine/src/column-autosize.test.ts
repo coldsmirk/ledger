@@ -1,3 +1,5 @@
+import type { AutosizeExtent, AutosizeTarget } from "./column-autosize";
+
 import { describe, expect, it } from "vitest";
 
 import { fencedMax, measureColumnWidths } from "./column-autosize";
@@ -96,9 +98,10 @@ function renderTable(columns: Record<string, { header?: number; body: CellSpec[]
   return main;
 }
 
-function target(columnId: string, truncate = false) {
+function target(columnId: string, truncate = false, extent: AutosizeExtent = "content"): AutosizeTarget {
   return {
     columnId,
+    extent,
     hasFilter: false,
     truncate
   };
@@ -161,6 +164,20 @@ describe("measureColumnWidths", () => {
     });
 
     expect(measureColumnWidths(main, [target("name")]).get("name")).toBe(98);
+    main.remove();
+  });
+
+  it("measures a header target by its header alone, however wide its cells and footer", () => {
+    const main = renderTable({
+      rate: {
+        header: 96,
+        body: [{ width: 40 }, { width: 300 }],
+        footer: 260
+      },
+      note: { body: [{ width: 300 }] }
+    });
+
+    expect(measureColumnWidths(main, [target("rate", false, "header"), target("note", false, "header")])).toEqual(new Map([["rate", 104]]));
     main.remove();
   });
 

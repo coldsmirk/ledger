@@ -142,6 +142,7 @@ One trio per slice — `x` (controlled) / `defaultX` (uncontrolled) / `onXChange
 | `horizontalSpacing` | `MantineSpacing` | the size's | Overrides the size's inline padding |
 | `tabularNums` | `boolean` | `false` | |
 | `tableMinWidth` | `number \| string` | — | Content-width floor ([sizing.md](sizing.md)) |
+| `columnMinSizeFromHeader` | `boolean` | `false` | Every column at least as wide as its header, unless its own `meta.minSizeFromHeader` says otherwise ([sizing.md](sizing.md#a-header-held-whole)) |
 | `virtualizedRows` | `boolean \| { estimateHeight?: number; overscan?: number }` | `false` | Object defaults: the size's row height / 8 ([virtualization.md](virtualization.md)) |
 | `virtualizedColumns` | `boolean \| { overscan?: number }` | `false` | Center-zone column window; overscan default 4, nothing to estimate ([virtualization.md](virtualization.md#column-virtualization)) |
 | `onEndReached` | `() => void` | — | Deduped per `data` identity — a new array re-arms it ([virtualization.md](virtualization.md)) |
@@ -177,6 +178,8 @@ interface ColumnMeta<TData, TValue> {
   align?: "start" | "center" | "end";
   truncate?: boolean;
   autosize?: boolean;               // fit to the rendered content, kept fitted (sizing.md#autosize)
+  minSizeFromHeader?: boolean;      // never narrower than the header; overrides the table's
+                                    // columnMinSizeFromHeader (sizing.md#a-header-held-whole)
   filter?: DataTableFilterVariant | DataTableFilterConfig
          | ((column: Column<TData, TValue>) => ReactNode);
   edit?: DataTableEditRenderer<TData, TValue> | DataTableEditConfig<TData, TValue>

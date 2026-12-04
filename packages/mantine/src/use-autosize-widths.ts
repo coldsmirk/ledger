@@ -4,8 +4,13 @@ import type { AutosizeTarget } from "./column-autosize";
 import type { Column, Row } from "./types";
 
 /**
- * `meta.autosize` (docs/sizing.md#autosize): keeps each such column fitted to its rendered content
- * and hands the width engine the fits, which rank between a user's resize and the author's `size`.
+ * The widths ledger measures and keeps measured (docs/sizing.md#autosize), for the width engine:
+ * - **fits** — `meta.autosize`: each such column fitted to its rendered content, a width that
+ * ranks between a user's resize and the author's `size`;
+ * - **header widths** — `meta.minSizeFromHeader`, or the table's `columnMinSizeFromHeader`: each
+ * such column's header measured whole, a floor under the column's width
+ * (docs/sizing.md#a-header-held-whole). A column fitted by `autosize` holds its header already
+ * and is not measured twice.
  *
  * When a fit is taken, and what it may do:
  * - **A new view refits.** Different rows (a new page, a filter, a sort — anything that changes the
@@ -25,7 +30,7 @@ import type { Column, Row } from "./types";
  * A fit is taken in a layout effect, before the browser paints, so a refit never shows the old
  * widths for a frame; a column a user resized is left to the user's width and not measured.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { isInternalColumn } from "./build-columns";
 import { measureColumnWidths } from "./column-autosize";
@@ -39,6 +44,17 @@ const SCROLL_SETTLE_MS = 150;
 const NO_WIDTHS: Readonly<Record<string, number>> = {};
 
 type FitMode = "refit" | "widen";
+
+export interface AutosizeWidths {
+  /**
+   * The fitted width of each `meta.autosize` column that has been measured.
+   */
+  fits: Readonly<Record<string, number>>;
+  /**
+   * The measured header of each column that asks never to be narrower than it.
+   */
+  headerWidths: Readonly<Record<string, number>>;
+}
 
 export interface AutosizeWidthsInput<TData extends RowData> {
   /**
@@ -68,25 +84,62 @@ export interface AutosizeWidthsInput<TData extends RowData> {
    * Rows or columns render in a window, so scrolling brings unmeasured content into view.
    */
   virtualized: boolean;
+  /**
+   * The table's `columnMinSizeFromHeader`: whether a column that does not say otherwise is held
+   * at least as wide as its header.
+   */
+  minSizeFromHeader: boolean;
 }
 
+/**
+ * What each column has measured: its content under `meta.autosize`, else its header where it asks
+ * never to be narrower than it — nothing for an injected column or one a user resized.
+ */
 function autosizeTargets<TData extends RowData>(
   columns: ReadonlyArray<Column<TData, unknown>>,
-  columnSizing: ColumnSizingState
+  columnSizing: ColumnSizingState,
+  minSizeFromHeader: boolean
 ): AutosizeTarget[] {
   return columns.flatMap(column => {
     const { meta } = column.columnDef;
 
-    return meta?.autosize === true && !isInternalColumn(column.id) && columnSizing[column.id] === undefined
-      ? [
+    if (isInternalColumn(column.id) || columnSizing[column.id] !== undefined) {
+      return [];
+    }
+
+    const extent = meta?.autosize === true
+      ? "content"
+      : (meta?.minSizeFromHeader ?? minSizeFromHeader) ? "header" : undefined;
+
+    return extent === undefined
+      ? []
+      : [
           {
             columnId: column.id,
-            hasFilter: meta.filter !== undefined,
-            truncate: meta.truncate === true
+            extent,
+            hasFilter: meta?.filter !== undefined,
+            truncate: meta?.truncate === true
           }
-        ]
-      : [];
+        ];
   });
+}
+
+/**
+ * The measured widths, told apart by what each target measured.
+ */
+function byExtent(widths: Readonly<Record<string, number>>, targets: readonly AutosizeTarget[]): AutosizeWidths {
+  const fits: Record<string, number> = {};
+  const headerWidths: Record<string, number> = {};
+
+  for (const { columnId, extent } of targets) {
+    const width = widths[columnId];
+
+    if (width !== undefined) {
+      (extent === "content" ? fits : headerWidths)[columnId] = width;
+    }
+  }
+
+  return { fits, headerWidths };
 }
 
 function sameIds(previous: readonly string[], next: readonly string[]): boolean {
@@ -150,9 +203,10 @@ export function useAutosizeWidths<TData extends RowData>({
   viewport,
   rows,
   appearance,
-  virtualized
-}: AutosizeWidthsInput<TData>): Readonly<Record<string, number>> {
-  const targets = autosizeTargets(columns, columnSizing);
+  virtualized,
+  minSizeFromHeader
+}: AutosizeWidthsInput<TData>): AutosizeWidths {
+  const targets = autosizeTargets(columns, columnSizing, minSizeFromHeader);
   // Most tables fit nothing: they pay for no observer, no listener and no pass over their rows.
   const enabled = targets.length > 0;
   const fontsVersion = useFontsVersion(enabled);
@@ -252,5 +306,6 @@ export function useAutosizeWidths<TData extends RowData>({
     };
   }, [enabled, main, viewport, virtualized, fit, fitWhenSettled]);
 
-  return widths;
+  // eslint-disable-next-line @eslint-react/exhaustive-deps -- `signature` encodes `targets`, whose array is new each render
+  return useMemo(() => byExtent(widths, targets), [widths, signature]);
 }
