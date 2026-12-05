@@ -137,7 +137,7 @@ The root exposes `data-loading` while loading (`aria-busy` sits on the ARIA tabl
 
 ### Asking for the next page again
 
-The retry under the rows is pressed while the person reading is at the end of them, and it keeps them there: from its press until the page is answered it is **held** — it stays where it is with the focus on it, says `aria-busy` and `aria-disabled`, shows a turning `Loader` in its icon's place, and a press asks nothing. It is never natively disabled, which would drop the focus to the page; Mantine's `loading` disables, so the retry does not use it. The row says `labels.loadingMore` as a polite status meanwhile, and the failure only as an alert.
+The retry under the rows is pressed while the person reading is at the end of them, and it keeps them there: from its press until the page is answered it is **held** — it stays where it is with the focus on it, says `aria-busy` and `aria-disabled`, shows a turning `Loader` in its icon's place, at its size and in its label's colour so the two dim together, and a press asks nothing. It is never natively disabled, which would drop the focus to the page; Mantine's `loading` disables, so the retry does not use it. The row says `labels.loadingMore` as a polite status meanwhile, and the failure only as an alert.
 
 The host says nothing new for it. The page is on its way while `loadingMore` is set, and a host may keep `loadMoreError` standing while it asks again or clear it as it asks — the row and its button stay either way:
 
@@ -155,4 +155,4 @@ The host says nothing new for it. The page is on its way while `loadingMore` is 
 - **Answered with the page**, the row goes; a focus the retry held goes to the rows' viewport (named `labels.rows`), so the keyboard goes on from the rows the page brought — never to the page's body. A focus elsewhere is left where it is.
 - A host that never sets `loadingMore` is answered when it passes new `data` or a new `loadMoreError`.
 
-The row carries `data-error` while the failure shows and `data-pending` while the retry is held; the button is the `loaderRowRetry` selector (`.ledger-loader-row-retry`), whose `scroll-margin-block` leaves the room a focus mark of ordinary width needs when the browser scrolls the focused retry to the viewport's end ([styling.md](styling.md)).
+The row carries `data-error` while the failure shows and `data-pending` while the retry is held; the button is the `loaderRowRetry` selector (`.ledger-loader-row-retry`), whose `scroll-margin-block` leaves the room a focus mark of ordinary width needs when the browser scrolls the focused retry to the viewport's end ([styling.md](styling.md)). The row's line keeps one 8px gap in every state, which stands that focus mark clear of the line's last letter.

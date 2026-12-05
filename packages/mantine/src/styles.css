@@ -728,18 +728,13 @@
      leaves a text run and a button a pixel or two apart and drifts further whenever either
      changes height (adding the retry icon moved it again). The cell itself cannot be the flex
      container: that would strip the `<td>` of its table-cell box and with it the colSpan that
-     makes this row span the table. */
+     makes this row span the table. One gap in every state: beside the retry it is also the room
+     its focus mark, drawn 4px outside the button, needs to stand clear of the line's last letter. */
   .ledger-loader-row-content {
     display: flex;
     gap: 8px;
     align-items: center;
     justify-content: center;
-  }
-
-  /* The retry button carries its own horizontal padding, so the pair needs less between them —
-     while the page could not be read, and while it is asked for again. */
-  .ledger-loader-row:is([data-error], [data-pending]) .ledger-loader-row-content {
-    gap: 4px;
   }
 
   /* The retry stands at the very end of the scroll viewport, and a browser scrolls a focused

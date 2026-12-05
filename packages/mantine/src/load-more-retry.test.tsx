@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import type { ColumnDef } from "./types";
 
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 
 import { MantineProvider } from "@mantine/core";
@@ -325,4 +326,100 @@ describe("the retry of a next page that could not be read", () => {
     const stylesheet = readFileSync(join(import.meta.dirname, "styles.css"), "utf-8");
     expect(stylesheet).toMatch(/\.ledger-loader-row-retry\s*\{[^}]*scroll-margin-block:\s*var\(--mantine-spacing-xs\)/);
   });
+
+  it("stands its focus mark clear of the line beside it, in every state of the row", () => {
+    // jsdom lays nothing out, so the distance is read from the two stylesheets that set it: the
+    // row's gap between the line and the retry's border box, less the mark Mantine draws outside
+    // that box (its outline's width and offset).
+    const ring = focusRing();
+    const clearances = loaderRowGaps().map(gap => gap - ring.width - ring.offset);
+
+    expect(clearances.length).toBeGreaterThan(0);
+
+    for (const clearance of clearances) {
+      expect(clearance).toBeGreaterThanOrEqual(4);
+    }
+  });
+
+  it("draws its turning mark in its label's colour, at its icon's size, so the two dim together while held", () => {
+    const { rerender } = render(table(failed, vi.fn()), { wrapper });
+    const iconSize = Number(retryButton()?.querySelector("svg")?.getAttribute("width"));
+
+    rerender(table({
+      data: people,
+      loadingMore: true,
+      loadMoreError: true
+    }, vi.fn()));
+    const mark = retryButton()?.querySelector<HTMLElement>(".mantine-Loader-root");
+
+    expect(mark?.style.getPropertyValue("--loader-color")).toBe("currentColor");
+    expect(pixels(mark?.style.getPropertyValue("--loader-size") ?? "")).toBe(iconSize);
+  });
 });
+
+/**
+ * A length as a stylesheet writes it, in pixels: `Npx`, or Mantine's `calc(Nrem * var(--mantine-scale))`
+ * at the browser's 16-pixel rem and Mantine's default scale of 1.
+ */
+function pixels(length: string): number {
+  const inPixels = /^(?<pixels>-?[\d.]+)px$/.exec(length.trim())?.groups?.pixels;
+
+  if (inPixels !== undefined) {
+    return Number(inPixels);
+  }
+
+  const inRem = /^calc\((?<rem>-?[\d.]+)rem \* var\(--mantine-scale\)\)$/.exec(length.trim())?.groups?.rem;
+
+  if (inRem !== undefined) {
+    return Number(inRem) * 16;
+  }
+
+  throw new Error(`Not a length this test reads: ${length}`);
+}
+
+/**
+ * The value of each `property` a rule's declarations set.
+ */
+function declared(declarations: string, property: string): string[] {
+  return declarations
+    .split(";")
+    .map(declaration => declaration.split(":"))
+    .filter(([name]) => name?.trim() === property)
+    .map(([, value]) => value?.trim() ?? "");
+}
+
+/**
+ * The declarations of each rule of `stylesheet` whose selector list ends in `selector`: what
+ * stands between a rule's last `{` and its `}`, so a rule nested in a layer is read as one.
+ */
+function rulesEndingIn(stylesheet: string, selector: string): string[] {
+  return stylesheet
+    .split("}")
+    .map(rule => rule.split("{"))
+    .filter(parts => parts.at(-2)?.trim().endsWith(selector))
+    .map(parts => parts.at(-1) ?? "");
+}
+
+/**
+ * The focus mark Mantine draws around a focused button, outside its border box.
+ */
+function focusRing() {
+  const stylesheet = readFileSync(createRequire(import.meta.url).resolve("@mantine/core/styles.css"), "utf-8");
+  const [rule = ""] = rulesEndingIn(stylesheet, ".mantine-focus-auto:focus-visible");
+  const [outline = ""] = declared(rule, "outline");
+  const [offset = ""] = declared(rule, "outline-offset");
+  const [width = ""] = outline.split(" ", 1);
+
+  return { width: pixels(width), offset: pixels(offset) };
+}
+
+/**
+ * Each gap ledger's stylesheet sets between the loader row's line and its retry, in pixels.
+ */
+function loaderRowGaps(): number[] {
+  const stylesheet = readFileSync(join(import.meta.dirname, "styles.css"), "utf-8");
+
+  return rulesEndingIn(stylesheet, ".ledger-loader-row-content")
+    .flatMap(rule => declared(rule, "gap"))
+    .map(gap => pixels(gap));
+}

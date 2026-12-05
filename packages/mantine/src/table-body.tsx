@@ -835,7 +835,8 @@ function LoadMoreRetryRow({
             // Held, never disabled: a disabled or removed button drops the focus to the page
             // (WAI-ARIA APG, "Persistence of focus"), which is why Mantine's `loading`, which
             // disables, is not used. `data-disabled` is Mantine's own unavailable look for a
-            // button that stays focusable; a press while held asks nothing (`retry`).
+            // button that stays focusable; a press while held asks nothing (`retry`). The turning
+            // mark takes the label's colour, so the two dim together as that look dims the label.
             <Button
               ref={retryButton}
               {...getStyles("loaderRowRetry")}
@@ -846,7 +847,7 @@ function LoadMoreRetryRow({
               size="compact-xs"
               variant="subtle"
               leftSection={held
-                ? <Loader aria-hidden color="var(--button-color)" size={14} />
+                ? <Loader aria-hidden color="currentColor" size={14} />
                 : <icons.retry size={14} />}
               onClick={retry}
             >
