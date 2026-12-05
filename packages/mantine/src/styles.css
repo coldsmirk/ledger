@@ -736,9 +736,19 @@
     justify-content: center;
   }
 
-  /* The retry button carries its own horizontal padding, so the pair needs less between them. */
-  .ledger-loader-row[data-error] .ledger-loader-row-content {
+  /* The retry button carries its own horizontal padding, so the pair needs less between them —
+     while the page could not be read, and while it is asked for again. */
+  .ledger-loader-row:is([data-error], [data-pending]) .ledger-loader-row-content {
     gap: 4px;
+  }
+
+  /* The retry stands at the very end of the scroll viewport, and a browser scrolls a focused
+     element into view by its border box, flush with the viewport's edge — the focus mark drawn
+     outside the box was cut off there. The margin is the room scrolling leaves for a mark of
+     ordinary width, and the cell's own block padding is deeper still, so the room is there to
+     scroll to. */
+  .ledger-loader-row-retry {
+    scroll-margin-block: var(--mantine-spacing-xs);
   }
 
   .ledger-pagination-bar {

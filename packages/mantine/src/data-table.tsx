@@ -66,6 +66,7 @@ import { resolveIcons } from "./icons";
 import { isOwnEvent } from "./interactive";
 import { resolveLabels } from "./labels";
 import { ledgerCommands } from "./ledger-commands";
+import { useLoadMoreRetry } from "./load-more-retry";
 import { DataTablePagination, DEFAULT_PAGE_SIZE_OPTIONS, PaginationBar } from "./pagination-bar";
 import { RowReorderScope, useRowReorder } from "./row-reorder";
 import { captureScrollSnapshot, readScrollSnapshot } from "./scroll-snapshot";
@@ -119,6 +120,7 @@ export type DataTableStylesNames
     | "empty"
     | "loaderRow"
     | "loaderRowContent"
+    | "loaderRowRetry"
     | "paginationBar";
 
 export interface DataTableCssVariables {
@@ -160,6 +162,7 @@ const classes: Record<DataTableStylesNames, string> = {
   empty: "ledger-empty",
   loaderRow: "ledger-loader-row",
   loaderRowContent: "ledger-loader-row-content",
+  loaderRowRetry: "ledger-loader-row-retry",
   paginationBar: "ledger-pagination-bar"
 };
 
@@ -259,7 +262,9 @@ export interface DataTableBaseProps<TData extends RowData>
   loadingMore?: boolean;
   /**
    * The last `onEndReached` load failed — replaces the trailing loader row with the message
-   * (`true` uses `labels.loadMoreError`) and a retry button that fires `onEndReached` again.
+   * (`true` uses `labels.loadMoreError`) and a retry button that fires `onEndReached` again. The
+   * retry is held from its press until the page is answered, keeping the focus, whether this stays
+   * set or is cleared while `loadingMore` ([rows.md](../docs/rows.md#asking-for-the-next-page-again)).
    */
   loadMoreError?: boolean | ReactNode;
 
@@ -997,9 +1002,16 @@ function DataTableCore<TData extends RowData>({
   }, [currentData, viewport, loading, loadingMore, hasEndReachedHandler, maybeFireEndReached]);
 
   // Retry re-arms the once-per-data guard — the failed attempt consumed it.
-  const retryLoadMore = useEventCallback(() => {
+  const askForMoreAgain = useEventCallback(() => {
     lastEndReachedData.current = null;
     onEndReached?.();
+  });
+  const loadMoreRetry = useLoadMoreRetry({
+    data: currentData,
+    loadingMore: loadingMore === true,
+    loadMoreError: loadMoreError ?? false,
+    askAgain: onEndReached ? askForMoreAgain : undefined,
+    viewportRef
   });
 
   /* ---- pinned-edge shadows ---- */
@@ -1082,7 +1094,7 @@ function DataTableCore<TData extends RowData>({
   const bodyAriaRowCount
     = loading && logicalDisplayRowCount === 0
       ? skeletonRowCount
-      : logicalDisplayRowCount + (loadMoreError || loadingMore ? 1 : 0) + (isEmpty || errorActive ? 1 : 0);
+      : logicalDisplayRowCount + (loadMoreRetry.row ? 1 : 0) + (isEmpty || errorActive ? 1 : 0);
   // The rendered rows, not every mirrored header level — `aria-rowcount` must match the DOM.
   const footerRowCount = visibleFooterGroups(table).length;
   const ariaRowCount = headerRowCount + bodyAriaRowCount + footerRowCount;
@@ -1754,9 +1766,11 @@ function DataTableCore<TData extends RowData>({
                 // A focus stop is named (`labels.rows`, unless the consumer named it): a browser
                 // names an unnamed focused row group by the text of all its rows.
                 role: "rowgroup",
-                "aria-label": viewportProps?.["aria-label"] ?? (viewportFocusStop ? labels.rows : undefined),
+                "aria-label": viewportProps?.["aria-label"] ?? (viewportFocusStop || loadMoreRetry.viewportHoldsHandedFocus ? labels.rows : undefined),
                 "aria-describedby": viewportDescribedBy,
-                tabIndex: viewportFocusStop ? 0 : undefined,
+                // Never a stop for content that fits, yet able to take the focus a retry hands it.
+                tabIndex: viewportFocusStop ? 0 : loadMoreRetry.viewportHoldsHandedFocus ? -1 : undefined,
+                onBlur: loadMoreRetry.onViewportBlur,
                 ...activeRowEnabled && { onKeyDown: handleActiveRowKeyDown }
               })}
               onScrollPositionChange={handleScrollPositionChange}
@@ -1769,15 +1783,13 @@ function DataTableCore<TData extends RowData>({
                   filler={filler}
                   initialScroll={initialScrollData}
                   loading={loading === true}
-                  loadingMore={loadingMore === true}
-                  loadMoreError={loadMoreError ?? false}
+                  loadMoreRow={loadMoreRetry.row}
                   reorderSourceId={rowOrderingEnabled ? rowReorder.sourceId : null}
                   reorderTarget={rowOrderingEnabled ? rowReorder.target : null}
                   skeletonRowCount={skeletonRowCount}
                   table={erasedTable}
                   viewportRef={viewportRef}
                   virtualization={virtualization}
-                  onLoadMoreRetry={onEndReached ? retryLoadMore : undefined}
                   onVirtualizerChange={handleVirtualizerChange}
                 />
               </MantineTable>

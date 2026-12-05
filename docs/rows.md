@@ -117,7 +117,7 @@ Row order **is** data order — there is no order state, so a completed drag han
 | `loading` with **no rows yet** | Skeleton rows (count follows the page size, clamped to 3–12) |
 | `loading` with rows present | A blurring `LoadingOverlay` above the current rows — the data stays visible during refetches |
 | `loadingMore` | A trailing loader row under the last data row ([virtualization.md](virtualization.md)) |
-| `loadMoreError` | Replaces the trailing loader row with the message (`true` uses `labels.loadMoreError`; a node replaces it) plus a retry button that fires `onEndReached` again |
+| `loadMoreError` | Replaces the trailing loader row with the message (`true` uses `labels.loadMoreError`; a node replaces it) plus a retry button that fires `onEndReached` again, held while the page is asked for again ([below](#asking-for-the-next-page-again)) |
 | Zero rows and not loading | The `emptyState` node — or the default Mantine `EmptyState` — overlaid and centered in the visible body region (`data-empty` on the root gives the region a 16rem floor under indefinite parents) |
 | `error` | An error panel (warning icon; `true` uses `labels.error`, a node replaces the message; `onRetry` adds a retry button). With stale rows present it overlays them behind a body-tinted scrim; it takes precedence over the empty state |
 
@@ -134,3 +134,24 @@ The default empty rendering distinguishes two situations: zero rows with a colum
 ```
 
 The root exposes `data-loading` while loading (`aria-busy` sits on the ARIA table), `data-empty` on the empty states, and `data-error` while the error panel shows; the panel itself carries `data-variant="no-data" | "no-results" | "error"`. All states center inside the elastic scroller, so they respect the adaptive sizing contract ([sizing.md](sizing.md)).
+
+### Asking for the next page again
+
+The retry under the rows is pressed while the person reading is at the end of them, and it keeps them there: from its press until the page is answered it is **held** — it stays where it is with the focus on it, says `aria-busy` and `aria-disabled`, shows a turning `Loader` in its icon's place, and a press asks nothing. It is never natively disabled, which would drop the focus to the page; Mantine's `loading` disables, so the retry does not use it. The row says `labels.loadingMore` as a polite status meanwhile, and the failure only as an alert.
+
+The host says nothing new for it. The page is on its way while `loadingMore` is set, and a host may keep `loadMoreError` standing while it asks again or clear it as it asks — the row and its button stay either way:
+
+```tsx
+<DataTable
+  onEndReached={() => hasNextPage && fetchNextPage()}
+  loadingMore={isFetchingNextPage}
+  loadMoreError={isFetchNextPageError}
+  …
+/>
+```
+
+- **Answered with a failure**, the same button keeps the focus, and the row says the failure as an alert again.
+- **Answered with the page**, the row goes; a focus the retry held goes to the rows' viewport (named `labels.rows`), so the keyboard goes on from the rows the page brought — never to the page's body. A focus elsewhere is left where it is.
+- A host that never sets `loadingMore` is answered when it passes new `data` or a new `loadMoreError`.
+
+The row carries `data-error` while the failure shows and `data-pending` while the retry is held; the button is the `loaderRowRetry` selector (`.ledger-loader-row-retry`), whose `scroll-margin-block` leaves the room a focus mark of ordinary width needs when the browser scrolls the focused retry to the viewport's end ([styling.md](styling.md)).

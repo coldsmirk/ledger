@@ -150,7 +150,7 @@ One trio per slice — `x` (controlled) / `defaultX` (uncontrolled) / `onXChange
 | `onEndReached` | `() => void` | — | Deduped per `data` identity — a new array re-arms it ([virtualization.md](virtualization.md)) |
 | `endReachedOffset` | `number` | `240` | px before the bottom |
 | `loadingMore` | `boolean` | `false` | Trailing loader row |
-| `loadMoreError` | `boolean \| ReactNode` | — | Replaces the loader row with a message + retry ([rows.md](rows.md#loading-empty-and-error-states)) |
+| `loadMoreError` | `boolean \| ReactNode` | — | Replaces the loader row with a message + retry, the retry held from its press until the page is answered ([rows.md](rows.md#asking-for-the-next-page-again)) |
 | `loading` | `boolean` | `false` | Skeletons (no rows) or overlay (rows present) |
 | `emptyState` | `ReactNode` | Mantine `EmptyState`, `labels.empty` / `labels.noResults` | Overlaid and centered; no-results shows while filters are active |
 | `error` | `boolean \| ReactNode` | — | Error panel over the body; precedence over empty ([rows.md](rows.md#loading-empty-and-error-states)) |

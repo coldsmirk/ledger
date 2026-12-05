@@ -112,6 +112,18 @@ export function StatesDemo() {
     setScenario("normal");
   };
 
+  // The next page asked for again takes a moment, as a server's would: meanwhile `loadingMore`
+  // holds the pressed retry where it stands, with the focus on it.
+  const [askingMore, setAskingMore] = useState(false);
+
+  const askForMoreAgain = () => {
+    setAskingMore(true);
+    setTimeout(() => {
+      setAskingMore(false);
+      recover();
+    }, 1200);
+  };
+
   const shownData = scenario === "empty" || (scenario === "error" && !keepStale) ? [] : data;
 
   return (
@@ -158,6 +170,7 @@ export function StatesDemo() {
         getRowId={person => person.id}
         globalFilter={scenario === "no-results" ? t.noMatch : ""}
         loading={scenario === "loading"}
+        loadingMore={askingMore}
         loadMoreError={scenario === "load-more-error"}
         mih={0}
         emptyState={customEmpty
@@ -175,7 +188,7 @@ export function StatesDemo() {
               </Stack>
             )
           : undefined}
-        onEndReached={scenario === "load-more-error" ? recover : undefined}
+        onEndReached={scenario === "load-more-error" ? askForMoreAgain : undefined}
         onRetry={recover}
       />
     </>

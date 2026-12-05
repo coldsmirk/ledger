@@ -2,6 +2,7 @@ import type { RowData } from "@tanstack/react-table";
 import type { Virtualizer } from "@tanstack/react-virtual";
 import type { MouseEvent, ReactNode, RefObject } from "react";
 
+import type { LoadMoreRow } from "./load-more-retry";
 import type { RowReorderTarget } from "./row-reorder";
 import type { ScrollSnapshotData } from "./scroll-snapshot";
 import type { Cell, ColumnDef, DataTableInstantEditRenderer, Row, TableInstance } from "./types";
@@ -17,7 +18,7 @@ import type { ColumnWindowView, RenderedCol } from "./use-column-window";
 import { ActionIcon, Button, Loader, Table as MantineTable, Skeleton } from "@mantine/core";
 import { flexRender } from "@tanstack/react-table";
 import { measureElement, useVirtualizer } from "@tanstack/react-virtual";
-import { memo, useCallback, useLayoutEffect, useMemo, useReducer, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { columnHeaderText, EXPANDER_COLUMN_ID, isInternalColumn, ROW_DRAG_COLUMN_ID, SELECTION_COLUMN_ID } from "./build-columns";
 import { canEditCell, CellEditor, RowCellEditor } from "./cell-editor";
@@ -778,38 +779,76 @@ function LoaderRow({ colSpan, ariaRowIndex }: { colSpan: number; ariaRowIndex?: 
   );
 }
 
-function LoadMoreErrorRow({
+function LoadMoreRetryRow({
   colSpan,
-  message,
   ariaRowIndex,
-  onRetry
-}: {
+  failure,
+  held,
+  retry,
+  release
+}: Omit<Extract<LoadMoreRow, { kind: "retry" }>, "kind"> & {
   colSpan: number;
-  message: ReactNode;
   ariaRowIndex?: number;
-  onRetry?: () => void;
 }) {
   const {
     getStyles,
     labels,
     icons
   } = useDataTableContext();
+  const retryButton = useRef<HTMLButtonElement>(null);
+
+  // The row goes as the page is answered; a retry holding the focus then would leave it to the
+  // page's body, so the rows take it (`release`). Read in the cleanup, which runs before the row
+  // leaves the document, while the retry still holds the focus it had.
+  useLayoutEffect(() => {
+    const button = retryButton.current;
+
+    return () => {
+      if (button && button.ownerDocument.activeElement === button) {
+        release();
+      }
+    };
+  }, [release]);
 
   return (
-    <MantineTable.Tr data-error aria-rowindex={ariaRowIndex} role="row" {...getStyles("loaderRow")}>
-      {/* The alert lives on the message, never on the cell: `role="alert"` would replace
+    <MantineTable.Tr
+      aria-rowindex={ariaRowIndex}
+      data-error={!held || undefined}
+      data-pending={held || undefined}
+      role="row"
+      {...getStyles("loaderRow")}
+    >
+      {/* The live regions live on the message, never on the cell: a live role would replace
           `role="cell"` and leave the row with no cell in the accessibility tree. */}
       <MantineTable.Td data-leading colSpan={colSpan} role="cell">
         <div {...getStyles("loaderRowContent")}>
-          <span role="alert">{message === true ? labels.loadMoreError : message}</span>
+          {/* A page asked for again is a status, said politely; a failure is an alert. The status
+              stands from the row's first draw, so what it comes to say is announced — a polite
+              region inserted already filled is not, reliably — and the alert is inserted with
+              the failure, which is how an alert is announced. One box, one flex item. */}
+          <span>
+            <span role="status">{held && labels.loadingMore}</span>
+            {!held && <span role="alert">{failure === true ? labels.loadMoreError : failure}</span>}
+          </span>
 
-          {onRetry && (
+          {retry && (
+            // Held, never disabled: a disabled or removed button drops the focus to the page
+            // (WAI-ARIA APG, "Persistence of focus"), which is why Mantine's `loading`, which
+            // disables, is not used. `data-disabled` is Mantine's own unavailable look for a
+            // button that stays focusable; a press while held asks nothing (`retry`).
             <Button
+              ref={retryButton}
+              {...getStyles("loaderRowRetry")}
+              aria-busy={held || undefined}
+              aria-disabled={held || undefined}
               color="gray"
-              leftSection={<icons.retry size={14} />}
+              data-disabled={held || undefined}
               size="compact-xs"
               variant="subtle"
-              onClick={onRetry}
+              leftSection={held
+                ? <Loader aria-hidden color="var(--button-color)" size={14} />
+                : <icons.retry size={14} />}
+              onClick={retry}
             >
               {labels.retry}
             </Button>
@@ -843,9 +882,10 @@ export interface TableBodyProps {
   filler: boolean;
   viewportRef: RefObject<HTMLDivElement | null>;
   loading: boolean;
-  loadingMore: boolean;
-  loadMoreError: boolean | ReactNode;
-  onLoadMoreRetry?: () => void;
+  /**
+   * The row under the rows: the next page on its way, or a failure to read it and its retry.
+   */
+  loadMoreRow: LoadMoreRow | null;
   /**
    * The live row-reorder session (docs/rows.md#row-ordering): the lifted row dims, the target
    * row draws the drop indicator. Both `null` while the gate is off or no drag is live.
@@ -864,9 +904,7 @@ export function TableBody({
   filler,
   viewportRef,
   loading,
-  loadingMore,
-  loadMoreError,
-  onLoadMoreRetry,
+  loadMoreRow,
   reorderSourceId,
   reorderTarget,
   skeletonRowCount,
@@ -1052,7 +1090,7 @@ export function TableBody({
 
   // The body's bottom edge (docs/styling.md#borders): the last display row across the three
   // zones — or nothing, when a loader or load-more-error row trails the data and is last itself.
-  const trailingRowCount = loadMoreError || loadingMore ? 1 : 0;
+  const trailingRowCount = loadMoreRow ? 1 : 0;
 
   const zoneRows = {
     top: topDisplayRows,
@@ -1204,16 +1242,18 @@ export function TableBody({
         pinnedPosition: "bottom"
       }))}
 
-      {loadMoreError
+      {loadMoreRow?.kind === "retry"
         ? (
-            <LoadMoreErrorRow
+            <LoadMoreRetryRow
               ariaRowIndex={virtualEnabled ? headerRowCount + totalDisplayRowCount + 1 : undefined}
               colSpan={fullWidthColSpan}
-              message={loadMoreError}
-              onRetry={onLoadMoreRetry}
+              failure={loadMoreRow.failure}
+              held={loadMoreRow.held}
+              release={loadMoreRow.release}
+              retry={loadMoreRow.retry}
             />
           )
-        : loadingMore && (
+        : loadMoreRow?.kind === "loading" && (
           <LoaderRow
             ariaRowIndex={virtualEnabled ? headerRowCount + totalDisplayRowCount + 1 : undefined}
             colSpan={fullWidthColSpan}

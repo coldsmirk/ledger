@@ -67,7 +67,8 @@ A footer always separates from the body with the same seam above it while row bo
 | `rowDragCell` / `rowDragOverlay` | `.ledger-row-drag-cell` / `.ledger-row-drag-overlay` | Row-ordering handle cell, and the pointer ghost (a snapshot of the whole lifted row) |
 | `footerRow` / `footerCell` | `.ledger-footer-row` / `.ledger-footer-cell` | Totals row and its `<td>`s |
 | `empty` | `.ledger-empty` | Empty-state block |
-| `loaderRow` / `loaderRowContent` | `.ledger-loader-row` / `.ledger-loader-row-content` | Infinite-loading trailing row, and the centred flex line inside its cell |
+| `loaderRow` / `loaderRowContent` | `.ledger-loader-row` / `.ledger-loader-row-content` | Infinite-loading trailing row (`data-error` while a failure shows, `data-pending` while its retry is held), and the centred flex line inside its cell |
+| `loaderRowRetry` | `.ledger-loader-row-retry` | The retry of a next page that could not be read; its `scroll-margin-block` keeps its focus mark in view at the viewport's end |
 | `paginationBar` | `.ledger-pagination-bar` | The built-in bar (and the standalone compound) |
 
 ```tsx
