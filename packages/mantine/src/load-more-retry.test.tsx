@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { MantineProvider } from "@mantine/core";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -110,6 +110,32 @@ function said() {
   };
 }
 
+/**
+ * Lays the rows' viewport out at its end, as jsdom does not: content that fits a viewport of 200
+ * pixels. Answers what puts jsdom back.
+ */
+function layOut() {
+  const scrollHeight = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(200);
+  const clientHeight = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(200);
+
+  return () => {
+    scrollHeight.mockRestore();
+    clientHeight.mockRestore();
+  };
+}
+
+/**
+ * Lets the table look for the end as it does: a frame after it renders, and as its viewport scrolls.
+ */
+async function lookForTheEnd() {
+  await act(async () => {
+    await new Promise(resolve => {
+      setTimeout(resolve, 40);
+    });
+  });
+  fireEvent.scroll(viewport());
+}
+
 describe("the retry of a next page that could not be read", () => {
   // Each case: the host, and what it passes while it asks for the page again — the error kept
   // standing, or cleared as it asks.
@@ -196,6 +222,71 @@ describe("the retry of a next page that could not be read", () => {
 
     rerender(table(failed, onEndReached));
     expect(said()).toEqual({ status: "", alert: defaultLabels.loadMoreError });
+  });
+
+  describe("asks for the page once a press, at a viewport laid out at its end", () => {
+    // Each case: the host, what it passes while it asks for the page, and what it passes as the
+    // page fails again. A host that never says loadingMore tells a failure by a new loadMoreError.
+    const askingHosts: Array<[string, NextPage, NextPage]> = [
+      [...hosts[0]!, failed],
+      [...hosts[1]!, failed],
+      [
+        "a host that never says loadingMore",
+        failed,
+        {
+          data: people,
+          loadingMore: false,
+          loadMoreError: "The next page could not be read."
+        }
+      ]
+    ];
+
+    const settled: NextPage = {
+      data: people,
+      loadingMore: false,
+      loadMoreError: false
+    };
+
+    it.each(askingHosts)("%s", async (_host, asking, failing) => {
+      const restore = layOut();
+
+      try {
+        const onEndReached = vi.fn();
+        const { rerender } = render(table(settled, onEndReached), { wrapper });
+
+        // The first arrival at the end asks once for its data, and a failure asks nothing more.
+        await lookForTheEnd();
+        expect(onEndReached).toHaveBeenCalledTimes(1);
+        rerender(table(asking, onEndReached));
+        rerender(table(failing, onEndReached));
+        await lookForTheEnd();
+        expect(onEndReached).toHaveBeenCalledTimes(1);
+
+        // A retry that fails asks once, and leaves its row idle and focused until it is pressed.
+        const retry = retryButton() as HTMLElement;
+        retry.focus();
+        fireEvent.click(retry);
+        expect(onEndReached).toHaveBeenCalledTimes(2);
+        rerender(table(asking, onEndReached));
+        rerender(table(failing, onEndReached));
+        await lookForTheEnd();
+        expect(onEndReached).toHaveBeenCalledTimes(2);
+        expect(retryButton()).toBe(retry);
+        expect(document.activeElement).toBe(retry);
+        expect(retryState(retry)).toEqual(idle);
+
+        // A retry that succeeds lets the next arrival at the new end ask, once.
+        fireEvent.click(retry);
+        expect(onEndReached).toHaveBeenCalledTimes(3);
+        rerender(table(asking, onEndReached));
+        rerender(table(answered, onEndReached));
+        await lookForTheEnd();
+        await lookForTheEnd();
+        expect(onEndReached).toHaveBeenCalledTimes(4);
+      } finally {
+        restore();
+      }
+    });
   });
 
   it("hands no focus over when the row goes while the focus is elsewhere", () => {

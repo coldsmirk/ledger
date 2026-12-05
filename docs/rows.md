@@ -150,6 +150,7 @@ The host says nothing new for it. The page is on its way while `loadingMore` is 
 />
 ```
 
+- **Each press asks once.** The retry spends `onEndReached`'s once-per-`data` guard ([virtualization.md](virtualization.md)) as an arrival at the end does, so the table asks nothing more by itself for that `data`: only another press, or new `data`, asks again.
 - **Answered with a failure**, the same button keeps the focus, and the row says the failure as an alert again.
 - **Answered with the page**, the row goes; a focus the retry held goes to the rows' viewport (named `labels.rows`), so the keyboard goes on from the rows the page brought — never to the page's body. A focus elsewhere is left where it is.
 - A host that never sets `loadingMore` is answered when it passes new `data` or a new `loadMoreError`.

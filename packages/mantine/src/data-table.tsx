@@ -1001,9 +1001,10 @@ function DataTableCore<TData extends RowData>({
     // Probing only on data length left short content stranded with no way to reach the bottom.
   }, [currentData, viewport, loading, loadingMore, hasEndReachedHandler, maybeFireEndReached]);
 
-  // Retry re-arms the once-per-data guard — the failed attempt consumed it.
+  // A retry asks past the once-per-data guard and spends it for this data, as an arrival at the end
+  // does: a retry that fails then asks nothing more by itself, and new data re-arms the guard.
   const askForMoreAgain = useEventCallback(() => {
-    lastEndReachedData.current = null;
+    lastEndReachedData.current = currentData;
     onEndReached?.();
   });
   const loadMoreRetry = useLoadMoreRetry({
