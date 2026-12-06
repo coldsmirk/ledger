@@ -48,11 +48,14 @@ import type { DataTableScrollSnapshot } from "./scroll-snapshot";
 export type TableInstance<TData extends RowData> = ReactTable<LedgerFeatures, TData>;
 
 // Feature-bound aliases for the TanStack object types ledger re-exports (docs/api.md). The
-// `enableResizing` knob is re-attached to `ColumnDef` by hand: ledger owns the resize
-// interaction, so TanStack's `columnResizingFeature` — the module that normally contributes
-// the option — is deliberately not registered.
+// `enableResizing` and `enableOrdering` knobs are re-attached to `ColumnDef` by hand: ledger owns
+// both interactions, so TanStack's `columnResizingFeature` is deliberately unregistered and
+// TanStack has no per-column ordering switch of its own.
 export type ColumnDef<TData extends RowData, TValue extends CellData = CellData>
-  = TanStackColumnDef<LedgerFeatures, TData, TValue> & { enableResizing?: boolean };
+  = TanStackColumnDef<LedgerFeatures, TData, TValue> & {
+    enableResizing?: boolean;
+    enableOrdering?: boolean;
+  };
 export type Column<TData extends RowData, TValue extends CellData = CellData>
   = TanStackColumn<LedgerFeatures, TData, TValue>;
 export type Row<TData extends RowData> = TanStackRow<LedgerFeatures, TData>;
@@ -914,6 +917,11 @@ declare module "@tanstack/react-table" {
      * header text or derives the exported value.
      */
     export?: false | DataTableExportMeta<TData>;
+    /**
+     * `DataTable.ColumnsPanel` inclusion: `false` omits the column from the panel (for chrome
+     * columns such as a fixed trailing actions column that users never hide, reorder, or resize).
+     */
+    columnsPanel?: boolean;
     /**
      * Removes the column at and above the breakpoint (host vocabulary: `Box.hiddenFrom`).
      * Breakpoint values follow the Mantine theme.

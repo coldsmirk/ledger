@@ -67,7 +67,7 @@ Accepted by `useDataTable(options)` and, flattened, by `<DataTable …>` in suga
 | `enableMultiRowSelection` | `true`; `false` = single-select | [selection.md](selection.md) |
 | `enableColumnResizing` | `false` (ledger-owned switch; TanStack's `columnResizingFeature` is unregistered — [sizing.md](sizing.md#resizing-interplay)) | [columns.md](columns.md) |
 | `enableColumnPinning` | `true` | [pinning.md](pinning.md) |
-| `enableColumnOrdering` | `false` (ledger-owned name) | [columns.md](columns.md) |
+| `enableColumnOrdering` | `false` (ledger-owned name; per-column opt-out via `enableOrdering: false` on `ColumnDef`) | [columns.md](columns.md) |
 | `enableHiding` | `true` | [columns.md](columns.md) |
 | `enableEditing` | `true` (columns still opt in via `meta.edit`) | [editing.md](editing.md) |
 | `enableActiveRow` | `false` — `boolean \| (row) => boolean` (ledger-owned; keyboard-reachable current row; a predicate keeps the rows it rejects out of the cursor's reach and out of activation) | [rows.md](rows.md#active-row) |
@@ -200,6 +200,7 @@ interface ColumnMeta<TData, TValue> {
   headerCellProps?: DataTableElementProps<TableThProps, Header<TData, TValue>>;
   footerCellProps?: DataTableElementProps<TableTdProps, Header<TData, TValue>>;
   export?: false | { header?: string; value?: (row: Row<TData>) => unknown };
+  columnsPanel?: boolean;           // false omits the column from DataTable.ColumnsPanel
   hiddenFrom?: MantineBreakpoint;   // removed at and above the breakpoint (Box vocabulary)
   visibleFrom?: MantineBreakpoint;  // present only at and above the breakpoint
 }

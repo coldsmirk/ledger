@@ -71,6 +71,23 @@ export function columnEnableResizing(columnDef: object): boolean | undefined {
 }
 
 /**
+ * The per-column `enableOrdering` knob rides ledger's `ColumnDef` alias — TanStack owns the
+ * `columnOrder` state slice but no switch for the reorder affordance — so reads off the resolved
+ * instance definition narrow here.
+ */
+export function columnEnableOrdering(columnDef: object): boolean | undefined {
+  return (columnDef as { enableOrdering?: boolean }).enableOrdering;
+}
+
+/**
+ * Whether `column` participates in drag reordering (header drag and `DataTable.ColumnsPanel`).
+ * Injected columns and columns declaring `enableOrdering: false` stay fixed in their slot.
+ */
+export function isColumnOrderable<TData extends RowData>(column: Column<TData, unknown>): boolean {
+  return !isInternalColumn(column.id) && columnEnableOrdering(column.columnDef) !== false;
+}
+
+/**
  * An injected column is an ordinary def, so an override is an ordinary merge — the author's keys
  * win over ledger's defaults. The id alone is reserved: `isInternalColumn` is how the render
  * layer recognizes these columns (centered content, stop-propagation, excluded from CSV and the
@@ -110,6 +127,7 @@ export function buildColumns<TData extends RowData>({
       enableSorting: false,
       enableHiding: false,
       enableResizing: false,
+      enableOrdering: false,
       enableColumnFilter: false,
       enableGlobalFilter: false,
       enableGrouping: false,
@@ -126,6 +144,7 @@ export function buildColumns<TData extends RowData>({
       enableSorting: false,
       enableHiding: false,
       enableResizing: false,
+      enableOrdering: false,
       enableColumnFilter: false,
       enableGlobalFilter: false,
       enableGrouping: false,
@@ -142,6 +161,7 @@ export function buildColumns<TData extends RowData>({
       enableSorting: false,
       enableHiding: false,
       enableResizing: false,
+      enableOrdering: false,
       enableColumnFilter: false,
       enableGlobalFilter: false,
       enableGrouping: false,

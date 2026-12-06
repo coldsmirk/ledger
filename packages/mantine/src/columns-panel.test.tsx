@@ -269,6 +269,34 @@ describe("DataTable.ColumnsPanel", () => {
 
     await waitFor(() => expect(titles()).toEqual(["Name", "Email", "Age"]));
   });
+
+  it("omits drag handles for enableOrdering: false columns and hides meta.columnsPanel: false columns", () => {
+    const columnsWithFixed: Array<ColumnDef<Person, any>> = [
+      {
+        accessorKey: "name",
+        header: "Name",
+        enableOrdering: false
+      },
+      { accessorKey: "email", header: "Email" },
+      { accessorKey: "age", header: "Age" },
+      {
+        id: "actions",
+        header: () => null,
+        enableHiding: false,
+        enableOrdering: false,
+        meta: { label: "Actions", columnsPanel: false },
+        cell: () => null
+      }
+    ];
+
+    render(<Panel enableColumnOrdering columns={columnsWithFixed} />, { wrapper });
+
+    expect(titles()).toEqual(["Name", "Email", "Age"]);
+    expect(within(rowFor("Name")).queryByLabelText("Drag to reorder column")).toBeNull();
+    expect(within(rowFor("Email")).getByLabelText("Drag to reorder column")).toBeTruthy();
+    expect(within(rowFor("Age")).getByLabelText("Drag to reorder column")).toBeTruthy();
+    expect(document.querySelectorAll(".ledger-columns-panel-handle")).toHaveLength(2);
+  });
 });
 
 function PanelWithTrigger() {

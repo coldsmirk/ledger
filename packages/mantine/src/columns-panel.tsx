@@ -43,7 +43,7 @@ import {
 } from "@mantine/core";
 import clsx from "clsx";
 
-import { columnEnableResizing, columnHeaderText, isInternalColumn, rawColumnSizing } from "./build-columns";
+import { columnEnableResizing, columnHeaderText, isColumnOrderable, isInternalColumn, rawColumnSizing } from "./build-columns";
 import { applyCenterOrder, resolveColumnOrder } from "./column-order";
 import { resolveIcons } from "./icons";
 import { resolveLabels } from "./labels";
@@ -86,12 +86,14 @@ interface ColumnsPanelZone<TData extends RowData> {
  * `columnOrder`.
  */
 function resolveZones<TData extends RowData>(table: TableInstance<TData>): Array<ColumnsPanelZone<TData>> {
-  const external = (columns: Array<Column<TData, unknown>>) => columns.filter(column => !isInternalColumn(column.id));
+  const listed = (columns: Array<Column<TData, unknown>>) => columns.filter(
+    column => !isInternalColumn(column.id) && column.columnDef.meta?.columnsPanel !== false
+  );
 
   return [
-    { id: "start", columns: external(table.getStartLeafColumns()) },
-    { id: "center", columns: external(table.getCenterLeafColumns()) },
-    { id: "end", columns: external(table.getEndLeafColumns()) }
+    { id: "start", columns: listed(table.getStartLeafColumns()) },
+    { id: "center", columns: listed(table.getCenterLeafColumns()) },
+    { id: "end", columns: listed(table.getEndLeafColumns()) }
   ];
 }
 
@@ -214,6 +216,48 @@ interface ColumnsPanelContentProps<TData extends RowData> {
   style?: CSSProperties;
 }
 
+function renderZoneItems<TData extends RowData>(
+  zone: ColumnsPanelZone<TData>,
+  orderable: boolean,
+  table: TableInstance<TData>,
+  labels: DataTableLabels,
+  icons: DataTableIcons
+) {
+  let sortableIndex = 0;
+
+  return zone.columns.map(column => {
+    const itemOrderable = orderable && isColumnOrderable(column);
+
+    if (itemOrderable) {
+      const index = sortableIndex;
+      sortableIndex += 1;
+
+      return (
+        <SortableColumnsPanelItem
+          key={column.id}
+          column={column}
+          icons={icons}
+          index={index}
+          labels={labels}
+          table={table}
+          zone={zone.id}
+        />
+      );
+    }
+
+    return (
+      <ColumnsPanelItemContent
+        key={column.id}
+        column={column}
+        icons={icons}
+        isDragging={false}
+        labels={labels}
+        table={table}
+      />
+    );
+  });
+}
+
 function ColumnsPanelContent<TData extends RowData>({
   table,
   labels,
@@ -229,7 +273,9 @@ function ColumnsPanelContent<TData extends RowData>({
     = table.options.meta?.ledger?.enableColumnOrdering === true
       && table.getHeaderGroups().length === 1;
 
-  const zoneIds = (id: ColumnZone) => zones.find(zone => zone.id === id)?.columns.map(column => column.id) ?? [];
+  const pinnedZoneIds = (id: "start" | "end") => (id === "start" ? table.getStartLeafColumns() : table.getEndLeafColumns())
+    .filter(column => !isInternalColumn(column.id))
+    .map(column => column.id);
 
   const handleDragEnd = (event: DragEndEvent) => {
     const { source } = event.operation;
@@ -244,10 +290,15 @@ function ColumnsPanelContent<TData extends RowData>({
       return;
     }
 
-    const ids = zone.columns.map(column => column.id);
-    const next = move(ids, event);
+    const orderableIds = zone.columns.filter(column => isColumnOrderable(column)).map(column => column.id);
 
-    if (next === ids) {
+    if (!orderableIds.includes(String(source.id))) {
+      return;
+    }
+
+    const next = move(orderableIds, event);
+
+    if (next === orderableIds) {
       return;
     }
 
@@ -257,12 +308,15 @@ function ColumnsPanelContent<TData extends RowData>({
       return;
     }
 
-    // Assembled from the panel's own zone lists, never from the columnPinning slice: that one
-    // carries the injected column ids useDataTable merges in on every render, and echoing them
-    // back would leak `ledger:*` into the consumer's onColumnPinningChange and persisted state.
+    // Assembled from the full pinned zone lists (excluding only ledger's injected columns), never
+    // from the columnPinning slice (which carries `ledger:*` ids) or the panel's filtered list
+    // (which omits `meta.columnsPanel: false` columns), so fixed/hidden columns keep their slots.
+    const startIds = pinnedZoneIds("start");
+    const endIds = pinnedZoneIds("end");
+
     table.setColumnPinning({
-      start: zone.id === "start" ? next : zoneIds("start"),
-      end: zone.id === "end" ? next : zoneIds("end")
+      start: zone.id === "start" ? applyCenterOrder(startIds, next) : startIds,
+      end: zone.id === "end" ? applyCenterOrder(endIds, next) : endIds
     });
   };
 
@@ -301,19 +355,7 @@ function ColumnsPanelContent<TData extends RowData>({
             .map(zone => (
               <div key={zone.id} className="ledger-columns-panel-zone" data-pinned={zone.id !== "center" || undefined}>
                 {zone.id !== "center" && <ZoneCaption icons={icons} labels={labels} zone={zone.id} />}
-
-                {zone.columns.map((column, index) => (
-                  <ColumnsPanelItem
-                    key={column.id}
-                    column={column}
-                    icons={icons}
-                    index={index}
-                    labels={labels}
-                    orderable={orderable}
-                    table={table}
-                    zone={zone.id}
-                  />
-                ))}
+                {renderZoneItems(zone, orderable, table, labels, icons)}
               </div>
             ))}
         </div>
@@ -322,25 +364,23 @@ function ColumnsPanelContent<TData extends RowData>({
   );
 }
 
-interface ColumnsPanelItemProps<TData extends RowData> {
+interface SortableColumnsPanelItemProps<TData extends RowData> {
   column: Column<TData, unknown>;
   table: TableInstance<TData>;
   labels: DataTableLabels;
   icons: DataTableIcons;
   index: number;
   zone: ColumnZone;
-  orderable: boolean;
 }
 
-function ColumnsPanelItem<TData extends RowData>({
+function SortableColumnsPanelItem<TData extends RowData>({
   column,
   table,
   labels,
   icons,
   index,
-  zone,
-  orderable
-}: ColumnsPanelItemProps<TData>) {
+  zone
+}: SortableColumnsPanelItemProps<TData>) {
   // `type`/`accept` both carry the zone, so a column only ever sorts among its own kind: moving
   // between zones is what the pin controls are for, and an empty zone has no drop target anyway.
   const {
@@ -352,10 +392,41 @@ function ColumnsPanelItem<TData extends RowData>({
     index,
     group: zone,
     type: zone,
-    accept: zone,
-    disabled: !orderable
+    accept: zone
   });
 
+  return (
+    <ColumnsPanelItemContent
+      column={column}
+      handleRef={handleRef}
+      icons={icons}
+      isDragging={isDragging}
+      itemRef={ref}
+      labels={labels}
+      table={table}
+    />
+  );
+}
+
+interface ColumnsPanelItemContentProps<TData extends RowData> {
+  column: Column<TData, unknown>;
+  table: TableInstance<TData>;
+  labels: DataTableLabels;
+  icons: DataTableIcons;
+  isDragging: boolean;
+  itemRef?: (element: HTMLElement | null) => void;
+  handleRef?: (element: HTMLElement | null) => void;
+}
+
+function ColumnsPanelItemContent<TData extends RowData>({
+  column,
+  table,
+  labels,
+  icons,
+  isDragging,
+  itemRef,
+  handleRef
+}: ColumnsPanelItemContentProps<TData>) {
   const title = columnHeaderText(column);
   const pinned = column.getIsPinned();
   const grouped = column.getIsGrouped();
@@ -398,14 +469,14 @@ function ColumnsPanelItem<TData extends RowData>({
 
   return (
     <Group
-      ref={ref}
+      ref={itemRef}
       className="ledger-columns-panel-item"
       data-dragging={isDragging || undefined}
       data-hidden={!column.getIsVisible() || undefined}
       gap="xs"
       wrap="nowrap"
     >
-      {orderable && (
+      {handleRef !== undefined && (
         <Tooltip label={labels.reorderColumn} openDelay={500}>
           <ActionIcon
             ref={handleRef}

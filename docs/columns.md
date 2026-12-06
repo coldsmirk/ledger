@@ -64,6 +64,7 @@ ledger declaration-merges its presentation surface into TanStack's `ColumnMeta`,
 | `headerCellProps` | `TableThProps \| (header) => TableThProps \| undefined` | DOM props for this column's `<th>` |
 | `footerCellProps` | `TableTdProps \| (footer) => TableTdProps \| undefined` | DOM props for this column's footer `<td>` |
 | `export` | `false \| { header?, value? }` | Exclude from or reshape the CSV export ([api.md](api.md#tocsv)) |
+| `columnsPanel` | `boolean` | Set to `false` to omit the column from `DataTable.ColumnsPanel` (for fixed chrome columns such as a trailing actions column) |
 | `hiddenFrom` / `visibleFrom` | `MantineBreakpoint` | Breakpoint-driven presence — see [Responsive columns](#responsive-columns) |
 
 ### Truncation tooltips
@@ -100,10 +101,10 @@ Sized columns are fixed pixels; `meta.autosize` columns are fixed at the width t
 <DataTable enableColumnOrdering … />
 ```
 
-- Off by default. `enableColumnOrdering` is a ledger-owned name: TanStack has `columnOrder` state but no switch for the affordance. It turns on **both** reordering affordances — the header drag and the columns panel's drag handles.
+- Off by default. `enableColumnOrdering` is a ledger-owned name: TanStack has `columnOrder` state but no switch for the affordance. It turns on **both** reordering affordances — the header drag and the columns panel's drag handles. Per-column opt-out is `enableOrdering: false` on the def, which keeps that column fixed in its slot (neither draggable nor a drop target, with no drag handle in the panel).
 - The header drag is pointer-based and dependency-free: a press becomes a drag after a 5px threshold (so the sortable header label keeps its click), a drop indicator marks the target edge, Escape cancels, and a completed drag suppresses the click that follows.
 - Limited to single-row headers — with column groups, sibling order inside a group is ambiguous, so the switch is ignored with a dev-mode warning.
-- The injected selection/expander columns cannot be dragged or displaced.
+- The injected selection/expander columns (and any column declaring `enableOrdering: false`) cannot be dragged or displaced.
 - State rides the `columnOrder` slice, persistable via `persistState`.
 
 ### Visibility

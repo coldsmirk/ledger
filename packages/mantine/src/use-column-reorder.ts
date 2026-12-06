@@ -13,8 +13,7 @@ import type { TableInstance } from "./types";
 
 import { useEffect, useRef, useState } from "react";
 
-import { isInternalColumn } from "./build-columns";
-import { getColumnZone, reorderColumnWithinZone } from "./column-order";
+import { getColumnZone, isColumnIdOrderable, reorderColumnWithinZone } from "./column-order";
 import { warnOnce } from "./env";
 
 const DRAG_THRESHOLD_PX = 5;
@@ -76,7 +75,7 @@ export function useColumnReorder<TData extends RowData>(table: TableInstance<TDa
   };
 
   const getHeaderProps: ColumnReorder["getHeaderProps"] = columnId => {
-    if (!enabled || isInternalColumn(columnId)) {
+    if (!enabled || !isColumnIdOrderable(table, columnId)) {
       return {};
     }
 
@@ -116,7 +115,7 @@ export function useColumnReorder<TData extends RowData>(table: TableInstance<TDa
             headerCell
             && targetId
             && targetId !== current.columnId
-            && !isInternalColumn(targetId)
+            && isColumnIdOrderable(table, targetId)
             && getColumnZone(table, targetId) === getColumnZone(table, current.columnId)
           ) {
             const rect = headerCell.getBoundingClientRect();

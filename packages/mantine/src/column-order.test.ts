@@ -116,4 +116,57 @@ describe("reorderColumnWithinZone", () => {
     expect(result.current.state.columnOrder).toBe(previousOrder);
     expect(result.current.state.columnPinning).toBe(previousPinning);
   });
+
+  it("rejects dragging or targeting an enableOrdering: false column and keeps it fixed during sibling reorders", () => {
+    const columnsWithActions: Array<ColumnDef<Person, any>> = [
+      ...columns,
+      {
+        id: "actions",
+        header: () => null,
+        enableOrdering: false,
+        cell: () => null
+      }
+    ];
+    const { result } = renderHook(() => useDataTable({
+      data: people,
+      columns: columnsWithActions,
+      getRowId
+    }));
+
+    act(() => {
+      expect(reorderColumnWithinZone(result.current, "actions", { id: "name", side: "before" })).toBe(false);
+      expect(reorderColumnWithinZone(result.current, "name", { id: "actions", side: "after" })).toBe(false);
+    });
+    expect(result.current.state.columnOrder).toEqual([]);
+
+    act(() => {
+      expect(reorderColumnWithinZone(result.current, "name", { id: "age", side: "after" })).toBe(true);
+    });
+    expect(result.current.state.columnOrder).toEqual(["email", "age", "name", "actions"]);
+  });
+
+  it("keeps non-orderable pinned columns fixed in place when reordering siblings in the same pinned zone", () => {
+    const columnsWithFixedEnd: Array<ColumnDef<Person, any>> = [
+      ...columns,
+      {
+        id: "actions",
+        header: () => null,
+        enableOrdering: false,
+        cell: () => null
+      }
+    ];
+    const { result } = renderHook(() => useDataTable({
+      data: people,
+      columns: columnsWithFixedEnd,
+      getRowId,
+      defaultColumnPinning: { start: [], end: ["email", "age", "actions"] }
+    }));
+
+    act(() => {
+      expect(reorderColumnWithinZone(result.current, "actions", { id: "email", side: "before" })).toBe(false);
+      expect(reorderColumnWithinZone(result.current, "email", { id: "actions", side: "after" })).toBe(false);
+      expect(reorderColumnWithinZone(result.current, "age", { id: "email", side: "before" })).toBe(true);
+    });
+    expect(result.current.state.columnPinning.end).toEqual(["age", "email", "actions"]);
+  });
 });

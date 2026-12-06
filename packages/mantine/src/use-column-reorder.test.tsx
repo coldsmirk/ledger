@@ -105,4 +105,49 @@ describe("useColumnReorder", () => {
 
     fireEvent.pointerUp(document);
   });
+
+  it("refuses header drag from or onto a column declaring enableOrdering: false", () => {
+    const onColumnOrderChange = vi.fn();
+    const withActions: Array<ColumnDef<Person, any>> = [
+      ...columns,
+      {
+        id: "actions",
+        header: "Actions",
+        enableOrdering: false,
+        cell: () => null
+      }
+    ];
+    const utils = render(
+      <DataTable
+        enableColumnOrdering
+        columns={withActions}
+        data={people}
+        getRowId={person => person.id}
+        onColumnOrderChange={onColumnOrderChange}
+      />,
+      { wrapper }
+    );
+    const header = (id: string) => utils.container.querySelector(`[data-ledger-column-id="${CSS.escape(id)}"]`) as HTMLElement;
+
+    // Dragging the non-orderable column itself starts no reorder session.
+    stubHitTest(header("name"));
+    fireEvent.pointerDown(header("actions"), { button: 0, clientX: 10 });
+    fireEvent.pointerMove(document, { clientX: 60 });
+    fireEvent.pointerUp(document);
+    expect(onColumnOrderChange).not.toHaveBeenCalled();
+
+    // Dropping an orderable column onto the non-orderable column is ignored.
+    stubHitTest(header("actions"));
+    fireEvent.pointerDown(header("name"), { button: 0, clientX: 10 });
+    fireEvent.pointerMove(document, { clientX: 60 });
+    fireEvent.pointerUp(document);
+    expect(onColumnOrderChange).not.toHaveBeenCalled();
+
+    // Reordering the data columns keeps `actions` anchored at the trailing edge.
+    stubHitTest(header("age"));
+    fireEvent.pointerDown(header("name"), { button: 0, clientX: 10 });
+    fireEvent.pointerMove(document, { clientX: 60 });
+    fireEvent.pointerUp(document);
+    expect(onColumnOrderChange).toHaveBeenLastCalledWith(["age", "name", "actions"]);
+  });
 });

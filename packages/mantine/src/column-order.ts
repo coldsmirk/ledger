@@ -2,7 +2,7 @@ import type { RowData } from "@tanstack/react-table";
 
 import type { TableInstance } from "./types";
 
-import { isInternalColumn } from "./build-columns";
+import { isColumnOrderable, isInternalColumn } from "./build-columns";
 
 /**
  * Pure edits over TanStack's flat `columnOrder` array, shared by the two affordances that
@@ -49,6 +49,12 @@ export function getColumnZone<TData extends RowData>(table: TableInstance<TData>
   return pinned === "start" || pinned === "end" ? pinned : pinned === false ? "center" : null;
 }
 
+export function isColumnIdOrderable<TData extends RowData>(table: TableInstance<TData>, columnId: string): boolean {
+  const column = table.getColumn(columnId);
+
+  return column !== undefined && isColumnOrderable(column);
+}
+
 /**
  * Move `columnId` to sit immediately before or after `target.id`. Returns the input untouched
  * when the target is no longer part of the order.
@@ -88,6 +94,10 @@ export function reorderColumnWithinZone<TData extends RowData>(
   columnId: string,
   target: ColumnDropTarget
 ): boolean {
+  if (!isColumnIdOrderable(table, columnId) || !isColumnIdOrderable(table, target.id)) {
+    return false;
+  }
+
   const zone = getColumnZone(table, columnId);
 
   if (!zone || getColumnZone(table, target.id) !== zone) {
@@ -95,28 +105,26 @@ export function reorderColumnWithinZone<TData extends RowData>(
   }
 
   if (zone === "center") {
-    const centerIds = table.getCenterLeafColumns()
-      .map(column => column.id)
-      .filter(id => !isInternalColumn(id));
-    const nextCenterIds = moveColumnBeside(centerIds, columnId, target);
+    const orderableCenterIds = table.getCenterLeafColumns()
+      .filter(column => isColumnOrderable(column))
+      .map(column => column.id);
+    const nextOrderableCenterIds = moveColumnBeside(orderableCenterIds, columnId, target);
 
-    table.setColumnOrder(applyCenterOrder(resolveColumnOrder(table), nextCenterIds));
+    table.setColumnOrder(applyCenterOrder(resolveColumnOrder(table), nextOrderableCenterIds));
 
     return true;
   }
 
-  const start = table.getStartLeafColumns()
-    .map(column => column.id)
-    .filter(id => !isInternalColumn(id));
-  const end = table.getEndLeafColumns()
-    .map(column => column.id)
-    .filter(id => !isInternalColumn(id));
-  const zoneOrder = zone === "start" ? start : end;
-  const nextZoneOrder = moveColumnBeside(zoneOrder, columnId, target);
+  const startColumns = table.getStartLeafColumns().filter(column => !isInternalColumn(column.id));
+  const endColumns = table.getEndLeafColumns().filter(column => !isInternalColumn(column.id));
+  const zoneColumns = zone === "start" ? startColumns : endColumns;
+  const orderableZoneIds = zoneColumns.filter(column => isColumnOrderable(column)).map(column => column.id);
+  const nextOrderableZoneIds = moveColumnBeside(orderableZoneIds, columnId, target);
+  const nextZoneOrder = applyCenterOrder(zoneColumns.map(column => column.id), nextOrderableZoneIds);
 
   table.setColumnPinning({
-    start: zone === "start" ? nextZoneOrder : start,
-    end: zone === "end" ? nextZoneOrder : end
+    start: zone === "start" ? nextZoneOrder : startColumns.map(column => column.id),
+    end: zone === "end" ? nextZoneOrder : endColumns.map(column => column.id)
   });
 
   return true;
