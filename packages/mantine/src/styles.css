@@ -27,7 +27,7 @@
    * indefinite parent's follows the content, as before.
    * ------------------------------------------------------------------------------------------ */
   .ledger-root {
-    --ledger-expander-size: 1.125rem;
+    --ledger-expander-size: 1.5rem;
     position: relative;
     display: grid;
     grid-template-rows: minmax(0, 1fr) auto;
@@ -91,6 +91,23 @@
     position: relative;
     flex: 1 1 auto;
     min-height: 0;
+  }
+
+  /* Horizontal-only mode (`scrollbars="x"`): the table grows to its rows and the enclosing page
+     owns vertical scrolling. The root drops its `1fr` height stretch, the scroller drops its
+     flex growth, and the plain `[data-ledger-viewport]` scrolls sideways alone. */
+  .ledger-root[data-scrollbars="x"] {
+    grid-template-rows: auto auto;
+    height: auto;
+  }
+
+  .ledger-root[data-scrollbars="x"] .ledger-scroller {
+    flex: none;
+  }
+
+  .ledger-scroller > [data-ledger-viewport] {
+    width: 100%;
+    overflow: auto hidden;
   }
 
   /* An empty (or errored-out) body has no rows to give the region height — keep a readable
@@ -557,11 +574,8 @@
   }
 
   /* Inline tree expander cell (`expanderPlacement="inline"`): aligns the chevron (or a leaf's
-     fixed-width spacer) with the leading cell content on one flex line. */
-  .ledger-root[data-size="md"] {
-    --ledger-expander-size: 1.375rem;
-  }
-
+     fixed-width spacer) with the leading cell content on one flex line. `xs`, `sm` and `md` share
+     the root's 1.5rem (24px) minimum target; `lg` and `xl` step up with `SIZES[size].action`. */
   .ledger-root[data-size="lg"] {
     --ledger-expander-size: 1.75rem;
   }

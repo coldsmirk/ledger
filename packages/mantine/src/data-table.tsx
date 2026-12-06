@@ -22,6 +22,7 @@ import type { VirtualizationConfig } from "./table-body";
 import type {
   Column,
   DataTableHandle,
+  DataTableScrollbars,
   DataTableScrollOptions,
   HeaderGroup,
   Row,
@@ -233,6 +234,15 @@ export interface DataTableBaseProps<TData extends RowData>
   /* Layout */
   tableMinWidth?: number | string;
   /**
+   * Which axes the table body may scroll on ([sizing.md](../docs/sizing.md#horizontal-only-scrolling)):
+   * `"xy"` (default) hosts the body inside a `ScrollArea` so the table fills its container with a
+   * fixed header; `"x"` grows the table to its rows' full height and scrolls sideways alone,
+   * letting an enclosing page scroll vertically without a nested scroll container. With `"x"`,
+   * features that require an internal vertical viewport (`virtualizedRows`, `onEndReached`,
+   * `enableRowPinning`, vertical `initialScroll`) do not apply.
+   */
+  scrollbars?: DataTableScrollbars;
+  /**
    * Holds every column at least as wide as its header unless its own `meta.minSizeFromHeader`
    * says otherwise (docs/sizing.md#a-header-held-whole).
    */
@@ -381,6 +391,7 @@ const defaultProps = {
   withBottomBorder: false,
   size: DEFAULT_SIZE,
   tabularNums: false,
+  scrollbars: "xy" as DataTableScrollbars,
   columnMinSizeFromHeader: false,
   virtualizedRows: false,
   virtualizedColumns: false,
@@ -429,6 +440,7 @@ const OPTION_KEYS = [
   "data",
   "columns",
   "getRowId",
+  "getRowLabel",
   "enableSorting",
   "enableMultiSort",
   "enableSortingRemoval",
@@ -616,6 +628,45 @@ export function resolveVirtualDisplayIndex<TData extends RowData>(
   return index === -1 ? null : index;
 }
 
+/**
+ * Resolves the spoken name of a row for active-row and reorder announcements:
+ * 1. `getRowLabel(row)` when non-empty after trimming;
+ * 2. the leading visible data column's accessor value when it is a non-empty string or finite
+ * number — never `String(object)` (`[object Object]`) and never `row.id`;
+ * 3. `labels.rowLabel(displayIndex + 1)`.
+ */
+function resolveRowLabel<TData extends RowData>(
+  row: Row<TData>,
+  displayIndex: number,
+  leadingColumn: Column<TData, unknown> | null,
+  getRowLabel: ((row: Row<TData>) => string) | undefined,
+  labels: DataTableLabels
+): string {
+  if (getRowLabel) {
+    const explicit = getRowLabel(row).trim();
+
+    if (explicit !== "") {
+      return explicit;
+    }
+  }
+
+  if (leadingColumn?.accessorFn) {
+    const value = leadingColumn.accessorFn(row.original, row.index);
+
+    if (typeof value === "string") {
+      const trimmed = value.trim();
+
+      if (trimmed !== "") {
+        return trimmed;
+      }
+    } else if (typeof value === "number" && Number.isFinite(value)) {
+      return String(value);
+    }
+  }
+
+  return labels.rowLabel(displayIndex + 1);
+}
+
 function DataTableFromOptions<TData extends RowData>({ props }: { props: DataTableProps<TData> }) {
   const options: Record<string, unknown> = {};
   const presentation: Record<string, unknown> = {};
@@ -658,6 +709,7 @@ function DataTableCore<TData extends RowData>({
     horizontalSpacing,
     tabularNums,
     tableMinWidth,
+    scrollbars: scrollbarsProp,
     columnMinSizeFromHeader,
     virtualizedRows,
     virtualizedColumns,
@@ -773,6 +825,10 @@ function DataTableCore<TData extends RowData>({
   // `useProps` filled the default; the type alone still says it may be absent.
   const size = sizeProp ?? DEFAULT_SIZE;
   const scale = SIZES[size];
+  const scrollbars: DataTableScrollbars = scrollbarsProp ?? "xy";
+  const horizontalOnly = scrollbars === "x";
+  const effectiveVirtualizeRows = !horizontalOnly && Boolean(virtualizedRows);
+  const effectiveOnEndReached = horizontalOnly ? undefined : onEndReached;
   const autosizeWidths = useAutosizeWidths({
     appearance: size,
     columnSizing: table.state.columnSizing,
@@ -781,7 +837,7 @@ function DataTableCore<TData extends RowData>({
     minSizeFromHeader: columnMinSizeFromHeader === true,
     rows: table.getRowModel().rows,
     viewport,
-    virtualized: Boolean(virtualizedRows) || Boolean(virtualizedColumns)
+    virtualized: effectiveVirtualizeRows || Boolean(virtualizedColumns)
   });
   const columnWidths = useColumnWidths(table, {
     autosizeWidths,
@@ -793,7 +849,7 @@ function DataTableCore<TData extends RowData>({
 
   /* ---- virtualization config ---- */
   const [initialScrollData] = useState(() => readScrollSnapshot(initialScroll));
-  const virtualization: VirtualizationConfig | null = virtualizedRows
+  const virtualization: VirtualizationConfig | null = effectiveVirtualizeRows
     ? {
         estimateHeight:
           typeof virtualizedRows === "object" && virtualizedRows.estimateHeight !== undefined
@@ -987,13 +1043,13 @@ function DataTableCore<TData extends RowData>({
   // exactly "new data".
   const lastEndReachedData = useRef<unknown>(null);
   const currentData = table.options.data;
-  const hasEndReachedHandler = Boolean(onEndReached);
+  const hasEndReachedHandler = Boolean(effectiveOnEndReached);
 
   const maybeFireEndReached = useEventCallback(() => {
     const element = viewportRef.current;
 
     // clientHeight 0 = not laid out yet; distance math would fire a phantom page load.
-    if (!element || element.clientHeight === 0 || !onEndReached || loading || loadingMore) {
+    if (!element || element.clientHeight === 0 || !effectiveOnEndReached || loading || loadingMore) {
       return;
     }
 
@@ -1005,7 +1061,7 @@ function DataTableCore<TData extends RowData>({
 
     if (distance <= (endReachedOffset ?? 240)) {
       lastEndReachedData.current = currentData;
-      onEndReached();
+      effectiveOnEndReached();
     }
   });
 
@@ -1024,13 +1080,13 @@ function DataTableCore<TData extends RowData>({
   // does: a retry that fails then asks nothing more by itself, and new data re-arms the guard.
   const askForMoreAgain = useEventCallback(() => {
     lastEndReachedData.current = currentData;
-    onEndReached?.();
+    effectiveOnEndReached?.();
   });
   const loadMoreRetry = useLoadMoreRetry({
     data: currentData,
     loadingMore: loadingMore === true,
     loadMoreError: loadMoreError ?? false,
-    askAgain: onEndReached ? askForMoreAgain : undefined,
+    askAgain: effectiveOnEndReached ? askForMoreAgain : undefined,
     viewportRef
   });
 
@@ -1153,7 +1209,7 @@ function DataTableCore<TData extends RowData>({
 
     initialScrollApplied.current = true;
 
-    if (!virtualEnabled && initialScrollData.scrollTop > 0 && rowsLength > 0) {
+    if (!horizontalOnly && !virtualEnabled && initialScrollData.scrollTop > 0 && rowsLength > 0) {
       element.scrollTop = initialScrollData.scrollTop;
     }
 
@@ -1381,7 +1437,9 @@ function DataTableCore<TData extends RowData>({
   // description stays on the table; theirs on the viewport keeps the first read there.
   // A scroll container has to be reachable by keyboard to be scrolled by it (WCAG 2.1.1), while a
   // focus stop over content that fits is a Tab press spent on nothing.
-  const viewportFocusStop = activeRowEnabled || viewportFit.overflowsX || viewportFit.overflowsY;
+  const overflowsY = !horizontalOnly && viewportFit.overflowsY;
+  const underfilled = !horizontalOnly && viewportFit.underfilled;
+  const viewportFocusStop = activeRowEnabled || viewportFit.overflowsX || overflowsY;
   const viewportDescribedBy = activeRowEnabled
     ? [viewportProps?.["aria-describedby"], rowNavigationHintId].filter(Boolean).join(" ")
     : viewportProps?.["aria-describedby"];
@@ -1410,12 +1468,10 @@ function DataTableCore<TData extends RowData>({
       return;
     }
 
-    // Through the leading column's own accessor, never `row.getValue`: that resolves the column
-    // through `row.table` — the shared core — and reads a cache the row only rebuilds when the
-    // data changes (use-committed-table.ts).
+    // Through `getRowLabel`, else the leading column's own accessor (never `row.getValue`, which
+    // resolves through the shared core's cache), else `labels.rowLabel` (use-committed-table.ts).
     const row = ordered[index] as Row<TData>;
-    const value = leading === null ? "" : String(leading.accessorFn?.(row.original, row.index) ?? "");
-    const rowName = value === "" ? activeRowId : value;
+    const rowName = resolveRowLabel(row, index, leading, ledger?.getRowLabel, labels);
 
     if (isTree) {
       const positions = computeTreePositions(ordered, ledger?.expansionConfig.getRowTreeMeta);
@@ -1623,10 +1679,31 @@ function DataTableCore<TData extends RowData>({
   });
 
   /* ---- dev guard rails ---- */
-  if (paginationEnabled && onEndReached) {
+  if (paginationEnabled && effectiveOnEndReached) {
     warnOnce(
       "pagination-and-end-reached",
       "enablePagination and onEndReached are configured together — pagination and infinite loading are mutually exclusive."
+    );
+  }
+
+  if (horizontalOnly && virtualizedRows) {
+    warnOnce(
+      "scrollbars-x-virtualized-rows",
+      "scrollbars=\"x\" grows the table to its rows without a vertical viewport — virtualizedRows is ignored (docs/sizing.md#horizontal-only-scrolling)."
+    );
+  }
+
+  if (horizontalOnly && onEndReached) {
+    warnOnce(
+      "scrollbars-x-end-reached",
+      "scrollbars=\"x\" grows the table to its rows without a vertical viewport — onEndReached is ignored (docs/sizing.md#horizontal-only-scrolling)."
+    );
+  }
+
+  if (horizontalOnly && rowPinningActive) {
+    warnOnce(
+      "scrollbars-x-row-pinning",
+      "scrollbars=\"x\" grows the table to its rows without a vertical viewport — enableRowPinning does not apply (docs/sizing.md#horizontal-only-scrolling)."
     );
   }
 
@@ -1683,13 +1760,13 @@ function DataTableCore<TData extends RowData>({
   /* ---- row reordering session (docs/rows.md#row-ordering) ---- */
   const rowOrderingEnabled = ledger?.rowOrdering.enabled === true;
 
-  // The same naming the active-row announcement uses — the leading column's own accessor over
-  // the committed row — falling back to the row id rather than announcing a nameless lift.
+  // The same naming the active-row announcement uses: `getRowLabel`, else a scalar leading cell,
+  // else `labels.rowLabel(displayIndex + 1)` — never `[object Object]` or an opaque `row.id`.
   const nameReorderRow = useEventCallback((row: Row<TData>) => {
-    const leading = displaySnapshot.leadingColumn;
-    const value = leading === null ? "" : String(leading.accessorFn?.(row.original, row.index) ?? "");
+    const index = displaySnapshot.ordered.findIndex(candidate => candidate.id === row.id);
+    const displayIndex = index === -1 ? row.index : index;
 
-    return value === "" ? row.id : value;
+    return resolveRowLabel(row, displayIndex, displaySnapshot.leadingColumn, ledger?.getRowLabel, labels);
   });
   const centerRowsForReorder = useEventCallback(() => displaySnapshot.centerRows);
   const scrollReorderTargetIntoView = useEventCallback((rowId: string) => scrollRowIntoView(rowId));
@@ -1775,6 +1852,120 @@ function DataTableCore<TData extends RowData>({
     ]
   );
 
+  const sharedViewportProps = mergeElementProps(viewportProps, {
+    style: {
+      overscrollBehaviorX: viewportFit.overflowsX ? "none" as const : "auto" as const,
+      overscrollBehaviorY: overflowsY ? "none" as const : "auto" as const
+    },
+    // The body viewport is the body's row group. A `table` owns only rows and row
+    // groups, and a roleless div stops being transparent the moment it carries an
+    // ARIA attribute or a tab stop, as this one does: it is a keyboard focus stop
+    // whenever its content scrolls, so the browser's own scrolling keys can reach it,
+    // and always with the active row on, when it also carries the description of the
+    // keyboard model (`rowNavigationHintId`, composed after any the consumer passed).
+    // A focus stop is named (`labels.rows`, unless the consumer named it): a browser
+    // names an unnamed focused row group by the text of all its rows.
+    role: "rowgroup",
+    "aria-label": viewportProps?.["aria-label"] ?? (viewportFocusStop || loadMoreRetry.viewportHoldsHandedFocus ? labels.rows : undefined),
+    "aria-describedby": viewportDescribedBy,
+    // Never a stop for content that fits, yet able to take the focus a retry hands it.
+    tabIndex: viewportFocusStop ? 0 : loadMoreRetry.viewportHoldsHandedFocus ? -1 : undefined,
+    onBlur: loadMoreRetry.onViewportBlur,
+    ...activeRowEnabled && { onKeyDown: handleActiveRowKeyDown }
+  });
+
+  const bodyContent = (
+    <>
+      <MantineTable {...sharedTableProps} {...tableStyleProps()}>
+        <colgroup>{colElements}</colgroup>
+
+        <TableBody
+          columnWindow={columnWindow}
+          filler={filler}
+          initialScroll={initialScrollData}
+          loading={loading === true}
+          loadMoreRow={loadMoreRetry.row}
+          renderFullWidthRow={renderFullWidthRow as ((row: Row<any>) => ReactNode | null | undefined) | undefined}
+          reorderSourceId={rowOrderingEnabled ? rowReorder.sourceId : null}
+          reorderTarget={rowOrderingEnabled ? rowReorder.target : null}
+          showRootDropZone={showRootDropZone}
+          skeletonRowCount={skeletonRowCount}
+          table={erasedTable}
+          viewportRef={viewportRef}
+          virtualization={virtualization}
+          onVirtualizerChange={handleVirtualizerChange}
+        />
+      </MantineTable>
+
+      {/* The empty and error panels overlay the body, yet sit inside the ARIA table,
+        which owns only rows: each panel is the one cell of a row spanning every
+        column, the load-more error row's shape, with its live region inside the cell
+        (a live role on the cell would displace `cell`). The row takes no box, since its
+        only child is positioned, so the panel still overlays the scroller. */}
+      {isEmpty && (
+        <div aria-rowindex={virtualEnabled ? headerRowCount + bodyAriaRowCount : undefined} role="row">
+          <div
+            {...getStyles("empty")}
+            aria-colspan={visibleLeafColumns.length}
+            data-variant={filtersActive ? "no-results" : "no-data"}
+            role={cellRole}
+          >
+            {/* Polite, not assertive: filtering a table down to nothing is worth
+              announcing, but it must not interrupt the typing that caused it. */}
+            <div role="status">
+              {emptyState ?? (
+                <EmptyState
+                  withIndicatorBackground
+                  size="sm"
+                  styles={EMPTY_STATE_STYLES}
+                  title={filtersActive ? labels.noResults : labels.empty}
+                  // The indicator forces the svg to 1em (40px at `sm`), so the stroke is set for
+                  // that scale — the default (2, drawn for Lucide's 24px grid) turns chunky here.
+                  icon={filtersActive
+                    ? <icons.noResults size={40} strokeWidth={1.5} />
+                    : <icons.empty size={40} strokeWidth={1.5} />}
+                />
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {errorActive && (
+        <div aria-rowindex={virtualEnabled ? headerRowCount + bodyAriaRowCount : undefined} role="row">
+          <div
+            {...getStyles("empty")}
+            aria-colspan={visibleLeafColumns.length}
+            data-over-rows={rowsLength > 0 || undefined}
+            data-variant="error"
+            role={cellRole}
+          >
+            <div role="alert">
+              <EmptyState
+                withIndicatorBackground
+                icon={<icons.error size={40} strokeWidth={1.5} />}
+                size="sm"
+                styles={EMPTY_STATE_STYLES}
+                title={error === true ? labels.error : error}
+              >
+                {onRetry && (
+                  <Button
+                    leftSection={<icons.retry size={14} />}
+                    size="xs"
+                    variant="light"
+                    onClick={onRetry}
+                  >
+                    {labels.retry}
+                  </Button>
+                )}
+              </EmptyState>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+
   return (
     <DataTableProvider value={contextValue}>
       <RowReorderScope session={rowOrderingEnabled ? rowReorder : null}>
@@ -1784,11 +1975,12 @@ function DataTableCore<TData extends RowData>({
           data-error={errorActive || undefined}
           data-highlight-on-hover={highlightOnHover || undefined}
           data-loading={loading || undefined}
+          data-scrollbars={scrollbars}
           data-scrolled-end={scrollEdges.end || undefined}
           data-scrolled-start={scrollEdges.start || undefined}
           data-size={size}
           data-striped={stripedMode}
-          data-underfilled={viewportFit.underfilled || undefined}
+          data-underfilled={underfilled || undefined}
           data-virtualized-columns={columnWindow !== null || undefined}
           data-virtualized-rows={virtualEnabled || undefined}
           data-with-bottom-border={withBottomBorder || undefined}
@@ -1851,126 +2043,34 @@ function DataTableCore<TData extends RowData>({
               Transparent track/corner — Mantine tints them on hover through unlayered rules
               that defeat any layered override, so inline is the only seat that wins; the thumb
               is its own element and keeps its background. */}
-            <ScrollArea
-              {...getStyles("scroller")}
-              scrollbars="xy"
-              type="hover"
-              viewportRef={assignViewport}
-              styles={{
-                corner: { backgroundColor: "transparent" },
-                scrollbar: { backgroundColor: "transparent" }
-              }}
-              viewportProps={mergeElementProps(viewportProps, {
-                style: {
-                  overscrollBehaviorX: viewportFit.overflowsX ? "none" as const : "auto" as const,
-                  overscrollBehaviorY: viewportFit.overflowsY ? "none" as const : "auto" as const
-                },
-                // The body viewport is the body's row group. A `table` owns only rows and row
-                // groups, and a roleless div stops being transparent the moment it carries an
-                // ARIA attribute or a tab stop, as this one does: it is a keyboard focus stop
-                // whenever its content scrolls, so the browser's own scrolling keys can reach it,
-                // and always with the active row on, when it also carries the description of the
-                // keyboard model (`rowNavigationHintId`, composed after any the consumer passed).
-                // A focus stop is named (`labels.rows`, unless the consumer named it): a browser
-                // names an unnamed focused row group by the text of all its rows.
-                role: "rowgroup",
-                "aria-label": viewportProps?.["aria-label"] ?? (viewportFocusStop || loadMoreRetry.viewportHoldsHandedFocus ? labels.rows : undefined),
-                "aria-describedby": viewportDescribedBy,
-                // Never a stop for content that fits, yet able to take the focus a retry hands it.
-                tabIndex: viewportFocusStop ? 0 : loadMoreRetry.viewportHoldsHandedFocus ? -1 : undefined,
-                onBlur: loadMoreRetry.onViewportBlur,
-                ...activeRowEnabled && { onKeyDown: handleActiveRowKeyDown }
-              })}
-              onScrollPositionChange={handleScrollPositionChange}
-            >
-              <MantineTable {...sharedTableProps} {...tableStyleProps()}>
-                <colgroup>{colElements}</colgroup>
-
-                <TableBody
-                  columnWindow={columnWindow}
-                  filler={filler}
-                  initialScroll={initialScrollData}
-                  loading={loading === true}
-                  loadMoreRow={loadMoreRetry.row}
-                  renderFullWidthRow={renderFullWidthRow as ((row: Row<any>) => ReactNode | null | undefined) | undefined}
-                  reorderSourceId={rowOrderingEnabled ? rowReorder.sourceId : null}
-                  reorderTarget={rowOrderingEnabled ? rowReorder.target : null}
-                  showRootDropZone={showRootDropZone}
-                  skeletonRowCount={skeletonRowCount}
-                  table={erasedTable}
-                  viewportRef={viewportRef}
-                  virtualization={virtualization}
-                  onVirtualizerChange={handleVirtualizerChange}
-                />
-              </MantineTable>
-
-              {/* The empty and error panels overlay the body, yet sit inside the ARIA table,
-                which owns only rows: each panel is the one cell of a row spanning every
-                column, the load-more error row's shape, with its live region inside the cell
-                (a live role on the cell would displace `cell`). The row takes no box, since its
-                only child is positioned, so the panel still overlays the scroller. */}
-              {isEmpty && (
-                <div aria-rowindex={virtualEnabled ? headerRowCount + bodyAriaRowCount : undefined} role="row">
-                  <div
-                    {...getStyles("empty")}
-                    aria-colspan={visibleLeafColumns.length}
-                    data-variant={filtersActive ? "no-results" : "no-data"}
-                    role={cellRole}
-                  >
-                    {/* Polite, not assertive: filtering a table down to nothing is worth
-                      announcing, but it must not interrupt the typing that caused it. */}
-                    <div role="status">
-                      {emptyState ?? (
-                        <EmptyState
-                          withIndicatorBackground
-                          size="sm"
-                          styles={EMPTY_STATE_STYLES}
-                          title={filtersActive ? labels.noResults : labels.empty}
-                          // The indicator forces the svg to 1em (40px at `sm`), so the stroke is set for
-                          // that scale — the default (2, drawn for Lucide's 24px grid) turns chunky here.
-                          icon={filtersActive
-                            ? <icons.noResults size={40} strokeWidth={1.5} />
-                            : <icons.empty size={40} strokeWidth={1.5} />}
-                        />
-                      )}
+            {horizontalOnly
+              ? (
+                  <div {...getStyles("scroller")}>
+                    <div
+                      ref={assignViewport}
+                      data-ledger-viewport
+                      {...mergeElementProps(sharedViewportProps, { onScroll: handleScrollPositionChange })}
+                    >
+                      {bodyContent}
                     </div>
                   </div>
-                </div>
-              )}
-
-              {errorActive && (
-                <div aria-rowindex={virtualEnabled ? headerRowCount + bodyAriaRowCount : undefined} role="row">
-                  <div
-                    {...getStyles("empty")}
-                    aria-colspan={visibleLeafColumns.length}
-                    data-over-rows={rowsLength > 0 || undefined}
-                    data-variant="error"
-                    role={cellRole}
+                )
+              : (
+                  <ScrollArea
+                    {...getStyles("scroller")}
+                    scrollbars="xy"
+                    type="hover"
+                    viewportProps={sharedViewportProps}
+                    viewportRef={assignViewport}
+                    styles={{
+                      corner: { backgroundColor: "transparent" },
+                      scrollbar: { backgroundColor: "transparent" }
+                    }}
+                    onScrollPositionChange={handleScrollPositionChange}
                   >
-                    <div role="alert">
-                      <EmptyState
-                        withIndicatorBackground
-                        icon={<icons.error size={40} strokeWidth={1.5} />}
-                        size="sm"
-                        styles={EMPTY_STATE_STYLES}
-                        title={error === true ? labels.error : error}
-                      >
-                        {onRetry && (
-                          <Button
-                            leftSection={<icons.retry size={14} />}
-                            size="xs"
-                            variant="light"
-                            onClick={onRetry}
-                          >
-                            {labels.retry}
-                          </Button>
-                        )}
-                      </EmptyState>
-                    </div>
-                  </div>
-                </div>
-              )}
-            </ScrollArea>
+                    {bodyContent}
+                  </ScrollArea>
+                )}
 
             {hasFooter && (
               <div ref={footerViewportRef} {...getStyles("footer")}>

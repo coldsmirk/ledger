@@ -1924,7 +1924,177 @@ describe("the filler (docs/sizing.md#the-filler)", () => {
     const detailContent = overflowing.container.querySelector<HTMLElement>(":scope .ledger-detail-panel > [data-detail-content]");
 
     expect(rootStyle.getPropertyValue("--ledger-viewport-width")).toBe("800px");
-    expect(overflowing.container.querySelector<HTMLTableElement>(":scope .ledger-table")?.style.width).toBe("1040px");
+    expect(overflowing.container.querySelector<HTMLTableElement>(":scope .ledger-table")?.style.width).toBe("1046px");
     expect(detailContent?.querySelector(":scope [data-testid=\"panel\"]")?.textContent).toBe("Carol");
+  });
+});
+
+describe("getRowLabel and safe row announcement fallback", () => {
+  it("uses getRowLabel for active-row announcements when provided", () => {
+    const { container } = render(
+      <DataTable
+        enableActiveRow
+        columns={columns}
+        data={people}
+        getRowId={getRowId}
+        getRowLabel={row => `Entry ${row.index + 1}`}
+      />,
+      { wrapper }
+    );
+
+    const announcer = container.querySelector(":scope [aria-live=\"polite\"]") as HTMLElement;
+    fireEvent.click(container.querySelector(":scope [data-row-id=\"2\"] td") as Element);
+    expect(announcer.textContent).toBe(defaultLabels.currentRow("Entry 2", 2, people.length));
+  });
+
+  it("falls back to labels.rowLabel(index) rather than [object Object] or row.id for object, null, or blank leading values", () => {
+    interface RowWithObject {
+      key: string;
+      item: number | string | { id: string; title: string } | null;
+    }
+
+    const rows: RowWithObject[] = [
+      { key: "opaque-1", item: { id: "i1", title: "Bolt" } },
+      { key: "opaque-2", item: null },
+      { key: "opaque-3", item: NaN },
+      { key: "opaque-4", item: " ".repeat(3) }
+    ];
+    const objectColumns: Array<ColumnDef<RowWithObject, any>> = [
+      {
+        accessorKey: "item",
+        header: "Item",
+        cell: () => "cell"
+      }
+    ];
+
+    const { container } = render(
+      <DataTable
+        enableActiveRow
+        columns={objectColumns}
+        data={rows}
+        getRowId={row => row.key}
+      />,
+      { wrapper }
+    );
+
+    const announcer = container.querySelector(":scope [aria-live=\"polite\"]") as HTMLElement;
+
+    for (const [index, row] of rows.entries()) {
+      fireEvent.click(container.querySelector(`:scope [data-row-id="${CSS.escape(row.key)}"] td`) as Element);
+      expect(announcer.textContent).toBe(defaultLabels.currentRow(`Row ${index + 1}`, index + 1, rows.length));
+      expect(announcer.textContent).not.toContain("[object Object]");
+      expect(announcer.textContent).not.toContain("opaque-");
+    }
+  });
+});
+
+describe("scrollbars=\"x\"", () => {
+  it("renders a horizontal-only viewport with no nested Mantine ScrollArea and mirrors scrollLeft", () => {
+    const handle = createRef<DataTableHandle<Person>>();
+    const onViewportScroll = vi.fn();
+    const footedColumns: Array<ColumnDef<Person, any>> = [
+      {
+        accessorKey: "name",
+        header: "Name",
+        footer: "Total"
+      },
+      {
+        accessorKey: "age",
+        header: "Age",
+        footer: "95"
+      }
+    ];
+
+    const { container } = render(
+      <DataTable
+        enableActiveRow
+        columns={footedColumns}
+        data={people}
+        getRowId={getRowId}
+        handleRef={handle}
+        scrollbars="x"
+        viewportProps={{ onScroll: onViewportScroll }}
+      />,
+      { wrapper }
+    );
+
+    const root = container.querySelector<HTMLElement>(".ledger-root")!;
+    expect(root.dataset.scrollbars).toBe("x");
+    expect(container.querySelector(".mantine-ScrollArea-root")).toBeNull();
+    expect(container.querySelector(".mantine-ScrollArea-viewport")).toBeNull();
+
+    const viewport = container.querySelector<HTMLElement>(":scope .ledger-scroller > [data-ledger-viewport]")!;
+    expect(viewport).toBeTruthy();
+    expect(viewport.getAttribute("role")).toBe("rowgroup");
+    expect(handle.current?.viewport).toBe(viewport);
+
+    const header = container.querySelector<HTMLElement>(".ledger-header")!;
+    const footer = container.querySelector<HTMLElement>(".ledger-footer")!;
+    Object.defineProperties(viewport, {
+      scrollWidth: { configurable: true, value: 1200 },
+      clientWidth: { configurable: true, value: 600 }
+    });
+    viewport.scrollLeft = 180;
+    fireEvent.scroll(viewport);
+
+    expect(header.scrollLeft).toBe(180);
+    expect(footer.scrollLeft).toBe(180);
+    expect(root.dataset.scrolledStart).toBe("true");
+    expect(root.dataset.scrolledEnd).toBe("true");
+    expect(onViewportScroll).toHaveBeenCalledTimes(1);
+
+    // Active-row keyboard navigation works on the horizontal viewport identically.
+    fireEvent.keyDown(viewport, { key: "ArrowDown" });
+    expect(container.querySelector<HTMLElement>("[data-row-id=\"1\"]")?.dataset.active).toBe("true");
+  });
+
+  it("ignores vertical overflow for overscroll, underfilled, and focus stop under scrollbars=\"x\"", () => {
+    const scrollHeight = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(600);
+    const clientHeight = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(200);
+    const offsetHeight = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(100);
+
+    try {
+      const { container } = render(
+        <DataTable columns={columns} data={people} getRowId={getRowId} scrollbars="x" />,
+        { wrapper }
+      );
+      const root = container.querySelector<HTMLElement>(".ledger-root")!;
+      const viewport = container.querySelector<HTMLElement>("[data-ledger-viewport]")!;
+
+      expect(viewport.style.overscrollBehaviorY).toBe("auto");
+      expect(viewport.hasAttribute("tabindex")).toBe(false);
+      expect(root.dataset.underfilled).toBeUndefined();
+    } finally {
+      scrollHeight.mockRestore();
+      clientHeight.mockRestore();
+      offsetHeight.mockRestore();
+    }
+  });
+
+  it("renders all rows without row virtualization and keeps onEndReached inert under scrollbars=\"x\"", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const onEndReached = vi.fn();
+
+    try {
+      const { container } = render(
+        <DataTable
+          virtualizedRows
+          columns={columns}
+          data={people}
+          getRowId={getRowId}
+          scrollbars="x"
+          onEndReached={onEndReached}
+        />,
+        { wrapper }
+      );
+
+      expect(container.querySelectorAll(":scope .ledger-tbody [data-row-id]")).toHaveLength(people.length);
+      expect(container.querySelector<HTMLElement>(".ledger-root")?.dataset.virtualizedRows).toBeUndefined();
+      expect(onEndReached).not.toHaveBeenCalled();
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("virtualizedRows"));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining("onEndReached"));
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

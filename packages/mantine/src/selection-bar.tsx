@@ -14,6 +14,7 @@ import clsx from "clsx";
 
 import { resolveIcons } from "./icons";
 import { resolveLabels } from "./labels";
+import { MIN_TARGET_SIZE } from "./size";
 
 export interface DataTableSelectionBarProps<TData extends RowData> {
   table: TableInstance<TData>;
@@ -65,6 +66,7 @@ export function DataTableSelectionBar<TData extends RowData>(props: DataTableSel
 
       <Button
         leftSection={<resolvedIcons.clearSelection />}
+        mih={MIN_TARGET_SIZE}
         size="compact-xs"
         variant="subtle"
         onClick={() => table.resetRowSelection()}

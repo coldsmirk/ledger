@@ -37,7 +37,7 @@ import { ExpanderCell } from "./expander";
 import { endsTextSelection, isOwnEvent } from "./interactive";
 import { pinnedCellStyle, pinnedEdge } from "./pinning";
 import { resolveInitialVirtualRestore } from "./scroll-snapshot";
-import { SIZES } from "./size";
+import { MIN_TARGET_SIZE, SIZES } from "./size";
 import { computeTreePositions } from "./tree-positions";
 import { syncTruncationTitle } from "./truncate";
 import { renderedCols, windowRowCells, withFillerCell } from "./use-column-window";
@@ -159,7 +159,7 @@ function GroupCell({ cell }: { cell: Cell<any, unknown> }) {
         aria-expanded={expandedGroup}
         aria-label={expandedGroup ? labels.collapseRow : labels.expandRow}
         data-expanded={expandedGroup || undefined}
-        size={SIZES[size].control}
+        size={SIZES[size].action}
         variant="subtle"
         onClick={event => {
           event.stopPropagation();
@@ -915,6 +915,7 @@ function LoadMoreRetryRow({
               aria-disabled={held || undefined}
               color="gray"
               data-disabled={held || undefined}
+              mih={MIN_TARGET_SIZE}
               size="compact-xs"
               variant="subtle"
               leftSection={held

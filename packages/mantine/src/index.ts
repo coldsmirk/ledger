@@ -62,6 +62,7 @@ export type {
   DataTablePersistState,
   DataTableRowEditCommit,
   DataTableRowReorder,
+  DataTableScrollbars,
   DataTableScrollOptions,
   DataTableTreeDropPosition,
   DataTableTreeRowDrop,

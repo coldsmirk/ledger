@@ -47,6 +47,7 @@ import { columnEnableResizing, columnHeaderText, isColumnOrderable, isInternalCo
 import { applyCenterOrder, resolveColumnOrder } from "./column-order";
 import { resolveIcons } from "./icons";
 import { resolveLabels } from "./labels";
+import { MIN_TARGET_SIZE } from "./size";
 
 export interface DataTableColumnsPanelProps<TData extends RowData> {
   table: TableInstance<TData>;
@@ -341,6 +342,7 @@ function ColumnsPanelContent<TData extends RowData>({
           <Button
             color="gray"
             leftSection={<icons.resetColumns size={14} />}
+            mih={MIN_TARGET_SIZE}
             size="compact-xs"
             variant="subtle"
             onClick={handleReset}
@@ -483,13 +485,13 @@ function ColumnsPanelItemContent<TData extends RowData>({
             aria-label={labels.reorderColumn}
             className="ledger-columns-panel-handle"
             color="gray"
-            size="sm"
+            size={MIN_TARGET_SIZE}
             // Inline: Mantine's button ships an unlayered `cursor: pointer`, which beats any
             // cursor the stylesheet's layer could give the grip (docs/styling.md).
             style={{ cursor: isDragging ? "grabbing" : "grab" }}
             variant="subtle"
           >
-            <icons.reorderColumn />
+            <icons.reorderColumn size={14} />
           </ActionIcon>
         </Tooltip>
       )}

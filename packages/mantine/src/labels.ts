@@ -31,6 +31,12 @@ export interface DataTableLabels {
    * without one, a browser may name the row group by the text of every row it holds.
    */
   rows: string;
+  /**
+   * Fallback label for a row in screen-reader announcements (active row and row reordering) when
+   * `getRowLabel` is not set and the leading data column holds no non-empty string or finite
+   * number. `index` is 1-based in display order.
+   */
+  rowLabel: (index: number) => string;
 
   /* Active row (enableActiveRow) */
   /**
@@ -176,6 +182,7 @@ export const defaultLabels: DataTableLabels = {
   clearSelection: "Clear selection",
 
   rows: "Rows",
+  rowLabel: index => `Row ${index}`,
 
   rowNavigation: "Use the arrow keys to move between rows",
   treeNavigation: "Use the arrow keys to move between rows and expand or collapse branches",

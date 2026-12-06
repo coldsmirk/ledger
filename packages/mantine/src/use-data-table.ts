@@ -33,7 +33,7 @@ import type {
 import { functionalUpdate, useTable } from "@tanstack/react-table";
 import { useCallback, useEffect, useInsertionEffect, useMemo, useRef, useState } from "react";
 
-import { buildColumns, EXPANDER_COLUMN_ID, isInternalColumn, SELECTION_COLUMN_ID } from "./build-columns";
+import { buildColumns, EXPANDER_COLUMN_ID, isInternalColumn, ROW_DRAG_COLUMN_ID, SELECTION_COLUMN_ID } from "./build-columns";
 import { isDev, warnOnce } from "./env";
 import { ledgerFilterFns } from "./filter-fns";
 import { buildLedgerFeatures } from "./ledger-features";
@@ -70,6 +70,7 @@ export function useDataTable<TData extends RowData>(options: UseDataTableOptions
     data,
     columns,
     getRowId,
+    getRowLabel,
     enableSorting = true,
     enableMultiSort = true,
     enableSortingRemoval = true,
@@ -411,6 +412,7 @@ export function useDataTable<TData extends RowData>(options: UseDataTableOptions
           getRowTreeMeta
         },
         selectAllScope,
+        getRowLabel,
         activeRow: {
           enabled: enableActiveRow !== false,
           id: activeRowId,
@@ -456,6 +458,7 @@ export function useDataTable<TData extends RowData>(options: UseDataTableOptions
       getRowLoading,
       getRowTreeMeta,
       selectAllScope,
+      getRowLabel,
       enableActiveRow,
       activeRowId,
       setActiveRowId,
@@ -478,6 +481,10 @@ export function useDataTable<TData extends RowData>(options: UseDataTableOptions
   const mergedColumnPinning = useMemo<ColumnPinningState>(() => {
     const internal: string[] = [];
 
+    if (withRowDrag) {
+      internal.push(ROW_DRAG_COLUMN_ID);
+    }
+
     if (enableRowSelection) {
       internal.push(SELECTION_COLUMN_ID);
     }
@@ -489,7 +496,7 @@ export function useDataTable<TData extends RowData>(options: UseDataTableOptions
     const start = columnPinning.start.filter(id => !internal.includes(id));
 
     return { start: [...internal, ...start], end: columnPinning.end };
-  }, [columnPinning, enableRowSelection, withExpanderColumn]);
+  }, [columnPinning, withRowDrag, enableRowSelection, withExpanderColumn]);
 
   // The write side of that invisibility: `column.pin()` resolves against the merged state, so a
   // call on (or alongside) an injected column would land a `ledger:*` id in the consumer's slice

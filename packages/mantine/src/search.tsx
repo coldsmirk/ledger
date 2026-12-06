@@ -15,6 +15,7 @@ import { useEffect, useState } from "react";
 
 import { resolveIcons } from "./icons";
 import { resolveLabels } from "./labels";
+import { MIN_TARGET_SIZE } from "./size";
 
 export interface DataTableSearchProps<TData extends RowData>
   extends Omit<TextInputProps, "value" | "defaultValue" | "onChange"> {
@@ -82,7 +83,7 @@ export function DataTableSearch<TData extends RowData>(props: DataTableSearchPro
       rightSectionPointerEvents="all"
       value={value}
       rightSection={value !== ""
-        && <CloseButton aria-label={resolved.clearFilter} size="sm" onClick={clear} />}
+        && <CloseButton aria-label={resolved.clearFilter} iconSize={14} size={MIN_TARGET_SIZE} onClick={clear} />}
       onChange={event => {
         setValue(event.currentTarget.value);
         apply(event.currentTarget.value);

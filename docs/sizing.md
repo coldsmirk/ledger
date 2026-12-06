@@ -38,9 +38,27 @@ The scroller is a Mantine `ScrollArea` (`scrollbars="xy"`, hover type) holding t
 
 There are **no** `height` / `maxHeight` props. The root extends Mantine `BoxProps`, so `h` / `mah` / `mih` / `w` / `miw` / `flex` are already the sizing vocabulary — a deliberate consequence of the naming rules (Mantine owns presentation vocabulary).
 
+### Horizontal-only scrolling
+
+When a table sits inside a page or form that owns vertical scrolling (for example, an embedded line-items grid or a master–detail panel), nesting a second vertical `ScrollArea` steals scroll gestures and confuses scroll containers. Pass `scrollbars="x"` (default `"xy"`) so the table grows to its rows' full height and scrolls sideways alone:
+
+```tsx
+<DataTable scrollbars="x" … />
+```
+
+Under `scrollbars="x"`, ledger renders a plain horizontal scroll viewport (`[data-ledger-viewport]`) rather than a Mantine `ScrollArea`, drops the root's `height: 100%` / `1fr` stretch, and sets `data-scrollbars="x"` on the root (default `"xy"`). Header and footer horizontal scroll mirroring, pinned columns, and horizontal overscroll behavior keep working unchanged.
+
+Features that depend on an internal vertical viewport do not apply with `scrollbars="x"`:
+
+- **Fixed header**: the whole table (header included) travels with the enclosing page.
+- **`virtualizedRows`**: ignored (all rows mount; warns in development).
+- **`onEndReached`**: ignored (warns in development).
+- **`enableRowPinning`**: does not stick vertically without an internal vertical scrollport (warns in development).
+- **Vertical `initialScroll`**: only horizontal `scrollLeft` is restored; `scrollTop` is ignored.
+
 ### The header is always fixed
 
-The header renders **outside** the body scroller — there is no prop, and no sticky positioning is involved: vertical scrolling simply cannot move it, it never bounces with macOS overscroll, and the scrollbar starts below it. In the degraded page-flow case the internal viewport does not scroll, so the whole table (header included) travels with the page, and a wheel over it scrolls the page — the body holds overscroll only on an axis it scrolls; that is consistent with "scrollbars belong to the table": give the table (or an ancestor) a definite height and the header stays put.
+With the default `scrollbars="xy"`, the header renders **outside** the body scroller — there is no prop, and no sticky positioning is involved: vertical scrolling simply cannot move it, it never bounces with macOS overscroll, and the scrollbar starts below it. In the degraded page-flow case (or under `scrollbars="x"`) the internal viewport does not scroll vertically, so the whole table (header included) travels with the page, and a wheel over it scrolls the page — the body holds overscroll only on an axis it scrolls; that is consistent with "scrollbars belong to the table": give the table (or an ancestor) a definite height with `scrollbars="xy"` and the header stays put.
 
 ## Column widths
 
@@ -51,7 +69,7 @@ Resolution rules, in order:
 - A column's **minimum** is its declared `minSize`, raised to its measured header where it asks never to be narrower than it ([A header held whole](#a-header-held-whole)) — except under a user's resize, which only the declared bounds clamp.
 - A column with an **explicit width** — a user resize, else its fitted content width under [`meta.autosize`](#autosize), else its `size`, else `defaultColumn.size` — is fixed at that width, clamped to its minimum and its declared `maxSize`.
 - A column **without one is a grow column** with basis `minSize ?? 80`, raised to its minimum. Container surplus distributes **proportionally to the bases** (a `minSize: 200` text column grows over twice as fast as a `minSize: 80` tag column), floored to integer pixels with the remainder assigned in display order. Columns leave the active distribution set when they reach `maxSize`, and the remaining space is redistributed over columns that can still grow. When the container is too small, every grow column falls back to its basis and the table overflows into horizontal scroll — grow columns are never crushed below their basis. **Give each table's main text column no `size` (and a `minSize` matching its content) and width adaptivity falls out.**
-- With **no grow columns at all**, surplus distributes proportionally over every column — an all-`size` table still fills its viewport while any column can grow, keeping the declared ratios. A finite `maxSize` is a hard cap: if every column reaches one, the columns stop short of the viewport instead of falsifying the declared maximum, and the [filler](#the-filler) takes what they leave. The injected columns (selection, expander, drag handle) are fixed at the width the table's `size` gives them (40px at `sm`, [styling.md](styling.md#size)); an override that sets bounds of its own wins, bound by bound ([selection.md](selection.md#overriding-the-injected-column)).
+- With **no grow columns at all**, surplus distributes proportionally over every column — an all-`size` table still fills its viewport while any column can grow, keeping the declared ratios. A finite `maxSize` is a hard cap: if every column reaches one, the columns stop short of the viewport instead of falsifying the declared maximum, and the [filler](#the-filler) takes what they leave. The injected columns (selection, expander, drag handle) are fixed at the width the table's `size` gives them (46px at `sm`, [styling.md](styling.md#size)); an override that sets bounds of its own wins, bound by bound ([selection.md](selection.md#overriding-the-injected-column)).
 
 The engine re-resolves on container resize (ResizeObserver on the body viewport, measured before first paint) and on any sizing/visibility/order/pinning change. A zero-basis grow set shares surplus equally, so valid `minSize: 0` definitions never produce undefined geometry. The injected columns stay fixed at the size's width unless an override sets bounds of its own.
 

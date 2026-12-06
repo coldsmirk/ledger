@@ -95,7 +95,7 @@ function PaginationBarCore<TData extends RowData>({
           // numbers. All four, since a theme may turn the edge arrows on (`withEdges`), and this
           // prop replaces any `getControlProps` the theme gives Pagination.
           getControlProps={control => { return { "aria-label": labels[CONTROL_LABELS[control]] }; }}
-          size={SIZES[size].control}
+          size={SIZES[size].pagination}
           total={pageCount}
           value={pageIndex + 1}
           onChange={page => table.setPageIndex(page - 1)}

@@ -32,7 +32,7 @@ export function ExpanderHeaderCell<TData extends RowData>({ table }: { table: Ta
     <ActionIcon
       aria-label={allExpanded ? labels.collapseAll : labels.expandAll}
       data-expanded={allExpanded || undefined}
-      size={SIZES[size].control}
+      size={SIZES[size].action}
       variant="subtle"
       onClick={event => {
         event.stopPropagation();
@@ -72,7 +72,7 @@ export function ExpanderCell<TData extends RowData>({
       aria-label={loading ? labels.loading : expanded ? labels.collapseRow : labels.expandRow}
       data-expanded={expanded || undefined}
       data-loading={loading || undefined}
-      size={SIZES[size].control}
+      size={SIZES[size].action}
       variant="subtle"
       onClick={event => {
         event.stopPropagation();

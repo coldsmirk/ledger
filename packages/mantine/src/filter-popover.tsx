@@ -25,18 +25,13 @@ import { useEffect, useState } from "react";
 import { columnHeaderText } from "./build-columns";
 import { useDataTableContext } from "./context";
 import { warnOnce } from "./env";
-import { SIZES } from "./size";
+import { MIN_TARGET_SIZE, SIZES } from "./size";
 
 const FACETED_OPTIONS_CAP = 100;
 
 export interface FilterPopoverProps<TData extends RowData> {
   column: Column<TData, unknown>;
 }
-
-/**
- * The smallest pointer target WCAG 2.2 AA accepts without spacing around it, in px.
- */
-const MIN_TARGET_SIZE = 24;
 
 /**
  * The calendar's weekend color, as the variable Mantine's day rule reads (see DateRangeFilter).
@@ -67,15 +62,11 @@ export function FilterPopover<TData extends RowData>({ column }: FilterPopoverPr
         <ActionIcon
           aria-label={name}
           data-active={active || undefined}
-          // WCAG 2.2's 24px minimum target (2.5.8): the trigger sits against the sort label, so
-          // the spacing exception cannot carry the smaller sizes; the box grows, the glyph does not.
-          mih={MIN_TARGET_SIZE}
-          miw={MIN_TARGET_SIZE}
-          size={SIZES[size].control}
+          size={SIZES[size].action}
           variant={active ? "light" : "subtle"}
           onClick={event => event.stopPropagation()}
         >
-          <icons.filterColumn />
+          <icons.filterColumn size={SIZES[size].glyph} />
         </ActionIcon>
       </Popover.Target>
 
@@ -90,7 +81,8 @@ export function FilterPopover<TData extends RowData>({ column }: FilterPopoverPr
                     <Group justify="flex-end">
                       <CloseButton
                         aria-label={labels.clearFilter}
-                        size="sm"
+                        iconSize={14}
+                        size={MIN_TARGET_SIZE}
                         onClick={() => column.setFilterValue(undefined)}
                       />
                     </Group>
@@ -257,7 +249,8 @@ function TextFilter<TData extends RowData>({
       rightSection={value !== "" && (
         <CloseButton
           aria-label={labels.clearFilter}
-          size="sm"
+          iconSize={14}
+          size={MIN_TARGET_SIZE}
           onClick={() => {
             apply.cancel();
             setValue("");
@@ -315,7 +308,8 @@ function RangeFilter<TData extends RowData>({ column, name }: { column: Column<T
       {/* Space is reserved while inactive so the inputs keep their width as the button appears. */}
       <CloseButton
         aria-label={labels.clearFilter}
-        size="sm"
+        iconSize={14}
+        size={MIN_TARGET_SIZE}
         style={{ visibility: active ? undefined : "hidden" }}
         onClick={() => column.setFilterValue(undefined)}
       />
@@ -361,6 +355,7 @@ function DateRangeFilter<TData extends RowData>({ column, name }: { column: Colu
         <Group justify="flex-end">
           <Button
             color="gray"
+            mih={MIN_TARGET_SIZE}
             size="compact-xs"
             variant="subtle"
             onClick={() => column.setFilterValue(undefined)}

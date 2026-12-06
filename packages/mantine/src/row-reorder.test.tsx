@@ -235,6 +235,79 @@ describe("keyboard reordering", () => {
 
     expect(Object.hasOwn(rowOf(first).dataset, "dragging")).toBe(false);
   });
+
+  it("uses getRowLabel for reorder announcements", () => {
+    const onRowReorder = vi.fn();
+    render(
+      <StrictMode>
+        <MantineProvider>
+          <DataTable
+            enableRowOrdering
+            columns={columns}
+            data={items}
+            getRowId={getRowId}
+            getRowLabel={row => `Line ${row.index + 1}`}
+            onRowReorder={onRowReorder}
+          />
+        </MantineProvider>
+      </StrictMode>
+    );
+
+    const first = handle(0);
+    fireEvent.keyDown(first, { key: " " });
+    expect(announcer().textContent).toContain("Line 1 lifted");
+
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    expect(announcer().textContent).toBe("After Line 2");
+
+    fireEvent.keyDown(first, { key: " " });
+    expect(announcer().textContent).toBe("Line 1 dropped");
+  });
+
+  it("never speaks [object Object] or row.id when the leading cell is an object or empty", () => {
+    interface ReferenceRow {
+      key: string;
+      item: { id: string; title: string } | null;
+    }
+
+    const referenceRows: ReferenceRow[] = [
+      { key: "opaque-row-key-a", item: { id: "rec-1", title: "Bolt" } },
+      { key: "opaque-row-key-b", item: null }
+    ];
+    const referenceColumns: Array<ColumnDef<ReferenceRow, any>> = [
+      {
+        accessorKey: "item",
+        header: "Item",
+        cell: ({ getValue }) => (getValue() as { title: string } | null)?.title ?? "—"
+      }
+    ];
+
+    render(
+      <StrictMode>
+        <MantineProvider>
+          <DataTable
+            enableRowOrdering
+            columns={referenceColumns}
+            data={referenceRows}
+            getRowId={row => row.key}
+            onRowReorder={vi.fn()}
+          />
+        </MantineProvider>
+      </StrictMode>
+    );
+
+    const first = handle(0);
+    fireEvent.keyDown(first, { key: " " });
+    expect(announcer().textContent).toContain("Row 1 lifted");
+    expect(announcer().textContent).not.toContain("[object Object]");
+    expect(announcer().textContent).not.toContain("opaque-row-key");
+
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    expect(announcer().textContent).toBe("After Row 2");
+
+    fireEvent.keyDown(first, { key: " " });
+    expect(announcer().textContent).toBe("Row 1 dropped");
+  });
 });
 
 describe("the handles' place in the tab sequence", () => {

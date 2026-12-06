@@ -5,7 +5,7 @@ import type { ColumnDef } from "./types";
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { EXPANDER_COLUMN_ID, SELECTION_COLUMN_ID } from "./build-columns";
+import { EXPANDER_COLUMN_ID, ROW_DRAG_COLUMN_ID, SELECTION_COLUMN_ID } from "./build-columns";
 import { numberEditor, textEditor } from "./editors";
 import { ledgerFilterFns } from "./filter-fns";
 import { useDataTable } from "./use-data-table";
@@ -110,6 +110,27 @@ describe("useDataTable", () => {
     expect(onSortingChange).toHaveBeenCalledWith([{ id: "age", desc: false }]);
     // Controlled: the instance still renders the prop's (empty) sorting.
     expect(result.current.state.sorting).toEqual([]);
+  });
+
+  it("injects the row-drag, selection, and expander columns pinned to the start in display order", () => {
+    const { result } = renderHook(() => useDataTable({
+      data: people,
+      columns,
+      getRowId,
+      enableRowOrdering: true,
+      onRowReorder: vi.fn(),
+      enableRowSelection: true,
+      renderDetailPanel: () => null
+    }));
+
+    const leafIds = result.current.getAllLeafColumns().map(column => column.id);
+
+    expect(leafIds.slice(0, 3)).toEqual([ROW_DRAG_COLUMN_ID, SELECTION_COLUMN_ID, EXPANDER_COLUMN_ID]);
+    expect(result.current.state.columnPinning.start?.slice(0, 3)).toEqual([
+      ROW_DRAG_COLUMN_ID,
+      SELECTION_COLUMN_ID,
+      EXPANDER_COLUMN_ID
+    ]);
   });
 
   it("injects the selection and expander columns pinned to the start", () => {

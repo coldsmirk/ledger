@@ -266,6 +266,13 @@ export interface DataTableTreeRowMeta {
  */
 export type DataTableExpanderPlacement = "column" | "inline";
 
+/**
+ * Which axes the table body may scroll on (docs/sizing.md#horizontal-only-scrolling): `"xy"`
+ * (default) uses an internal `ScrollArea` for both axes; `"x"` grows the table to its rows' full
+ * height and scrolls sideways alone.
+ */
+export type DataTableScrollbars = "xy" | "x";
+
 export type DataTableEditTrigger = "double-click" | "click";
 
 /**
@@ -338,6 +345,12 @@ export interface UseDataTableOptions<TData extends RowData> {
   data: TData[];
   columns: Array<ColumnDef<TData, any>>;
   getRowId?: (originalRow: TData, index: number, parent?: Row<TData>) => string;
+  /**
+   * Human-readable label for a row in screen-reader announcements (active-row navigation and row
+   * reordering). When omitted or blank, ledger reads the leading data column if it holds a
+   * non-empty string or finite number, else falls back to `labels.rowLabel(displayIndex + 1)`.
+   */
+  getRowLabel?: (row: Row<TData>) => string;
 
   /* Feature switches — TanStack 9.x names wherever one exists */
   enableSorting?: boolean;
@@ -805,6 +818,10 @@ export interface LedgerMeta<TData extends RowData> {
    * Header checkbox scope: current page when paginated, all filtered rows otherwise (docs/selection.md).
    */
   selectAllScope: "page" | "all";
+  /**
+   * Human-readable row label accessor for announcements (`UseDataTableOptions.getRowLabel`).
+   */
+  getRowLabel?: (row: Row<TData>) => string;
   /**
    * The active-row slice (docs/rows.md): a single keyboard-reachable current row.
    */

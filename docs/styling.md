@@ -14,13 +14,15 @@ One more comes from `Paper`: **`radius`** (`MantineRadius`) rounds the table box
 
 `size` (`MantineSize`, default `"sm"`) sets the table's density as one word, the way `size` sizes an input: the type, the cell padding, a row's natural height and the size of every control drawn in a cell — the selection checkbox, the expander and the drag handle, the filter button, the inline editors, the pagination bar's controls — move together. Rows land on Mantine's input heights, so a row reads level with an input of the same size beside it; `sm` is Mantine's own `Table` (7px over 14px type). Controls in a cell take the size one step down from `sm` up, as Mantine's composites do (a `MultiSelect`'s pills under its input), and the editing contexts carry that control size as `size` ([editing.md](editing.md#editors)).
 
-| `size` | Type | Padding (block / inline) | Row | Controls | Injected column |
-| --- | --- | --- | --- | --- | --- |
-| `xs` | `--mantine-font-size-xs` | 5px / 8px | 30px | `xs` | 36px |
-| `sm` | `--mantine-font-size-sm` | 7px / 10px | 36px | `xs` | 40px |
-| `md` | `--mantine-font-size-md` | 8px / 12px | 42px | `sm` | 48px |
-| `lg` | `--mantine-font-size-lg` | 10px / 16px | 50px | `md` | 62px |
-| `xl` | `--mantine-font-size-xl` | 14px / 20px | 60px | `lg` | 76px |
+| `size` | Type | Padding (block / inline) | Row | Controls | Action target | Injected column |
+| --- | --- | --- | --- | --- | --- | --- |
+| `xs` | `--mantine-font-size-xs` | 5px / 8px | 30px | `xs` | 24px | 42px |
+| `sm` | `--mantine-font-size-sm` | 7px / 10px | 36px | `xs` | 24px | 46px |
+| `md` | `--mantine-font-size-md` | 8px / 12px | 42px | `sm` | 24px | 50px |
+| `lg` | `--mantine-font-size-lg` | 10px / 16px | 50px | `md` | 28px | 62px |
+| `xl` | `--mantine-font-size-xl` | 14px / 20px | 60px | `lg` | 34px | 76px |
+
+Every interactive action button ledger draws (drag handles, expanders, group toggles, filter triggers, clear buttons, pagination controls) keeps a minimum 24 × 24 px pointer target (WCAG 2.2 2.5.8) at every `size` while its glyph keeps the scale's size step (`12 / 14 / 16 / 18 / 20 px`).
 
 `verticalSpacing` / `horizontalSpacing` override the size's padding when set (a Mantine spacing key or a number of px), and `fz` on the root overrides its type. The type rides `--ledger-font-size` on the root (a `vars`-reachable variable), the row height is the virtualizer's default estimate ([virtualization.md](virtualization.md)), and the injected columns' width follows the size unless an override sets bounds of its own ([sizing.md](sizing.md)). An application sets its default through the theme: `theme.components.DataTable` with `defaultProps: { size: "xs" }`.
 
@@ -49,7 +51,7 @@ A footer always separates from the body with the same seam above it while row bo
 | `root` | `.ledger-root` | The outer box: a one-column grid of the table and the pagination bar ([sizing.md](sizing.md#the-root-box)) |
 | `main` | `.ledger-main` | The header + body frame (ARIA table; carries the `withTableBorder` border) |
 | `header` | `.ledger-header` | The header viewport — mirrors the body's horizontal scroll |
-| `scroller` | `.ledger-scroller` | The body ScrollArea — the only elastic region |
+| `scroller` | `.ledger-scroller` | The body scroll container (a Mantine `ScrollArea` under `scrollbars="xy"`, or a plain horizontal-only wrapper under `scrollbars="x"`) |
 | `footer` | `.ledger-footer` | The totals viewport below the scroller — mirrors the body's horizontal scroll |
 | `table` | `.ledger-table` | Every `<table>` element (header, body, and footer tables) |
 | `thead` / `tbody` / `tfoot` | `.ledger-thead` … | Table sections |

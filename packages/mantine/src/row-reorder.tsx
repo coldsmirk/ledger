@@ -837,7 +837,7 @@ export function RowDragCell<TData extends RowData>({ row, table }: { row: Row<TD
         aria-label={labels.reorderRow}
         aria-pressed={lifted || undefined}
         color="gray"
-        size={SIZES[size].control}
+        size={SIZES[size].action}
         // Inline: Mantine's button ships an unlayered `cursor: pointer`, which beats any cursor
         // the stylesheet's layer could give the handle (docs/styling.md).
         style={{ cursor: orderable ? "grab" : "default" }}

@@ -23,6 +23,7 @@ export const zhCN: DataTableLabels = {
   clearSelection: "清除选择",
 
   rows: "表格行",
+  rowLabel: index => `第 ${index} 行`,
 
   rowNavigation: "使用方向键在行间移动",
   treeNavigation: "使用方向键在行间移动并展开或收起分支",
