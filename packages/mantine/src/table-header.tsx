@@ -190,10 +190,6 @@ function HeaderCell<TData extends RowData>({
   const ariaSort = sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined;
 
   const handleSortClick = (event: MouseEvent) => {
-    if (reorder.consumeClickSuppression()) {
-      return;
-    }
-
     if (!canSort) {
       return;
     }

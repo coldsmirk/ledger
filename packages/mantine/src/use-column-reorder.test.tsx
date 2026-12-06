@@ -5,7 +5,7 @@ import type { ColumnDef } from "./types";
 import { MantineProvider } from "@mantine/core";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DataTable } from "./data-table";
 
@@ -58,7 +58,15 @@ function stubHitTest(target: Element) {
   document.elementFromPoint = vi.fn(() => target);
 }
 
+// The release of a drag listens for its click for a moment: the clock is the test's, so one
+// test's release never reaches the next test's click.
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
 afterEach(() => {
+  vi.runOnlyPendingTimers();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   Reflect.deleteProperty(document, "elementFromPoint");
 });
@@ -90,6 +98,64 @@ describe("useColumnReorder", () => {
     // And no click suppression leaks onto the next real header interaction.
     fireEvent.click(screen.getByRole("button", { name: "Name" }));
     expect(header("name").getAttribute("aria-sort")).toBe("ascending");
+  });
+
+  it("swallows the click the release of a drag produces", () => {
+    const { header } = renderReorderable();
+    stubHitTest(header("name"));
+
+    fireEvent.pointerDown(header("name"), { button: 0, clientX: 10 });
+    fireEvent.pointerMove(document, { clientX: 60 });
+    fireEvent.pointerUp(document);
+    fireEvent.click(screen.getByRole("button", { name: "Name" }));
+
+    expect(header("name").hasAttribute("aria-sort")).toBe(false);
+  });
+
+  it("leaves the next header click alone when the release of a drag produced none on a label", () => {
+    const { header } = renderReorderable();
+    stubHitTest(header("age"));
+
+    // A press that ends on another header clicks their common ancestor, never a label.
+    fireEvent.pointerDown(header("name"), { button: 0, clientX: 10 });
+    fireEvent.pointerMove(document, { clientX: 60 });
+    fireEvent.pointerUp(document);
+    vi.runOnlyPendingTimers();
+
+    fireEvent.click(screen.getByRole("button", { name: "Name" }));
+    expect(header("name").getAttribute("aria-sort")).toBe("ascending");
+  });
+
+  it("gives a drag up on Escape, whose release commits nothing and still swallows its click", () => {
+    const { onColumnOrderChange, header } = renderReorderable();
+    stubHitTest(header("age"));
+
+    fireEvent.pointerDown(header("name"), { button: 0, clientX: 10 });
+    fireEvent.pointerMove(document, { clientX: 60 });
+    expect(header("name").dataset.dragging).toBe("true");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(header("name").dataset.dragging).toBeUndefined();
+
+    fireEvent.pointerMove(document, { clientX: 80 });
+    fireEvent.pointerUp(document);
+    fireEvent.click(screen.getByRole("button", { name: "Name" }));
+
+    expect(onColumnOrderChange).not.toHaveBeenCalled();
+    expect(header("name").hasAttribute("aria-sort")).toBe(false);
+  });
+
+  it("clears the text a press selected once it becomes a drag", () => {
+    const { header } = renderReorderable();
+    stubHitTest(header("age"));
+
+    fireEvent.pointerDown(header("name"), { button: 0, clientX: 10 });
+    getSelection()?.selectAllChildren(header("name"));
+    fireEvent.pointerMove(document, { clientX: 60 });
+
+    expect(getSelection()?.rangeCount).toBe(0);
+
+    fireEvent.pointerUp(document);
   });
 
   it("ignores a nested pointerdown while a drag session is live", () => {

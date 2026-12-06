@@ -102,7 +102,7 @@ Sized columns are fixed pixels; `meta.autosize` columns are fixed at the width t
 ```
 
 - Off by default. `enableColumnOrdering` is a ledger-owned name: TanStack has `columnOrder` state but no switch for the affordance. It turns on **both** reordering affordances — the header drag and the columns panel's drag handles. Per-column opt-out is `enableOrdering: false` on the def, which keeps that column fixed in its slot (neither draggable nor a drop target, with no drag handle in the panel).
-- The header drag is pointer-based and dependency-free: a press becomes a drag after a 5px threshold (so the sortable header label keeps its click), a drop indicator marks the target edge, Escape cancels, and a completed drag suppresses the click that follows.
+- The header drag is pointer-based and dependency-free: a press becomes a drag after a 5px threshold (so the sortable header label keeps its click), a drop indicator marks the target edge, Escape cancels, text is not selected along the way, and the release of a drag swallows the click it produces — that one alone, so the next press on a header sorts as usual.
 - Limited to single-row headers — with column groups, sibling order inside a group is ambiguous, so the switch is ignored with a dev-mode warning.
 - The injected selection/expander columns (and any column declaring `enableOrdering: false`) cannot be dragged or displaced.
 - State rides the `columnOrder` slice, persistable via `persistState`.

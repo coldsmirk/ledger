@@ -33,7 +33,7 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `use-column-resize.ts` | Pointer-based column resizing (1:1 from resolved widths, Escape restore, RTL-aware) |
 | `column-autosize.ts` | Fit-to-content measurement shared by the double-click and `meta.autosize`: every fitted column's header/body/footer cells in one reflow, Tukey-fenced bodies for `truncate` columns |
 | `use-autosize-widths.ts` | `meta.autosize`: when a fit is taken (refit on a new view, widen on the same rows or a settled window, wait for layout) and the fits handed to the width engine |
-| `use-column-reorder.ts` | Pointer-based header drag (threshold, click suppression, Escape) |
+| `use-column-reorder.ts` | Pointer-based header drag (threshold, the release's click swallowed, Escape) |
 | `use-pinned-row-offsets.ts` | Measured cumulative sticky offsets for pinned rows |
 | `element-props.ts` | The DOM escape hatch: the `TProps \| (subject) => TProps` shape, and the merge rules that keep ledger's structural props authoritative |
 | `truncate.ts` | The hover-time truncation tooltip — measured on the element, never at render |

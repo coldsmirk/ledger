@@ -1,9 +1,9 @@
 /**
  * Pointer-based header drag reordering — no drag-and-drop dependency. A press becomes a drag
- * after a 5px threshold, so the sortable header label keeps its click; a completed drag
- * suppresses the click that follows pointerup. Escape and pointercancel abandon the drag, and
- * a mid-drag unmount releases the window listeners. Reordering is limited to single-row
- * headers: with column groups, sibling order inside a group is ambiguous.
+ * after a 5px threshold, so the sortable header label keeps its click; the release of a drag
+ * swallows the click it produces, and no later one. Escape gives the drag up while the press
+ * goes on, pointercancel ends it, and a mid-drag unmount releases the listeners. Reordering is
+ * limited to single-row headers: with column groups, sibling order inside a group is ambiguous.
  */
 import type { RowData } from "@tanstack/react-table";
 import type { PointerEvent as ReactPointerEvent } from "react";
@@ -33,26 +33,63 @@ const IDLE: ColumnDragState = {
 export interface ColumnReorder {
   drag: ColumnDragState;
   getHeaderProps: (columnId: string) => { onPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void };
-  /**
-   * True exactly once after a completed drag — the header label uses it to swallow the click.
-   */
-  consumeClickSuppression: () => boolean;
 }
 
+/**
+ * One press on a header, from pointerdown to the pointerup or pointercancel that ends it.
+ */
 interface DragSession {
   columnId: string;
   startX: number;
   started: boolean;
+  /**
+   * Escape gave the drag up: nothing more is tracked or committed, yet the press goes on, and
+   * its release still produces the click to swallow.
+   */
+  abandoned: boolean;
   target: ColumnDropTarget | null;
   cleanup: () => void;
+}
+
+/**
+ * How long the click of a release may take to arrive. The browser dispatches it in the task of
+ * the pointerup itself; the margin is dnd-kit's, for the same listener.
+ */
+const RELEASE_CLICK_WINDOW_MS = 50;
+
+/**
+ * Swallows the click the release of a drag produces, where it produces one. The browser
+ * dispatches that click at the nearest common ancestor of where the press began and where it
+ * ended — the dragged header's own label only when the pointer came back to it — so it is
+ * caught on the window while it is captured, and the listener is gone before a click the user
+ * means can come: a flag left armed for the header label would swallow that one instead.
+ */
+function swallowClickOfRelease(): void {
+  addEventListener("click", swallowClick, { capture: true, once: true });
+  setTimeout(stopSwallowingClick, RELEASE_CLICK_WINDOW_MS);
+}
+
+function swallowClick(click: MouseEvent): void {
+  click.stopPropagation();
+  click.preventDefault();
+}
+
+function stopSwallowingClick(): void {
+  removeEventListener("click", swallowClick, { capture: true });
+}
+
+/**
+ * A drag across header labels would select their text as it goes.
+ */
+function clearTextSelection(): void {
+  getSelection()?.removeAllRanges();
 }
 
 export function useColumnReorder<TData extends RowData>(table: TableInstance<TData>): ColumnReorder {
   const [drag, setDrag] = useState<ColumnDragState>(IDLE);
   const session = useRef<DragSession | null>(null);
-  const suppressClick = useRef(false);
 
-  // The listeners live on window, so a mid-drag unmount must release them here.
+  // The listeners live on window and document, so a mid-drag unmount must release them here.
   useEffect(() => () => {
     session.current?.cleanup();
     session.current = null;
@@ -92,7 +129,7 @@ export function useColumnReorder<TData extends RowData>(table: TableInstance<TDa
         const onPointerMove = (move: globalThis.PointerEvent) => {
           const { current } = session;
 
-          if (!current) {
+          if (!current || current.abandoned) {
             return;
           }
 
@@ -102,6 +139,8 @@ export function useColumnReorder<TData extends RowData>(table: TableInstance<TDa
             }
 
             current.started = true;
+            clearTextSelection();
+            document.addEventListener("selectionchange", clearTextSelection);
           }
 
           const headerCell = document
@@ -136,7 +175,9 @@ export function useColumnReorder<TData extends RowData>(table: TableInstance<TDa
           });
         };
 
-        const endSession = (commit: boolean) => {
+        // Only a release is followed by a click: a pointer stream the browser aborted produces
+        // none, so a cancelled press swallows nothing.
+        const endSession = (released: boolean) => {
           const { current } = session;
 
           if (!current) {
@@ -146,10 +187,10 @@ export function useColumnReorder<TData extends RowData>(table: TableInstance<TDa
           current.cleanup();
           session.current = null;
 
-          if (current.started) {
-            suppressClick.current = true;
+          if (released && current.started) {
+            swallowClickOfRelease();
 
-            if (commit && current.target) {
+            if (!current.abandoned && current.target) {
               commitReorder(current.columnId, current.target);
             }
           }
@@ -158,22 +199,15 @@ export function useColumnReorder<TData extends RowData>(table: TableInstance<TDa
         };
 
         const onPointerUp = () => endSession(true);
-
-        const onPointerCancel = () => {
-          const { current } = session;
-
-          // The browser aborted the pointer stream and no click will follow, so ending the
-          // session here must not arm the click suppression.
-          if (current) {
-            current.started = false;
-          }
-
-          endSession(false);
-        };
+        const onPointerCancel = () => endSession(false);
 
         const onKeyDown = (key: globalThis.KeyboardEvent) => {
-          if (key.key === "Escape") {
-            endSession(false);
+          const { current } = session;
+
+          if (key.key === "Escape" && current) {
+            current.abandoned = true;
+            current.target = null;
+            setDrag(IDLE);
           }
         };
 
@@ -181,12 +215,14 @@ export function useColumnReorder<TData extends RowData>(table: TableInstance<TDa
           columnId,
           startX: event.clientX,
           started: false,
+          abandoned: false,
           target: null,
           cleanup: () => {
             removeEventListener("pointermove", onPointerMove);
             removeEventListener("pointerup", onPointerUp);
             removeEventListener("pointercancel", onPointerCancel);
             removeEventListener("keydown", onKeyDown);
+            document.removeEventListener("selectionchange", clearTextSelection);
           }
         };
 
@@ -198,19 +234,8 @@ export function useColumnReorder<TData extends RowData>(table: TableInstance<TDa
     };
   };
 
-  const consumeClickSuppression = () => {
-    if (!suppressClick.current) {
-      return false;
-    }
-
-    suppressClick.current = false;
-
-    return true;
-  };
-
   return {
     drag,
-    getHeaderProps,
-    consumeClickSuppression
+    getHeaderProps
   };
 }
