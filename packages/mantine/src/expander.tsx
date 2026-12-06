@@ -3,10 +3,11 @@ import type { RowData } from "@tanstack/react-table";
 import type { Row, TableInstance } from "./types";
 
 /**
- * The injected expander column: a per-row chevron (detail panels and sub-row trees share it)
- * and an expand-all header affordance for trees. Clicks never reach `onRowClick`.
+ * The row expander: a per-row chevron (detail panels and sub-row trees share it, whether in its
+ * own injected column or inline at the start of the first data cell) and an expand-all header
+ * affordance for trees. Clicks never reach `onRowClick`.
  */
-import { ActionIcon } from "@mantine/core";
+import { ActionIcon, Loader } from "@mantine/core";
 
 import { useDataTableContext } from "./context";
 import { SIZES } from "./size";
@@ -19,8 +20,8 @@ export function ExpanderHeaderCell<TData extends RowData>({ table }: { table: Ta
     size
   } = useDataTableContext();
 
-  // Expand-all only makes sense over a tree; a master–detail table opens panels one at a time.
-  if (!table.options.getSubRows) {
+  // Expand-all only makes sense over a tree, and lazy trees may disable it via `enableExpandAll: false`.
+  if (!table.options.getSubRows || table.options.meta?.ledger?.expansionConfig.enableExpandAll === false) {
     return null;
   }
 
@@ -43,7 +44,13 @@ export function ExpanderHeaderCell<TData extends RowData>({ table }: { table: Ta
   );
 }
 
-export function ExpanderCell<TData extends RowData>({ row }: { row: Row<TData> }) {
+export function ExpanderCell<TData extends RowData>({
+  row,
+  loading = false
+}: {
+  row: Row<TData>;
+  loading?: boolean;
+}) {
   const {
     labels,
     icons,
@@ -60,17 +67,24 @@ export function ExpanderCell<TData extends RowData>({ row }: { row: Row<TData> }
 
   return (
     <ActionIcon
+      aria-busy={loading || undefined}
       aria-expanded={expanded}
-      aria-label={expanded ? labels.collapseRow : labels.expandRow}
+      aria-label={loading ? labels.loading : expanded ? labels.collapseRow : labels.expandRow}
       data-expanded={expanded || undefined}
+      data-loading={loading || undefined}
       size={SIZES[size].control}
       variant="subtle"
       onClick={event => {
         event.stopPropagation();
-        expansion?.toggle(row.id, expanded, canExpand);
+
+        if (!loading) {
+          expansion?.toggle(row.id, expanded, canExpand);
+        }
       }}
     >
-      <icons.expandRow size={SIZES[size].glyph} />
+      {loading
+        ? <Loader aria-hidden size={SIZES[size].glyph} />
+        : <icons.expandRow size={SIZES[size].glyph} />}
     </ActionIcon>
   );
 }

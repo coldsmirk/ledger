@@ -77,7 +77,7 @@ Row order **is** data order — there is no order state, so a completed drag han
 - **Pointer**: dragging a handle 5px lifts the row (it dims in place, and a ghost of the whole row — a pixel-exact snapshot — follows the pointer); the target row draws a drop edge (`data-drop-side="before" | "after"`); dragging near the viewport edge auto-scrolls; `Escape` mid-drag cancels. A plain click does nothing.
 - **Keyboard**: the handle is a button — `Space`/`Enter` lifts, `↑`/`↓` move the insertion point one row (skipping the position that would change nothing), `Home`/`End` jump to the edges, `Space`/`Enter` drops, `Escape` cancels, and focus leaving the handle abandons the lift. Every step is announced through a polite live region (`labels.rowReorder*`, naming rows by the leading data column like the active row does).
 - **Tab sequence**: with `enableActiveRow`, the body is the table's one Tab stop and only the current row's handle stands in the sequence — the arrows choose the row, `Tab` reaches its handle — so a keyboard user never crosses a handle per row (the WAI-ARIA grid practice of one stop per composite). A handle focused by the pointer makes its row current. Without `enableActiveRow`, every handle is a stop of its own: nothing else would reach it.
-- **When order is not data order**: while sorting, a column filter, the global search, or grouping is active, a "reorder" has no data-order meaning — the handles disable and their tooltip says why (`labels.rowOrderingUnavailable`). Tree data (`getSubRows`) is not supported: the switch is ignored with a dev warning (reparenting needs a design of its own).
+- **When order is not data order**: on flat data, while sorting, a column filter, the global search, or grouping is active, a "reorder" has no data-order meaning — the handles disable and their tooltip says why (`labels.rowOrderingUnavailable`). `enableRowOrdering` also accepts a per-row predicate, `(row) => boolean`, to omit the handle on immovable rows. On tree data (`getSubRows`), pair `enableRowOrdering` with `onTreeRowDrop` instead of `onRowReorder` ([below](#tree-row-ordering)); passing `onRowReorder` alone with `getSubRows` injects nothing and warns in dev.
 - **Interplay**: pinned rows carry no handle and are never drop targets (their order is pinning state, not data order); a row's open detail panel travels with it, so "after" an expanded row draws the indicator below the panel; the injected column keeps the stop-propagation covenant — a drag never fires `onRowClick`.
 
 ## Master–detail panels
@@ -100,16 +100,34 @@ Row order **is** data order — there is no order state, so a completed drag han
 
 ```tsx
 <DataTable
+  enableActiveRow
+  expanderPlacement="inline"
+  enableExpandAll={false}
   getSubRows={node => node.children}
+  getRowCanExpand={row => row.original.hasChildren}
+  getRowLoading={row => loadingIds.has(row.id)}
   getRowId={node => node.id}
+  renderFullWidthRow={row => row.original.placeholder ? <BranchFooter row={row.original} /> : null}
   …
 />
 ```
 
-- `getSubRows` wires TanStack's sub-row model: child rows render beneath their parent, indented 20px per depth level on the first data cell.
-- The injected expander column shows a chevron on rows that can expand, and its **header** carries an expand-all / collapse-all toggle (trees only).
+- `getSubRows` wires TanStack's sub-row model: child rows render beneath their parent, indented 20px per depth level on the first data cell, and the table switches to WAI-ARIA `role="treegrid"` with `role="gridcell"` cells, `aria-level`, `aria-posinset`, `aria-setsize`, and `aria-expanded` on expandable rows only ([accessibility.md](accessibility.md)).
+- **Expander placement**: by default (`expanderPlacement="column"`), the expander sits in its own leading column (`ledger:expander`) whose header carries an expand-all / collapse-all toggle (suppress with `enableExpandAll={false}` on lazy trees). Set `expanderPlacement="inline"` to render the chevron inline at the start of the first data cell beside the row's indentation, with a fixed-width spacer on leaves so sibling text aligns.
+- **Lazy loading**: `getRowCanExpand` lets branch rows show an expander before their children are loaded; `getRowLoading` swaps the chevron for a compact spinner and sets `aria-busy` on the row and toggle without disabling the button (keeping focus on it while children load). `getRowTreeMeta` optionally overrides `aria-posinset` / `aria-setsize` when a branch has more siblings on the server than are loaded.
+- **Inline status and load-more rows**: `renderFullWidthRow` lets any row render as one indented full-width cell (`colSpan` across all columns, viewport-clamped on horizontal overflow via `[data-full-width-content]`), so lazy branch loaders, retry controls, or "Load more" rows live inside `getSubRows` as normal virtualized rows.
+- **Keyboard navigation**: with `enableActiveRow`, `ArrowRight` expands a collapsed branch or moves to its first child when already expanded, and `ArrowLeft` collapses an expanded branch or moves to its parent; announcements use `labels.currentTreeRow` and the viewport description uses `labels.treeNavigation`.
 - Expansion rides the same `expanded` trio as detail panels. `renderDetailPanel` and `getSubRows` can coexist — the expander is shared and an expanded row shows both its children and its panel.
 - Sorting and filtering apply TanStack's default tree semantics; the deep-tuning knobs (`filterFromLeafRows`, `maxLeafRowFilterDepth`, `paginateExpandedRows`, `enableSubRowSelection`) pass through `tableOptions` ([state.md](state.md)).
+
+### Tree row ordering
+
+Pair `getSubRows` with `enableRowOrdering` (boolean or per-row predicate) and `onTreeRowDrop({ row, targetRow, position })` to drag-reparent and reorder rows in a tree:
+
+- **Three drop zones**: pointer drags split each row vertically into top 25% (`"before"`), middle 50% (`"inside"` — reparenting under `targetRow`), and bottom 25% (`"after"`). Set `enableTreeSiblingOrdering={false}` when a tree has no explicit sibling order; the whole row then targets `"inside"`.
+- **Root drop zone**: set `enableTreeRootDrop` to reveal a top-level drop zone at the top of the body (`labels.rowReorderToRoot`, delivering `targetRow: null, position: "inside"`) while dragging a nested row (`depth > 0`).
+- **Legality**: ledger rejects self-drops, ancestor-into-descendant cycles, and no-op moves (already root, already a direct child on `"inside"`, or already immediately adjacent on `"before"`/`"after"`). Pass `canDropTreeRow` to enforce additional rules (for example, rejecting placeholder rows).
+- **Keyboard**: lifting a handle steps through every legal placement in tree order (deduplicating adjacent same-parent boundaries), announcing `"Before …"`, `"Inside …"`, `"After …"`, or `labels.rowReorderToRoot`.
 
 ## Loading, empty, and error states
 

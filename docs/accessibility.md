@@ -8,13 +8,13 @@ Header, body, and footer render as three synced native `<table>`s so the browser
 
 | Element | Role |
 | --- | --- |
-| `.ledger-main` | `table` |
+| `.ledger-main` | `table` (flat) or `treegrid` (`getSubRows` set) |
 | the body's scroll viewport | `rowgroup` |
-| header, body, and footer rows | `row` |
+| header, body, and footer rows | `row` (tree rows also carry `aria-level`, `aria-posinset`, `aria-setsize`, and `aria-expanded` on expandable rows only) |
 | header cells | `columnheader` (with `aria-sort` while sortable) |
-| body cells | `cell` |
-| footer cells | `cell` — totals are data, not headers |
-| the empty and error panels (`.ledger-empty`) | `cell` spanning every column (`aria-colspan`), alone in a `row` of its own |
+| body cells | `cell` (flat) or `gridcell` (`treegrid`) |
+| footer cells | `cell` (flat) or `gridcell` (`treegrid`) — totals are data, not headers |
+| the empty and error panels (`.ledger-empty`) | `cell` / `gridcell` spanning every column (`aria-colspan`), alone in a `row` of its own |
 
 A table owns rows and row groups and nothing else, so anything ledger puts inside it that is neither (a live region, a button) sits inside a cell.
 
@@ -51,7 +51,7 @@ Column titles come from `meta.label`, then the def's `header` when it is a strin
 
 - **Sorting, filtering, the columns panel, pagination, and the selection controls** are ordinary focusable controls in DOM order.
 - **A body that scrolls is a focus stop.** Whenever its content overflows either axis, the body viewport takes `tabIndex={0}` (with its focus ring), so the browser's own arrow, Page, and Home/End keys scroll it without a mouse; a body that fits takes no stop, and no Tab press is spent on it. A focus stop is named, by `labels.rows` (or the `aria-label` you passed in `viewportProps`): a browser names an unnamed focused row group by the text of every row it holds, and reads all of it out on focus.
-- **`enableActiveRow`** makes the body viewport a focus stop with a visible ring: `↑` / `↓` move the current row, `Home` / `End` jump to the edges, `Enter` fires `onRowActivate`, and `F2` starts editing ([rows.md](rows.md#active-row)). With a predicate the keys pass over the rows it rejects, and a click cannot activate what the keyboard cannot reach — the two input paths choose the same rows. That keyboard model is carried by `labels.rowNavigation`, hung on the viewport itself (the body's `rowgroup`) through `aria-describedby` (composed after any `aria-describedby` you passed in `viewportProps`) — a description is read out for the element that has focus, and the ARIA table never does. The name (`labels.rows`) says what the focused element is; the description says only how to work the rows, so the two never repeat each other. Focus stays on the viewport as the current row moves, so the move is also spoken through a polite live region (`labels.currentRow`, carrying the leading visible cell's text and the row's position — hiding or reordering columns re-speaks it). Deliberately *not* `aria-activedescendant`: that attribute is defined for composite widgets, and this is a `table` (see Boundaries).
+- **`enableActiveRow`** makes the body viewport a focus stop with a visible ring: `↑` / `↓` move the current row, `Home` / `End` jump to the edges, `Enter` fires `onRowActivate`, `F2` starts editing ([rows.md](rows.md#active-row)), and on tree tables (`getSubRows`) `→` / `←` expand/collapse branches and step between parents and children. With a predicate the keys pass over the rows it rejects, and a click cannot activate what the keyboard cannot reach — the two input paths choose the same rows. That keyboard model is carried by `labels.rowNavigation` (or `labels.treeNavigation` on trees), hung on the viewport itself (the body's `rowgroup`) through `aria-describedby` (composed after any `aria-describedby` you passed in `viewportProps`) — a description is read out for the element that has focus, and the ARIA table never does. The name (`labels.rows`) says what the focused element is; the description says only how to work the rows, so the two never repeat each other. Focus stays on the viewport as the current row moves, so the move is also spoken through a polite live region (`labels.currentRow`, or `labels.currentTreeRow` with level and sibling position on trees — hiding or reordering columns re-speaks it). Deliberately *not* `aria-activedescendant`: focus stays on the viewport for row navigation rather than cell-level focus (see Boundaries).
 - **Inline editing** runs its own map — `Enter` / `Escape` / `Tab` commit, cancel, and move ([editing.md](editing.md#keyboard-and-lifecycle)).
 - **Row ordering** is fully keyboard-driven from the handle button ([rows.md](rows.md#row-ordering)): `Space` lifts (`aria-pressed`), `↑` / `↓` step the insertion point, `Home` / `End` jump, `Space` drops, `Escape` cancels, and losing focus abandons the lift. Lift, target, drop, and cancel are each spoken through a polite live region (`labels.rowReorder*`), naming rows by the leading data column exactly as `labels.currentRow` does. With `enableActiveRow`, only the current row's handle stands in the Tab sequence, so the table stays one stop; without it, each handle is its own.
 - **Wire navigation to `onRowActivate`, never `onRowClick`.** The latter is a pointer event by definition; a row whose only affordance is `onRowClick` cannot be reached by keyboard at all.
@@ -70,7 +70,7 @@ Column titles come from `meta.label`, then the def's `header` when it is a strin
 
 Stated plainly, because a library that overclaims here is worse than one that does not:
 
-- **ledger is a `table`, not a `grid`.** There is no cell-level roving focus and no cell selection — those belong to a spreadsheet-shaped component, and the keyboard model above is the deliberate alternative ([DESIGN.md](DESIGN.md)).
+- **ledger uses `table` on flat data and `treegrid` on hierarchical data (`getSubRows`), never spreadsheet cell focus.** There is no cell-level roving focus and no cell selection — those belong to a spreadsheet-shaped component, and row-level navigation (`enableActiveRow`) with `ArrowLeft`/`ArrowRight` branch control on trees is the deliberate alternative ([DESIGN.md](DESIGN.md)).
 - **Column width has one keyboard route, and it is not the drag handle.** The resizer is `aria-hidden`: it takes no focus and answers no key, and announcing an inoperable control is worse than announcing nothing. The keyboard equivalent is the width field on each row of [`DataTable.ColumnsPanel`](columns.md#the-columns-panel), which writes the same `columnSizing` entry. That panel is a compound component the application renders — **enable `enableColumnResizing` without it and column width is pointer-only**.
 - **Truncation tooltips are native `title`** and so reach pointer users only. For one that survives keyboard and touch, render it yourself in `cell` or attach it through `meta.cellProps` ([DOM props](styling.md#dom-props)).
 - **Single-select radios group only across mounted rows.** Under `virtualizedRows` the platform's arrow-key navigation covers the rendered window, the same boundary autosize documents.

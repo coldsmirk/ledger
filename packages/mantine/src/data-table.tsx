@@ -76,6 +76,7 @@ import { DEFAULT_SIZE, SIZES } from "./size";
 import { buildDisplayRows, countDisplayRows, TableBody } from "./table-body";
 import { TableFooter, tableHasFooter, visibleFooterGroups } from "./table-footer";
 import { TableHeader } from "./table-header";
+import { computeTreePositions } from "./tree-positions";
 import { useAutosizeWidths } from "./use-autosize-widths";
 import { useColumnWidths } from "./use-column-widths";
 import { DEFAULT_COLUMN_OVERSCAN, useColumnWindow } from "./use-column-window";
@@ -293,6 +294,12 @@ export interface DataTableBaseProps<TData extends RowData>
 
   /* Row interaction */
   /**
+   * Optional renderer for rows that span the full table width (for example, inline status,
+   * retry, or load-more placeholder rows inside an expanded tree branch). Returning `null` or
+   * `undefined` falls back to normal column cells.
+   */
+  renderFullWidthRow?: (row: Row<TData>) => ReactNode | null | undefined;
+  /**
    * A literal primary click on the row. Pointer-only by definition — reach for `onRowActivate`
    * when the intent is "the user chose this row", so the keyboard reaches it too.
    */
@@ -439,11 +446,20 @@ const OPTION_KEYS = [
   "enableRowPinning",
   "enableCellSpanning",
   "getSubRows",
+  "getRowCanExpand",
+  "getRowLoading",
+  "getRowTreeMeta",
+  "enableExpandAll",
+  "expanderPlacement",
   "renderDetailPanel",
   "selectionColumn",
   "expanderColumn",
   "enableRowOrdering",
   "onRowReorder",
+  "onTreeRowDrop",
+  "canDropTreeRow",
+  "enableTreeSiblingOrdering",
+  "enableTreeRootDrop",
   "rowDragColumn",
   "sortingMode",
   "filterMode",
@@ -657,6 +673,7 @@ function DataTableCore<TData extends RowData>({
     withColumnHeaders,
     withPaginationBar,
     pageSizeOptions,
+    renderFullWidthRow,
     onRowClick,
     onRowActivate,
     onRowDoubleClick,
@@ -861,6 +878,8 @@ function DataTableCore<TData extends RowData>({
   const columnHeadersVisible = withColumnHeaders !== false;
 
   const filterMode: "client" | "server" = table.options.manualFiltering ? "server" : "client";
+  const isTree = Boolean(table.options.getSubRows);
+  const cellRole: "cell" | "gridcell" = isTree ? "gridcell" : "cell";
 
   /* The documented single TData erasure (context.ts) — the render layer below is `any`-bound. */
   const erasedTable = table as TableInstance<any>;
@@ -1396,8 +1415,21 @@ function DataTableCore<TData extends RowData>({
     // data changes (use-committed-table.ts).
     const row = ordered[index] as Row<TData>;
     const value = leading === null ? "" : String(leading.accessorFn?.(row.original, row.index) ?? "");
+    const rowName = value === "" ? activeRowId : value;
 
-    target.textContent = labels.currentRow(value === "" ? activeRowId : value, index + 1, ordered.length);
+    if (isTree) {
+      const positions = computeTreePositions(ordered, ledger?.expansionConfig.getRowTreeMeta);
+      const meta = positions.get(row.id);
+
+      target.textContent = labels.currentTreeRow(
+        rowName,
+        meta?.level ?? row.depth + 1,
+        meta?.posInSet ?? 1,
+        meta?.setSize ?? 1
+      );
+    } else {
+      target.textContent = labels.currentRow(rowName, index + 1, ordered.length);
+    }
   });
 
   useEffect(() => {
@@ -1515,6 +1547,61 @@ function DataTableCore<TData extends RowData>({
         break;
       }
 
+      case "ArrowRight": {
+        if (!isTree || currentIndex < 0) {
+          break;
+        }
+
+        const row = rows[currentIndex] as Row<TData>;
+
+        if (row.getCanExpand() && !row.getIsExpanded()) {
+          event.preventDefault();
+
+          if (!ledger?.expansionConfig.getRowLoading?.(row)) {
+            expansionCommands?.toggle(row.id, false, true);
+          }
+        } else if (row.getIsExpanded()) {
+          const nextRow = rows[currentIndex + 1];
+
+          if (nextRow && nextRow.depth > row.depth) {
+            event.preventDefault();
+            moveFrom(currentIndex + 1, 1);
+          }
+        }
+
+        break;
+      }
+
+      case "ArrowLeft": {
+        if (!isTree || currentIndex < 0) {
+          break;
+        }
+
+        const row = rows[currentIndex] as Row<TData>;
+
+        if (row.getCanExpand() && row.getIsExpanded()) {
+          event.preventDefault();
+
+          if (!ledger?.expansionConfig.getRowLoading?.(row)) {
+            expansionCommands?.toggle(row.id, true, true);
+          }
+        } else {
+          const parentRow = row.getParentRow();
+
+          if (parentRow && canActivate(parentRow)) {
+            const parentIndex = rows.findIndex(candidate => candidate.id === parentRow.id);
+
+            if (parentIndex !== -1) {
+              event.preventDefault();
+              setActiveRow(parentRow.id);
+              scrollRowIntoView(parentRow.id);
+            }
+          }
+        }
+
+        break;
+      }
+
       case "Enter": {
         const row = currentIndex >= 0 ? rows[currentIndex] as Row<TData> : null;
 
@@ -1607,14 +1694,30 @@ function DataTableCore<TData extends RowData>({
   const centerRowsForReorder = useEventCallback(() => displaySnapshot.centerRows);
   const scrollReorderTargetIntoView = useEventCallback((rowId: string) => scrollRowIntoView(rowId));
 
+  const rowOrdering = ledger?.rowOrdering;
   const rowReorder = useRowReorder<TData>({
-    onRowReorder: ledger?.rowOrdering.onRowReorder,
+    mode: rowOrdering?.mode ?? "flat",
+    onRowReorder: rowOrdering?.onRowReorder,
+    onTreeRowDrop: rowOrdering?.onTreeRowDrop,
+    canDropTreeRow: rowOrdering?.canDropTreeRow,
+    enableTreeSiblingOrdering: rowOrdering?.enableTreeSiblingOrdering ?? true,
+    enableTreeRootDrop: rowOrdering?.enableTreeRootDrop ?? false,
     labels,
     viewportRef,
     getCenterRows: centerRowsForReorder,
     nameRow: nameReorderRow,
     scrollToRow: scrollReorderTargetIntoView
   });
+
+  const showRootDropZone = Boolean(
+    rowOrderingEnabled
+    && rowOrdering?.mode === "tree"
+    && rowOrdering.enableTreeRootDrop
+    && rowReorder.sourceId !== null
+    && centerRows.some(row => row.id === rowReorder.sourceId && row.depth > 0)
+  );
+  const effectiveAriaRowCount = ariaRowCount + (showRootDropZone ? 1 : 0);
+  const effectiveFooterAriaRowIndexStart = footerAriaRowIndexStart + (showRootDropZone ? 1 : 0);
 
   const contextValue = useMemo<DataTableContextValue>(
     () => {
@@ -1632,6 +1735,8 @@ function DataTableCore<TData extends RowData>({
         size,
         filterMode,
         virtualizedRows: virtualEnabled,
+        cellRole,
+        isTree,
         withColumnHeaders: columnHeadersVisible,
         onRowClick: contextRowClick,
         onRowActivate: contextRowActivate,
@@ -1657,6 +1762,8 @@ function DataTableCore<TData extends RowData>({
       size,
       filterMode,
       virtualEnabled,
+      cellRole,
+      isTree,
       columnHeadersVisible,
       contextRowClick,
       contextRowActivate,
@@ -1702,7 +1809,7 @@ function DataTableCore<TData extends RowData>({
               {/* The text the focus stop points at. It sits out here rather than inside the
                 table because `aria-describedby` resolves by id from anywhere, while a stray
                 element inside `role="table"` would not. */}
-              <VisuallyHidden id={rowNavigationHintId}>{labels.rowNavigation}</VisuallyHidden>
+              <VisuallyHidden id={rowNavigationHintId}>{isTree ? labels.treeNavigation : labels.rowNavigation}</VisuallyHidden>
             </>
           )}
 
@@ -1715,8 +1822,8 @@ function DataTableCore<TData extends RowData>({
             aria-describedby={ariaDescribedBy}
             aria-label={ariaLabel}
             aria-labelledby={ariaLabelledBy}
-            aria-rowcount={virtualEnabled ? ariaRowCount : undefined}
-            role="table"
+            aria-rowcount={virtualEnabled ? effectiveAriaRowCount : undefined}
+            role={isTree ? "treegrid" : "table"}
             {...getStyles("main")}
           >
             {columnHeadersVisible && (
@@ -1785,8 +1892,10 @@ function DataTableCore<TData extends RowData>({
                   initialScroll={initialScrollData}
                   loading={loading === true}
                   loadMoreRow={loadMoreRetry.row}
+                  renderFullWidthRow={renderFullWidthRow as ((row: Row<any>) => ReactNode | null | undefined) | undefined}
                   reorderSourceId={rowOrderingEnabled ? rowReorder.sourceId : null}
                   reorderTarget={rowOrderingEnabled ? rowReorder.target : null}
+                  showRootDropZone={showRootDropZone}
                   skeletonRowCount={skeletonRowCount}
                   table={erasedTable}
                   viewportRef={viewportRef}
@@ -1806,7 +1915,7 @@ function DataTableCore<TData extends RowData>({
                     {...getStyles("empty")}
                     aria-colspan={visibleLeafColumns.length}
                     data-variant={filtersActive ? "no-results" : "no-data"}
-                    role="cell"
+                    role={cellRole}
                   >
                     {/* Polite, not assertive: filtering a table down to nothing is worth
                       announcing, but it must not interrupt the typing that caused it. */}
@@ -1836,7 +1945,7 @@ function DataTableCore<TData extends RowData>({
                     aria-colspan={visibleLeafColumns.length}
                     data-over-rows={rowsLength > 0 || undefined}
                     data-variant="error"
-                    role="cell"
+                    role={cellRole}
                   >
                     <div role="alert">
                       <EmptyState
@@ -1869,7 +1978,7 @@ function DataTableCore<TData extends RowData>({
                   <colgroup>{colElements}</colgroup>
 
                   <TableFooter
-                    ariaRowIndexStart={virtualEnabled ? footerAriaRowIndexStart : undefined}
+                    ariaRowIndexStart={virtualEnabled ? effectiveFooterAriaRowIndexStart : undefined}
                     columnWindow={columnWindow}
                     filler={filler}
                     table={erasedTable}

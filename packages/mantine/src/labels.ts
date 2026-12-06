@@ -40,10 +40,20 @@ export interface DataTableLabels {
    */
   rowNavigation: string;
   /**
+   * Describes the body viewport while `enableActiveRow` is on for tree data (`getSubRows`): adds
+   * Left/Right branch navigation to the up/down row model.
+   */
+  treeNavigation: string;
+  /**
    * Announced politely whenever the current row changes: focus stays on the viewport, so without
    * this the move is visual only.
    */
   currentRow: (row: string, index: number, count: number) => string;
+  /**
+   * Announced politely whenever the current row changes in a tree table (`getSubRows`), carrying
+   * the node's level and position among its siblings.
+   */
+  currentTreeRow: (row: string, level: number, posInSet: number, setSize: number) => string;
 
   /* Columns panel */
   columnsPanel: string;
@@ -142,7 +152,12 @@ export interface DataTableLabels {
    * Announced as the drop target changes; `row` names the target the same way `currentRow`
    * names rows (leading visible cell).
    */
-  rowReorderTarget: (row: string, side: "before" | "after") => string;
+  rowReorderTarget: (row: string, side: "before" | "inside" | "after") => string;
+  /**
+   * Names and announces the top-level drop target shown while dragging a nested tree row with
+   * `enableTreeRootDrop`.
+   */
+  rowReorderToRoot: string;
   rowReorderDropped: (row: string) => string;
   rowReorderCanceled: string;
 }
@@ -163,7 +178,9 @@ export const defaultLabels: DataTableLabels = {
   rows: "Rows",
 
   rowNavigation: "Use the arrow keys to move between rows",
+  treeNavigation: "Use the arrow keys to move between rows and expand or collapse branches",
   currentRow: (row, index, count) => `${row}, row ${index} of ${count}`,
+  currentTreeRow: (row, level, posInSet, setSize) => `${row}, level ${level}, ${posInSet} of ${setSize}`,
 
   expandRow: "Expand row",
   collapseRow: "Collapse row",
@@ -214,7 +231,12 @@ export const defaultLabels: DataTableLabels = {
   reorderRow: "Drag to reorder row",
   rowOrderingUnavailable: "Clear sorting, filters, and grouping to reorder rows",
   rowReorderLifted: row => `${row} lifted — use the arrow keys to move, space to drop, escape to cancel`,
-  rowReorderTarget: (row, side) => side === "before" ? `Before ${row}` : `After ${row}`,
+  rowReorderTarget: (row, side) => side === "before"
+    ? `Before ${row}`
+    : side === "inside"
+      ? `Inside ${row}`
+      : `After ${row}`,
+  rowReorderToRoot: "Move to top level",
   rowReorderDropped: row => `${row} dropped`,
   rowReorderCanceled: "Reorder canceled"
 };

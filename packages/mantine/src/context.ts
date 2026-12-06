@@ -45,6 +45,15 @@ export interface DataTableContextValue {
    */
   virtualizedRows: boolean;
   /**
+   * The ARIA role for non-header cells: `"gridcell"` in a `treegrid` (`getSubRows`), `"cell"` in
+   * a flat `table`.
+   */
+  cellRole: "cell" | "gridcell";
+  /**
+   * Whether the table is rendering hierarchical rows (`getSubRows`).
+   */
+  isTree: boolean;
+  /**
    * The header region renders — so header rows count toward every `aria-rowindex`.
    */
   withColumnHeaders: boolean;

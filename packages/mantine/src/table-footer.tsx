@@ -48,7 +48,11 @@ export function TableFooter<TData extends RowData>({
    */
   filler: boolean;
 }) {
-  const { getStyles, footerRowProps } = useDataTableContext();
+  const {
+    getStyles,
+    footerRowProps,
+    cellRole
+  } = useDataTableContext();
 
   const renderCell = (
     footer: Header<TData, unknown>,
@@ -69,7 +73,7 @@ export function TableFooter<TData extends RowData>({
         "data-ledger-column-id": footer.column.id,
         "data-pinned": footer.column.getIsPinned() || undefined,
         "data-pinned-edge": pinnedEdge(footer.column),
-        role: "cell",
+        role: cellRole,
         ...getStyles("footerCell", { style: pinnedCellStyle(footer.column) })
       })}
     >

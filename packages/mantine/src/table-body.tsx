@@ -5,7 +5,14 @@ import type { MouseEvent, ReactNode, RefObject } from "react";
 import type { LoadMoreRow } from "./load-more-retry";
 import type { RowReorderTarget } from "./row-reorder";
 import type { ScrollSnapshotData } from "./scroll-snapshot";
-import type { Cell, ColumnDef, DataTableInstantEditRenderer, Row, TableInstance } from "./types";
+import type {
+  Cell,
+  ColumnDef,
+  DataTableInstantEditRenderer,
+  DataTableTreeDropPosition,
+  Row,
+  TableInstance
+} from "./types";
 import type { ColumnWindowView, RenderedCol } from "./use-column-window";
 
 /**
@@ -26,10 +33,12 @@ import { useDataTableContext } from "./context";
 import { cellValue, normalizeEdit } from "./edit-meta";
 import { mergeElementProps, resolveElementProps } from "./element-props";
 import { warnOnce } from "./env";
+import { ExpanderCell } from "./expander";
 import { endsTextSelection, isOwnEvent } from "./interactive";
 import { pinnedCellStyle, pinnedEdge } from "./pinning";
 import { resolveInitialVirtualRestore } from "./scroll-snapshot";
 import { SIZES } from "./size";
+import { computeTreePositions } from "./tree-positions";
 import { syncTruncationTitle } from "./truncate";
 import { renderedCols, windowRowCells, withFillerCell } from "./use-column-window";
 import { usePinnedRowOffsets } from "./use-pinned-row-offsets";
@@ -244,6 +253,8 @@ interface DataCellProps {
    */
   rowEditing: boolean;
   isFirstDataCell: boolean;
+  canExpand: boolean;
+  rowLoading: boolean;
   depth: number;
   /**
    * Merged-cell extents (1 = no span); covered cells are skipped by the row, never rendered.
@@ -267,13 +278,15 @@ function DataCell({
   editing,
   rowEditing,
   isFirstDataCell,
+  canExpand,
+  rowLoading,
   depth,
   rowSpan,
   colSpan,
   ariaColIndex,
   last
 }: DataCellProps) {
-  const { getStyles } = useDataTableContext();
+  const { getStyles, cellRole } = useDataTableContext();
   const { column, row } = cell;
   const { table } = cell.getContext();
   const ledger = table.options.meta?.ledger;
@@ -349,7 +362,20 @@ function DataCell({
         }
       : undefined;
 
-  if (isFirstDataCell && depth > 0) {
+  const inlineExpander = ledger?.expansionConfig.placement === "inline"
+    && Boolean(table.options.getSubRows || ledger.renderDetailPanel);
+
+  if (isFirstDataCell && inlineExpander && !groupRow) {
+    content = (
+      <div data-tree-cell style={depth > 0 ? { paddingInlineStart: depth * TREE_INDENT_PX } : undefined}>
+        {canExpand
+          ? <ExpanderCell loading={rowLoading} row={row} />
+          : <span aria-hidden data-expander-spacer />}
+
+        <div data-tree-cell-content>{content}</div>
+      </div>
+    );
+  } else if (isFirstDataCell && depth > 0) {
     content = <div style={{ paddingInlineStart: depth * TREE_INDENT_PX }}>{content}</div>;
   }
 
@@ -388,7 +414,7 @@ function DataCell({
     "data-ledger-column-id": column.id,
     "data-pinned": column.getIsPinned() || undefined,
     "data-pinned-edge": pinnedEdge(column),
-    role: "cell",
+    role: cellRole,
     rowSpan: rowSpan > 1 ? rowSpan : undefined,
     onClick: stopActivation ?? (ledger?.editTrigger === "click" ? startEditing : undefined),
     onDoubleClick: stopActivation ?? (ledger?.editTrigger === "double-click" ? startEditing : undefined)
@@ -429,9 +455,9 @@ interface DataRowProps {
    */
   dragging: boolean;
   /**
-   * The lifted row would land on this edge of this row — the drop indicator.
+   * The lifted row would land on this edge (or inside) of this row — the drop indicator.
    */
-  dropSide: "before" | "after" | null;
+  dropSide: DataTableTreeDropPosition | null;
   selected: boolean;
   active: boolean;
   /**
@@ -439,7 +465,14 @@ interface DataRowProps {
    */
   activatable: boolean;
   expanded: boolean;
+  canExpand: boolean;
+  rowLoading: boolean;
   depth: number;
+  treeLevel?: number;
+  treePosInSet?: number;
+  treeSetSize?: number;
+  fullWidthColSpan: number;
+  fullWidthContent: ReactNode | null;
   pinKey: string;
   columnsKey: string;
   /**
@@ -489,7 +522,14 @@ function DataRowImpl({
   active,
   activatable,
   expanded,
+  canExpand,
+  rowLoading,
   depth,
+  treeLevel,
+  treePosInSet,
+  treeSetSize,
+  fullWidthColSpan,
+  fullWidthContent,
   spanning,
   columnWindow,
   filler,
@@ -501,6 +541,8 @@ function DataRowImpl({
 }: DataRowProps) {
   const {
     getStyles,
+    cellRole,
+    isTree,
     onRowClick,
     onRowActivate,
     onRowDoubleClick,
@@ -555,19 +597,27 @@ function DataRowImpl({
     true
   );
 
+  const isFullWidth = fullWidthContent !== null && fullWidthContent !== undefined;
+
   return (
     <MantineTable.Tr
       ref={measureRef}
       {...mergeElementProps(resolveElementProps(rowProps, row), {
+        "aria-busy": rowLoading || undefined,
         "aria-current": active || undefined,
+        "aria-expanded": isTree && canExpand ? expanded : undefined,
+        "aria-level": treeLevel,
+        "aria-posinset": treePosInSet,
         "aria-rowindex": ariaRowIndex,
         "aria-selected": selected || undefined,
+        "aria-setsize": treeSetSize,
         "data-active": active || undefined,
         "data-clickable": handleClick ? true : undefined,
         "data-dragging": dragging || undefined,
         "data-drop-side": dropSide ?? undefined,
         "data-editing-row": editingRow || undefined,
         "data-expanded": expanded || undefined,
+        "data-full-width-row": isFullWidth || undefined,
         "data-index": virtualIndex,
         "data-last": last || undefined,
         "data-parity": dataIndex >= 0 ? dataIndex % 2 === 0 ? "odd" : "even" : undefined,
@@ -581,7 +631,21 @@ function DataRowImpl({
         ...getStyles("row", { style: pinnedStyle })
       })}
     >
-      {renderRowCells()}
+      {isFullWidth
+        ? (
+            <MantineTable.Td
+              data-leading
+              colSpan={fullWidthColSpan}
+              data-last={last || undefined}
+              role={cellRole}
+              {...getStyles("cell")}
+            >
+              <div data-full-width-content style={depth > 0 ? { paddingInlineStart: depth * TREE_INDENT_PX } : undefined}>
+                {fullWidthContent}
+              </div>
+            </MantineTable.Td>
+          )
+        : renderRowCells()}
     </MantineTable.Tr>
   );
 
@@ -599,6 +663,7 @@ function DataRowImpl({
         <DataCell
           key={cell.id}
           ariaColIndex={columnWindow === null ? undefined : displayIndex + 1}
+          canExpand={canExpand}
           cell={cell}
           colSpan={spanning ? cell.getColSpan() : 1}
           depth={depth}
@@ -606,6 +671,7 @@ function DataRowImpl({
           isFirstDataCell={displayIndex === firstDataCellIndex}
           last={rowsBelow === undefined ? last : cell.getRowSpan() - 1 === rowsBelow}
           rowEditing={editingRow}
+          rowLoading={rowLoading}
           rowSpan={spanning ? cell.getRowSpan() : 1}
         />
       );
@@ -684,7 +750,7 @@ function DetailRow({
   measureRef,
   ariaRowIndex
 }: DetailRowProps) {
-  const { getStyles } = useDataTableContext();
+  const { getStyles, cellRole } = useDataTableContext();
   const pinnedStyle
     = pinnedPosition === "top"
       ? { top: `${pinnedOffset ?? 0}px` }
@@ -708,7 +774,7 @@ function DetailRow({
       {/* Every full-width cell starts the row, so it draws no column border (`data-leading`).
           The inner box sticks to the scrollport's start edge and caps at `--ledger-viewport-width`
           so horizontal overflow neither clips the panel's trailing edge nor scrolls it out. */}
-      <MantineTable.Td data-leading colSpan={colSpan} role="cell" {...getStyles("detailPanel")}>
+      <MantineTable.Td data-leading colSpan={colSpan} role={cellRole} {...getStyles("detailPanel")}>
         <div data-detail-content>{renderDetailPanel?.(row)}</div>
       </MantineTable.Td>
     </MantineTable.Tr>
@@ -732,7 +798,7 @@ function SkeletonRows({
   cols: readonly RenderedCol[];
   ariaRowIndexStart?: number;
 }) {
-  const { getStyles } = useDataTableContext();
+  const { getStyles, cellRole } = useDataTableContext();
 
   return (
     <>
@@ -746,7 +812,7 @@ function SkeletonRows({
         >
           {cols.map((col, colIndex) => col === "column"
             ? (
-                <MantineTable.Td key={colIndex} data-leading={colIndex === 0 || undefined} role="cell" {...getStyles("cell")}>
+                <MantineTable.Td key={colIndex} data-leading={colIndex === 0 || undefined} role={cellRole} {...getStyles("cell")}>
                   {/* One line tall, like the text the row will hold: a bare 10px bar made every
                       skeleton row a line shorter than a data row, and the table jumped when the data
                       arrived. */}
@@ -763,11 +829,15 @@ function SkeletonRows({
 }
 
 function LoaderRow({ colSpan, ariaRowIndex }: { colSpan: number; ariaRowIndex?: number }) {
-  const { getStyles, labels } = useDataTableContext();
+  const {
+    getStyles,
+    labels,
+    cellRole
+  } = useDataTableContext();
 
   return (
     <MantineTable.Tr aria-rowindex={ariaRowIndex} role="row" {...getStyles("loaderRow")}>
-      <MantineTable.Td data-leading colSpan={colSpan} role="cell">
+      <MantineTable.Td data-leading colSpan={colSpan} role={cellRole}>
         <div {...getStyles("loaderRowContent")}>
           {/* dots, not the oval arc: the arc's ink orbits its box, so at rest sizes it reads as
               misaligned against the text in any single frame; the dots' mass never moves. */}
@@ -793,7 +863,8 @@ function LoadMoreRetryRow({
   const {
     getStyles,
     labels,
-    icons
+    icons,
+    cellRole
   } = useDataTableContext();
   const retryButton = useRef<HTMLButtonElement>(null);
 
@@ -820,7 +891,7 @@ function LoadMoreRetryRow({
     >
       {/* The live regions live on the message, never on the cell: a live role would replace
           `role="cell"` and leave the row with no cell in the accessibility tree. */}
-      <MantineTable.Td data-leading colSpan={colSpan} role="cell">
+      <MantineTable.Td data-leading colSpan={colSpan} role={cellRole}>
         <div {...getStyles("loaderRowContent")}>
           {/* A page asked for again is a status, said politely; a failure is an alert. The status
               stands from the row's first draw, so what it comes to say is announced — a polite
@@ -893,6 +964,8 @@ export interface TableBodyProps {
    */
   reorderSourceId: string | null;
   reorderTarget: RowReorderTarget | null;
+  showRootDropZone: boolean;
+  renderFullWidthRow?: (row: Row<any>) => ReactNode | null | undefined;
   skeletonRowCount: number;
   onVirtualizerChange: (virtualizer: Virtualizer<HTMLDivElement, Element> | null) => void;
 }
@@ -908,10 +981,18 @@ export function TableBody({
   loadMoreRow,
   reorderSourceId,
   reorderTarget,
+  showRootDropZone,
+  renderFullWidthRow,
   skeletonRowCount,
   onVirtualizerChange
 }: TableBodyProps) {
-  const { getStyles, withColumnHeaders } = useDataTableContext();
+  const {
+    getStyles,
+    withColumnHeaders,
+    isTree,
+    cellRole,
+    labels
+  } = useDataTableContext();
   const ledger = table.options.meta?.ledger;
 
   const withDetailPanels = Boolean(ledger?.renderDetailPanel);
@@ -1041,6 +1122,14 @@ export function TableBody({
   // The handles read this through the table instance, so it must bust the row memo: when a sort
   // arrives, the rows that happen to keep their position would otherwise keep enabled handles.
   const rowOrderable = ledger?.rowOrdering.orderable === true;
+  const expanderPlacement = ledger?.expansionConfig.placement;
+  const getRowTreeMeta = ledger?.expansionConfig.getRowTreeMeta;
+  const treePositions = useMemo(
+    () => isTree
+      ? computeTreePositions(rowPinningActive ? [...topRows, ...centerRows, ...bottomRows] : centerRows, getRowTreeMeta)
+      : null,
+    [isTree, rowPinningActive, topRows, centerRows, bottomRows, getRowTreeMeta]
+  );
   const renderVersion = useMemo(
     () => {
       return {
@@ -1052,10 +1141,11 @@ export function TableBody({
         enableEditing: ledger?.enableEditing,
         canCommitCell,
         canCommitRow,
-        rowOrderable
+        rowOrderable,
+        expanderPlacement
       };
     },
-    [ledger?.columns, ledger?.enableEditing, ledger?.editTrigger, ledger?.editing.mode, canCommitCell, canCommitRow, rowOrderable]
+    [ledger?.columns, ledger?.enableEditing, ledger?.editTrigger, ledger?.editing.mode, canCommitCell, canCommitRow, rowOrderable, expanderPlacement]
   );
 
   if (loading && totalDisplayRowCount === 0) {
@@ -1106,16 +1196,18 @@ export function TableBody({
     return zoneRows[zone].length - 1 - displayIndex + laterZones + trailingRowCount;
   };
 
+  const rootDropOffset = showRootDropZone ? 1 : 0;
+
   const renderDisplayRow = (
     displayRow: DisplayRow<any>,
     options: DisplayRowRenderOptions
   ): ReactNode => {
     const zoneStart
       = options.pinnedPosition === "top"
-        ? headerRowCount
+        ? headerRowCount + rootDropOffset
         : options.pinnedPosition === "bottom"
-          ? headerRowCount + topDisplayRows.length + centerDisplayRows.length
-          : headerRowCount + topDisplayRows.length;
+          ? headerRowCount + rootDropOffset + topDisplayRows.length + centerDisplayRows.length
+          : headerRowCount + rootDropOffset + topDisplayRows.length;
     const ariaRowIndex = virtualEnabled ? zoneStart + options.displayIndex + 1 : undefined;
     const rowsBelow = rowsBelowOf(options.pinnedPosition ?? "center", options.displayIndex);
     const last = rowsBelow === 0;
@@ -1136,7 +1228,7 @@ export function TableBody({
           virtualIndex={options.virtualIndex}
           // "After" an expanded row means after the pair — the panel travels with its row, so
           // the panel's bottom edge is where that indicator draws (docs/rows.md#row-ordering).
-          dropSide={reorderTarget?.rowId === displayRow.row.id && reorderTarget.side === "after"
+          dropSide={reorderTarget !== null && reorderTarget.rowId === displayRow.row.id && reorderTarget.side === "after"
             ? "after"
             : null}
         />
@@ -1145,7 +1237,8 @@ export function TableBody({
 
     const { row, dataIndex } = displayRow;
     const dropSide
-      = reorderTarget?.rowId === row.id
+      = reorderTarget !== null
+        && reorderTarget.rowId === row.id
         && !(reorderTarget.side === "after" && withDetailPanels && row.getIsExpanded())
         ? reorderTarget.side
         : null;
@@ -1154,6 +1247,8 @@ export function TableBody({
           .map(cell => cell.getIsCovered() ? "x" : `${cell.getRowSpan()}:${cell.getColSpan()}`)
           .join(" ")
       : "";
+    const treeMeta = treePositions?.get(row.id);
+    const fullWidthContent = renderFullWidthRow?.(row) ?? null;
 
     return (
       <DataRow
@@ -1161,6 +1256,7 @@ export function TableBody({
         activatable={ledger?.activeRow.canActivate(row) ?? true}
         active={activeRowId === row.id}
         ariaRowIndex={ariaRowIndex}
+        canExpand={row.getCanExpand()}
         columnsKey={columnsKey}
         columnWindow={columnWindow}
         dataIndex={options.pinnedPosition ? -1 : dataIndex}
@@ -1170,6 +1266,8 @@ export function TableBody({
         editingRow={editingRowId === row.id && (ledger?.editing.row.active(row.id) ?? false)}
         expanded={row.getIsExpanded()}
         filler={filler}
+        fullWidthColSpan={fullWidthColSpan}
+        fullWidthContent={fullWidthContent}
         last={last}
         measureRef={options.measureRef}
         pinKey={pinKey}
@@ -1177,10 +1275,14 @@ export function TableBody({
         pinnedPosition={options.pinnedPosition}
         renderVersion={renderVersion}
         row={row}
+        rowLoading={ledger?.expansionConfig.getRowLoading?.(row) ?? false}
         rowsBelow={spanningActive ? rowsBelow : undefined}
         selected={row.getIsSelected()}
         spanKey={spanKey}
         spanning={spanningActive}
+        treeLevel={treeMeta?.level}
+        treePosInSet={treeMeta?.posInSet}
+        treeSetSize={treeMeta?.setSize}
         virtualIndex={options.virtualIndex}
         editingColumnId={editingCell?.rowId === row.id && (ledger?.editing.active(row.id, editingCell.columnId) ?? false)
           ? editingCell.columnId
@@ -1227,6 +1329,20 @@ export function TableBody({
 
   return (
     <MantineTable.Tbody {...getStyles("tbody")}>
+      {showRootDropZone && (
+        <MantineTable.Tr
+          data-root-drop-zone
+          aria-rowindex={virtualEnabled ? headerRowCount + 1 : undefined}
+          data-drop-side={reorderTarget !== null && reorderTarget.rowId === null ? "inside" : undefined}
+          role="row"
+          {...getStyles("row")}
+        >
+          <MantineTable.Td data-leading colSpan={fullWidthColSpan} role={cellRole} {...getStyles("cell")}>
+            <div data-full-width-content>{labels.rowReorderToRoot}</div>
+          </MantineTable.Td>
+        </MantineTable.Tr>
+      )}
+
       {topDisplayRows.map((displayRow, displayIndex) => renderDisplayRow(displayRow, {
         displayIndex,
         measureRef: pinnedRowOffsets.registerTopRow(displayIndex),
@@ -1246,7 +1362,7 @@ export function TableBody({
       {loadMoreRow?.kind === "retry"
         ? (
             <LoadMoreRetryRow
-              ariaRowIndex={virtualEnabled ? headerRowCount + totalDisplayRowCount + 1 : undefined}
+              ariaRowIndex={virtualEnabled ? headerRowCount + rootDropOffset + totalDisplayRowCount + 1 : undefined}
               colSpan={fullWidthColSpan}
               failure={loadMoreRow.failure}
               held={loadMoreRow.held}
@@ -1256,7 +1372,7 @@ export function TableBody({
           )
         : loadMoreRow?.kind === "loading" && (
           <LoaderRow
-            ariaRowIndex={virtualEnabled ? headerRowCount + totalDisplayRowCount + 1 : undefined}
+            ariaRowIndex={virtualEnabled ? headerRowCount + rootDropOffset + totalDisplayRowCount + 1 : undefined}
             colSpan={fullWidthColSpan}
           />
         )}

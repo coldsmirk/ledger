@@ -25,7 +25,9 @@ export const zhCN: DataTableLabels = {
   rows: "表格行",
 
   rowNavigation: "使用方向键在行间移动",
+  treeNavigation: "使用方向键在行间移动并展开或收起分支",
   currentRow: (row, index, count) => `${row}，第 ${index} 行，共 ${count} 行`,
+  currentTreeRow: (row, level, posInSet, setSize) => `${row}，第 ${level} 级，第 ${posInSet} 项，共 ${setSize} 项`,
 
   expandRow: "展开行",
   collapseRow: "收起行",
@@ -76,7 +78,12 @@ export const zhCN: DataTableLabels = {
   reorderRow: "拖拽调整行顺序",
   rowOrderingUnavailable: "清除排序、筛选和分组后才能调整行顺序",
   rowReorderLifted: row => `已拿起 ${row} —— 方向键移动，空格放下，Esc 取消`,
-  rowReorderTarget: (row, side) => side === "before" ? `${row} 之前` : `${row} 之后`,
+  rowReorderTarget: (row, side) => side === "before"
+    ? `${row} 之前`
+    : side === "inside"
+      ? `移入 ${row}`
+      : `${row} 之后`,
+  rowReorderToRoot: "移至顶层",
   rowReorderDropped: row => `已放下 ${row}`,
   rowReorderCanceled: "已取消调整"
 };

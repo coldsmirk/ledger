@@ -27,6 +27,7 @@
    * indefinite parent's follows the content, as before.
    * ------------------------------------------------------------------------------------------ */
   .ledger-root {
+    --ledger-expander-size: 1.125rem;
     position: relative;
     display: grid;
     grid-template-rows: minmax(0, 1fr) auto;
@@ -539,9 +540,10 @@
     vertical-align: middle;
   }
 
-  /* Expander chevrons rotate open (rows, groups, expand-all). */
+  /* Expander chevrons rotate open (rows, groups, inline tree cells, expand-all). */
   .ledger-expander-cell button svg,
   [data-group-cell] button svg,
+  [data-tree-cell] button svg,
   .ledger-header-cell button[data-expanded] svg,
   .ledger-expander-cell button[data-expanded] svg {
     transition: rotate 150ms ease;
@@ -549,8 +551,46 @@
 
   .ledger-expander-cell button[data-expanded] svg,
   [data-group-cell] button[data-expanded] svg,
+  [data-tree-cell] button[data-expanded] svg,
   .ledger-header-cell button[data-expanded] svg {
     rotate: 90deg;
+  }
+
+  /* Inline tree expander cell (`expanderPlacement="inline"`): aligns the chevron (or a leaf's
+     fixed-width spacer) with the leading cell content on one flex line. */
+  .ledger-root[data-size="md"] {
+    --ledger-expander-size: 1.375rem;
+  }
+
+  .ledger-root[data-size="lg"] {
+    --ledger-expander-size: 1.75rem;
+  }
+
+  .ledger-root[data-size="xl"] {
+    --ledger-expander-size: 2.125rem;
+  }
+
+  [data-tree-cell] {
+    display: flex;
+    gap: 4px;
+    align-items: center;
+    min-width: 0;
+  }
+
+  [data-tree-cell] > button,
+  [data-expander-spacer] {
+    flex: none;
+  }
+
+  [data-expander-spacer] {
+    display: inline-block;
+    width: var(--ledger-expander-size);
+    height: var(--ledger-expander-size);
+  }
+
+  [data-tree-cell-content] {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   /* Top-aligned in the cell's line: on the text baseline the box hung its descent below the line
@@ -646,6 +686,28 @@
     box-shadow: inset 0 -2px 0 0 var(--mantine-primary-color-filled);
   }
 
+  .ledger-row[data-drop-side="inside"] {
+    --ledger-row-bg: var(--mantine-primary-color-light);
+  }
+
+  .ledger-row[data-drop-side="inside"] > * {
+    box-shadow:
+      inset 0 1px 0 0 var(--mantine-primary-color-filled),
+      inset 0 -1px 0 0 var(--mantine-primary-color-filled);
+  }
+
+  .ledger-row[data-root-drop-zone] {
+    --ledger-row-bg: var(--mantine-color-default-hover);
+    font-size: var(--mantine-font-size-xs);
+    font-weight: 500;
+    color: var(--ledger-color-dimmed);
+  }
+
+  .ledger-row[data-root-drop-zone][data-drop-side="inside"] {
+    --ledger-row-bg: var(--mantine-primary-color-light);
+    color: var(--mantine-color-text);
+  }
+
   /* The pointer ghost: a snapshot of the whole lifted row (row-reorder.tsx clones it under
      per-column pixel widths), positioned imperatively and portaled to the body — never part
      of the table's flow. */
@@ -676,6 +738,7 @@
      clipping off the trailing edge or scrolling out with the columns. When `--ledger-viewport-width`
      is unset (before measurement, or in headless tests), `max-width` falls back to `none`. */
   .ledger-detail-panel > [data-detail-content],
+  [data-full-width-content],
   .ledger-loader-row-content {
     position: sticky;
     inset-inline-start: var(--table-horizontal-spacing, 0);
@@ -1064,6 +1127,7 @@
   @media (prefers-reduced-motion: reduce) {
     .ledger-expander-cell button svg,
     [data-group-cell] button svg,
+    [data-tree-cell] button svg,
     .ledger-expander-cell button[data-expanded] svg,
     .ledger-header-cell button[data-expanded] svg,
     .ledger-columns-panel-handle,

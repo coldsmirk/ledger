@@ -118,4 +118,22 @@ describe("the ARIA table", () => {
       clientWidth.mockRestore();
     }
   });
+
+  it("satisfies WCAG treegrid structure with inline expansion and active row", async () => {
+    expect(await violations({
+      enableActiveRow: true,
+      expanderPlacement: "inline",
+      getRowCanExpand: row => row.id === "1",
+      getSubRows: row => row.id === "1"
+        ? [
+            {
+              id: "1.1",
+              name: "Child",
+              age: 10
+            }
+          ]
+        : undefined,
+      defaultExpanded: { 1: true }
+    })).toEqual([]);
+  });
 });

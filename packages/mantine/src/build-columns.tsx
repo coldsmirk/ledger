@@ -146,7 +146,12 @@ export function buildColumns<TData extends RowData>({
       enableGlobalFilter: false,
       enableGrouping: false,
       header: ({ table }) => <ExpanderHeaderCell table={table as TableInstance<TData>} />,
-      cell: ({ row }) => <ExpanderCell row={row} />
+      cell: ({ row, table }) => (
+        <ExpanderCell
+          loading={(table as TableInstance<TData>).options.meta?.ledger?.expansionConfig.getRowLoading?.(row) ?? false}
+          row={row}
+        />
+      )
     }, expanderColumn));
   }
 

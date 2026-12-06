@@ -25,7 +25,13 @@ import type { DragEndEvent, DragMoveEvent, DragStartEvent } from "@dnd-kit/react
 import type { RowData } from "@tanstack/react-table";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 
-import type { DataTableRowReorder, Row, TableInstance } from "./types";
+import type {
+  DataTableRowReorder,
+  DataTableTreeDropPosition,
+  DataTableTreeRowDrop,
+  Row,
+  TableInstance
+} from "./types";
 
 import { AutoScroller, Cursor, PointerActivationConstraints, PreventSelection } from "@dnd-kit/dom";
 import {
@@ -39,6 +45,7 @@ import { useMemo, useRef, useState } from "react";
 
 import { useDataTableContext } from "./context";
 import { SIZES } from "./size";
+import { buildTreeKeyboardStops, isTreeDropAllowed, pointerTreeDropTarget } from "./tree-reorder";
 import { useEventCallback } from "./utils";
 
 /**
@@ -54,8 +61,11 @@ const ROW_REORDER_SENSORS = [PointerSensor.configure({ activationConstraints })]
 const ROW_REORDER_PLUGINS = [AutoScroller, Cursor, PreventSelection];
 
 export interface RowReorderTarget {
-  rowId: string;
-  side: "before" | "after";
+  /**
+   * Target row id, or `null` for the top-level root drop zone (`enableTreeRootDrop`).
+   */
+  rowId: string | null;
+  side: DataTableTreeDropPosition;
 }
 
 /**
@@ -98,10 +108,16 @@ export interface RowReorderSession {
 }
 
 export interface RowReorderInput<TData extends RowData> {
+  mode: "flat" | "tree";
   onRowReorder: ((reorder: DataTableRowReorder<TData>) => void) | undefined;
+  onTreeRowDrop: ((drop: DataTableTreeRowDrop<TData>) => void) | undefined;
+  canDropTreeRow: ((drop: DataTableTreeRowDrop<TData>) => boolean) | undefined;
+  enableTreeSiblingOrdering: boolean;
+  enableTreeRootDrop: boolean;
   labels: {
     rowReorderLifted: (row: string) => string;
-    rowReorderTarget: (row: string, side: "before" | "after") => string;
+    rowReorderTarget: (row: string, side: DataTableTreeDropPosition) => string;
+    rowReorderToRoot: string;
     rowReorderDropped: (row: string) => string;
     rowReorderCanceled: string;
   };
@@ -126,19 +142,30 @@ export interface RowReorderInput<TData extends RowData> {
 
 interface DragSnapshot<TData extends RowData> {
   via: "pointer" | "keyboard";
+  mode: "flat" | "tree";
   sourceId: string;
   sourceName: string;
   fromIndex: number;
   /**
-   * Keyboard stepping position in `toIndex` space; `fromIndex` means "at rest".
+   * Keyboard stepping position in `toIndex` space (flat mode); `fromIndex` means "at rest".
    */
   toIndex: number;
+  /**
+   * Ordered legal drop targets for keyboard stepping in tree mode.
+   */
+  treeStops: RowReorderTarget[];
+  stopIndex: number;
   rows: Array<Row<TData>>;
   rowsById: Map<string, Row<TData>>;
 }
 
 export function useRowReorder<TData extends RowData>({
+  mode,
   onRowReorder,
+  onTreeRowDrop,
+  canDropTreeRow,
+  enableTreeSiblingOrdering,
+  enableTreeRootDrop,
   labels,
   viewportRef,
   getCenterRows,
@@ -190,10 +217,14 @@ export function useRowReorder<TData extends RowData>({
     setTargetState(next);
 
     if (next) {
-      const row = snapshot.current?.rowsById.get(next.rowId);
+      if (next.rowId === null) {
+        announce(labels.rowReorderToRoot);
+      } else {
+        const row = snapshot.current?.rowsById.get(next.rowId);
 
-      if (row) {
-        announce(labels.rowReorderTarget(nameRow(row), next.side));
+        if (row) {
+          announce(labels.rowReorderTarget(nameRow(row), next.side));
+        }
       }
     }
   };
@@ -206,12 +237,23 @@ export function useRowReorder<TData extends RowData>({
       return null;
     }
 
+    const treeStops = mode === "tree" && via === "keyboard"
+      ? buildTreeKeyboardStops(rows, row, {
+          siblingOrdering: enableTreeSiblingOrdering,
+          includeRoot: enableTreeRootDrop,
+          canDropTreeRow
+        })
+      : [];
+
     const session: DragSnapshot<TData> = {
       via,
+      mode,
       sourceId: rowId,
       sourceName: nameRow(row),
       fromIndex: row.index,
       toIndex: row.index,
+      treeStops,
+      stopIndex: -1,
       rows,
       rowsById: new Map(rows.map(candidate => [candidate.id, candidate]))
     };
@@ -228,15 +270,28 @@ export function useRowReorder<TData extends RowData>({
     if (session && !canceled) {
       if (finalTarget) {
         const row = session.rowsById.get(session.sourceId);
-        const targetRow = session.rowsById.get(finalTarget.rowId);
-        const toIndex = targetRow ? resolveToIndex(targetRow, finalTarget.side) : null;
 
-        if (row && toIndex !== null) {
-          onRowReorder?.({
-            row,
-            fromIndex: session.fromIndex,
-            toIndex
-          });
+        if (session.mode === "tree") {
+          const targetRow = finalTarget.rowId === null ? null : session.rowsById.get(finalTarget.rowId) ?? null;
+
+          if (row && (finalTarget.rowId === null || targetRow !== null)) {
+            onTreeRowDrop?.({
+              row,
+              targetRow,
+              position: finalTarget.side
+            });
+          }
+        } else if (finalTarget.rowId !== null && finalTarget.side !== "inside") {
+          const targetRow = session.rowsById.get(finalTarget.rowId);
+          const toIndex = targetRow ? resolveToIndex(targetRow, finalTarget.side) : null;
+
+          if (row && toIndex !== null) {
+            onRowReorder?.({
+              row,
+              fromIndex: session.fromIndex,
+              toIndex
+            });
+          }
         }
       }
 
@@ -276,6 +331,44 @@ export function useRowReorder<TData extends RowData>({
 
     if (!viewport || !session) {
       return null;
+    }
+
+    if (session.mode === "tree") {
+      const source = session.rowsById.get(session.sourceId);
+
+      if (!source) {
+        return null;
+      }
+
+      if (enableTreeRootDrop) {
+        const rootZone = viewport.querySelector<HTMLTableRowElement>("tr[data-root-drop-zone]");
+
+        if (rootZone) {
+          const rect = rootZone.getBoundingClientRect();
+
+          if (rect.bottom > rect.top && y <= rect.bottom) {
+            return isTreeDropAllowed(source, null, "inside", session.rows, canDropTreeRow)
+              ? { rowId: null, side: "inside" }
+              : null;
+          }
+        }
+      }
+
+      const rows = viewport.querySelectorAll<HTMLTableRowElement>("tr[data-row-id]:not([data-pinned-row])");
+      const nearest = pointerTreeDropTarget(rows, element => element.getBoundingClientRect(), y, enableTreeSiblingOrdering);
+
+      if (!nearest) {
+        return null;
+      }
+
+      const { rowId } = nearest.row.dataset;
+      const targetRow = rowId === undefined ? undefined : session.rowsById.get(rowId);
+
+      if (rowId === undefined || !targetRow || !isTreeDropAllowed(source, targetRow, nearest.side, session.rows, canDropTreeRow)) {
+        return null;
+      }
+
+      return { rowId, side: nearest.side };
     }
 
     const rows = viewport.querySelectorAll<HTMLTableRowElement>("tr[data-row-id]:not([data-pinned-row])");
@@ -349,6 +442,35 @@ export function useRowReorder<TData extends RowData>({
     scrollToRow(row.id);
   };
 
+  const stepTree = (session: DragSnapshot<TData>, nextIndex: number) => {
+    if (session.treeStops.length === 0) {
+      return;
+    }
+
+    const clamped = Math.max(0, Math.min(session.treeStops.length - 1, nextIndex));
+
+    if (clamped === session.stopIndex) {
+      return;
+    }
+
+    const stop = session.treeStops[clamped];
+
+    if (!stop) {
+      return;
+    }
+
+    session.stopIndex = clamped;
+    setTarget(stop);
+
+    if (stop.rowId === null) {
+      if (viewportRef.current) {
+        viewportRef.current.scrollTop = 0;
+      }
+    } else {
+      scrollToRow(stop.rowId);
+    }
+  };
+
   const lift = useEventCallback((rowId: string) => {
     if (snapshot.current) {
       return;
@@ -368,6 +490,15 @@ export function useRowReorder<TData extends RowData>({
       return;
     }
 
+    if (session.mode === "tree") {
+      const nextIndex = session.stopIndex === -1
+        ? delta > 0 ? 0 : session.treeStops.length - 1
+        : session.stopIndex + delta;
+      stepTree(session, nextIndex);
+
+      return;
+    }
+
     // Skip over the at-rest position — stepping back onto it would show nothing; Escape is how
     // a lift returns home.
     let candidate = session.toIndex + delta;
@@ -383,6 +514,12 @@ export function useRowReorder<TData extends RowData>({
     const session = snapshot.current;
 
     if (session?.via !== "keyboard") {
+      return;
+    }
+
+    if (session.mode === "tree") {
+      stepTree(session, edge === "start" ? 0 : session.treeStops.length - 1);
+
       return;
     }
 
@@ -592,22 +729,25 @@ export function RowDragCell<TData extends RowData>({ row, table }: { row: Row<TD
     rowReorderKeyboard,
     size
   } = useDataTableContext();
-  const orderable = table.options.meta?.ledger?.rowOrdering.orderable === true;
+  const rowOrdering = table.options.meta?.ledger?.rowOrdering;
+  const orderable = rowOrdering?.orderable === true;
 
   // A pinned row's order is pinning state, not data order (docs/rows.md#row-ordering): it cannot
   // be lifted and is never a drop target, so it carries no handle at all. Gated on the switch,
   // not the state alone — with `enableRowPinning` off the zones never split, and a leftover
-  // `rowPinning` value renders as an ordinary, draggable center row.
+  // `rowPinning` value renders as an ordinary, draggable center row. Per-row predicates reject
+  // immovable rows (e.g., locked nodes or inline placeholder rows) the same way.
   const pinned = table.options.enableRowPinning === true && row.getIsPinned() !== false;
+  const unavailable = pinned || rowOrdering?.canDragRow(row) === false;
 
   // No Feedback plugin runs (ROW_REORDER_PLUGINS): the handle stays put and the session's own
   // row ghost is the drag's visual.
   const { ref, isDragSource } = useDraggable({
     id: row.id,
-    disabled: !orderable || pinned
+    disabled: !orderable || unavailable
   });
 
-  if (pinned) {
+  if (unavailable) {
     return null;
   }
 

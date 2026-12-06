@@ -87,6 +87,11 @@ export function useDataTable<TData extends RowData>(options: UseDataTableOptions
     enableRowPinning = false,
     enableCellSpanning = true,
     getSubRows,
+    getRowCanExpand,
+    getRowLoading,
+    getRowTreeMeta,
+    enableExpandAll,
+    expanderPlacement = "column",
     renderDetailPanel,
     selectionColumn,
     expanderColumn,
@@ -101,6 +106,10 @@ export function useDataTable<TData extends RowData>(options: UseDataTableOptions
     enableActiveRow = false,
     enableRowOrdering = false,
     onRowReorder,
+    onTreeRowDrop,
+    canDropTreeRow,
+    enableTreeSiblingOrdering = true,
+    enableTreeRootDrop = false,
     rowDragColumn,
     persistState,
     defaultColumn,
@@ -319,12 +328,18 @@ export function useDataTable<TData extends RowData>(options: UseDataTableOptions
   /* ---- columns: breakpoint filter + injected row-drag/selection/expander + meta.filter wiring ---- */
   const responsiveColumns = useResponsiveColumns(columns);
   const withExpander = Boolean(renderDetailPanel || getSubRows);
-  // The static row-ordering gate (docs/rows.md#row-ordering): without a handler nothing could
-  // apply a move — row order is data order — and tree data has no flat order to move within.
-  const withRowDrag = enableRowOrdering && onRowReorder !== undefined && !getSubRows;
+  const withExpanderColumn = withExpander && expanderPlacement !== "inline";
+  // The static row-ordering gate (docs/rows.md#row-ordering): flat data pairs with `onRowReorder`,
+  // tree data (`getSubRows`) pairs with `onTreeRowDrop`.
+  const rowDragEnabled = enableRowOrdering !== false;
+  const treeOrdering = rowDragEnabled && onTreeRowDrop !== undefined && Boolean(getSubRows);
+  const flatOrdering = rowDragEnabled && onRowReorder !== undefined && !getSubRows;
+  const withRowDrag = flatOrdering || treeOrdering;
+  const rowOrderingMode: "flat" | "tree" = treeOrdering ? "tree" : "flat";
+  const canDragRow = typeof enableRowOrdering === "function" ? enableRowOrdering : everyRow;
 
-  if (isDev && enableRowOrdering && getSubRows) {
-    warnOnce("row-ordering-tree", "enableRowOrdering supports flat data only — getSubRows disables it (docs/rows.md#row-ordering).");
+  if (isDev && rowDragEnabled && getSubRows && onRowReorder && !onTreeRowDrop) {
+    warnOnce("row-ordering-tree", "onRowReorder supports flat data only — pass onTreeRowDrop with getSubRows (docs/rows.md#row-ordering).");
   }
 
   const processedColumns = useMemo(
@@ -332,21 +347,23 @@ export function useDataTable<TData extends RowData>(options: UseDataTableOptions
       columns: responsiveColumns,
       withRowDrag,
       withSelection: Boolean(enableRowSelection),
-      withExpander,
+      withExpander: withExpanderColumn,
       rowDragColumn,
       selectionColumn,
       expanderColumn
     }),
-    [responsiveColumns, withRowDrag, enableRowSelection, withExpander, rowDragColumn, selectionColumn, expanderColumn]
+    [responsiveColumns, withRowDrag, enableRowSelection, withExpanderColumn, rowDragColumn, selectionColumn, expanderColumn]
   );
 
-  // The live half of the gate: while something else controls the visible order, a "reorder"
-  // has no data-order meaning — the handles disable and say why (labels.rowOrderingUnavailable).
-  const rowOrderable = withRowDrag
-    && sorting.length === 0
+  // The live half of the gate: on flat data, while something else controls the visible order a
+  // reorder has no data-order meaning; on tree data, grouping alone blocks tree drags while the
+  // consumer controls sorting/filtering eligibility via `enableRowOrdering` and `enableTreeSiblingOrdering`.
+  const rowOrderable = flatOrdering
+    ? sorting.length === 0
     && columnFilters.length === 0
     && !globalFilter
-    && grouping.length === 0;
+    && grouping.length === 0
+    : treeOrdering && grouping.length === 0;
 
   const ledger: LedgerInternalMeta<TData> = useMemo(
     () => {
@@ -387,6 +404,12 @@ export function useDataTable<TData extends RowData>(options: UseDataTableOptions
         onEditCommit,
         onRowEditCommit,
         renderDetailPanel,
+        expansionConfig: {
+          placement: expanderPlacement,
+          enableExpandAll: enableExpandAll ?? true,
+          getRowLoading,
+          getRowTreeMeta
+        },
         selectAllScope,
         activeRow: {
           enabled: enableActiveRow !== false,
@@ -399,8 +422,14 @@ export function useDataTable<TData extends RowData>(options: UseDataTableOptions
         enablePagination,
         rowOrdering: {
           enabled: withRowDrag,
+          mode: rowOrderingMode,
           orderable: rowOrderable,
-          onRowReorder
+          canDragRow,
+          onRowReorder,
+          onTreeRowDrop,
+          canDropTreeRow,
+          enableTreeSiblingOrdering,
+          enableTreeRootDrop
         }
       };
     },
@@ -422,6 +451,10 @@ export function useDataTable<TData extends RowData>(options: UseDataTableOptions
       onEditCommit,
       onRowEditCommit,
       renderDetailPanel,
+      expanderPlacement,
+      enableExpandAll,
+      getRowLoading,
+      getRowTreeMeta,
       selectAllScope,
       enableActiveRow,
       activeRowId,
@@ -430,8 +463,14 @@ export function useDataTable<TData extends RowData>(options: UseDataTableOptions
       enableColumnResizing,
       enablePagination,
       withRowDrag,
+      rowOrderingMode,
       rowOrderable,
-      onRowReorder
+      canDragRow,
+      onRowReorder,
+      onTreeRowDrop,
+      canDropTreeRow,
+      enableTreeSiblingOrdering,
+      enableTreeRootDrop
     ]
   );
 
@@ -443,14 +482,14 @@ export function useDataTable<TData extends RowData>(options: UseDataTableOptions
       internal.push(SELECTION_COLUMN_ID);
     }
 
-    if (withExpander) {
+    if (withExpanderColumn) {
       internal.push(EXPANDER_COLUMN_ID);
     }
 
     const start = columnPinning.start.filter(id => !internal.includes(id));
 
     return { start: [...internal, ...start], end: columnPinning.end };
-  }, [columnPinning, enableRowSelection, withExpander]);
+  }, [columnPinning, enableRowSelection, withExpanderColumn]);
 
   // The write side of that invisibility: `column.pin()` resolves against the merged state, so a
   // call on (or alongside) an injected column would land a `ledger:*` id in the consumer's slice
@@ -623,7 +662,9 @@ export function useDataTable<TData extends RowData>(options: UseDataTableOptions
     enableCellSpanning,
     enableExpanding: withExpander || enableGrouping,
     ...getSubRows && { getSubRows },
-    ...renderDetailPanel && { getRowCanExpand: () => true },
+    ...(getRowCanExpand ?? (renderDetailPanel ? everyRow : undefined)) && {
+      getRowCanExpand: getRowCanExpand ?? everyRow
+    },
     manualSorting,
     manualFiltering,
     manualPagination: bypassPaginatedRowModel,

@@ -233,6 +233,36 @@ export interface DataTableRowReorder<TData extends RowData> {
   toIndex: number;
 }
 
+/**
+ * Where a dragged tree row lands relative to its target row (docs/rows.md#tree-data).
+ */
+export type DataTableTreeDropPosition = "before" | "inside" | "after";
+
+/**
+ * A completed tree row drop (docs/rows.md#tree-data). When `targetRow` is `null` (from the
+ * `enableTreeRootDrop` top-level zone), the row moves to the root level.
+ */
+export interface DataTableTreeRowDrop<TData extends RowData> {
+  row: Row<TData>;
+  targetRow: Row<TData> | null;
+  position: DataTableTreeDropPosition;
+}
+
+/**
+ * Tree position metadata exposed to assistive technology (`aria-posinset` / `aria-setsize`) for
+ * a row whose server-side sibling set extends past the currently loaded rows.
+ */
+export interface DataTableTreeRowMeta {
+  posInSet?: number;
+  setSize?: number;
+}
+
+/**
+ * Where the row expander button sits: in its own injected leading column (`"column"`, default) or
+ * inline at the start of the first data column (`"inline"`).
+ */
+export type DataTableExpanderPlacement = "column" | "inline";
+
 export type DataTableEditTrigger = "double-click" | "click";
 
 /**
@@ -336,6 +366,33 @@ export interface UseDataTableOptions<TData extends RowData> {
 
   /* Hierarchy / master–detail */
   getSubRows?: (originalRow: TData) => TData[] | undefined;
+  /**
+   * Per-row expandability (TanStack v9 `getRowCanExpand`). Lets lazy trees mark unloaded branch
+   * rows expandable even before `getSubRows` holds children. Defaults to every row when
+   * `renderDetailPanel` is set, or `row.subRows.length > 0` for trees.
+   */
+  getRowCanExpand?: (row: Row<TData>) => boolean;
+  /**
+   * Marks an expandable row as currently loading its children or detail content: replaces the
+   * chevron with a compact spinner and sets `aria-busy` on the row and toggle while keeping focus.
+   */
+  getRowLoading?: (row: Row<TData>) => boolean;
+  /**
+   * Optional override of `aria-posinset` / `aria-setsize` on tree rows when the server knows a
+   * branch's full sibling count beyond the currently loaded rows.
+   */
+  getRowTreeMeta?: (row: Row<TData>) => DataTableTreeRowMeta | undefined;
+  /**
+   * Renders the expand-all / collapse-all toggle in the expander column header for tree tables.
+   * Defaults to `true` when `getSubRows` is set; set to `false` on lazy trees where branches load
+   * on demand.
+   */
+  enableExpandAll?: boolean;
+  /**
+   * Where the row expander sits: its own injected column (`"column"`, default) or inline at the
+   * start of the leading data column beside the row's tree indentation (`"inline"`).
+   */
+  expanderPlacement?: DataTableExpanderPlacement;
   renderDetailPanel?: (row: Row<TData>) => ReactNode;
 
   /* Injected columns — ordinary defs, merged over ledger's (docs/selection.md, docs/rows.md) */
@@ -380,17 +437,37 @@ export interface UseDataTableOptions<TData extends RowData> {
 
   /* Row ordering (docs/rows.md#row-ordering) */
   /**
-   * Drag-and-drop row reordering through an injected handle column. Row order IS data order —
-   * there is no order state — so a completed drag hands the move to `onRowReorder` and the
-   * application reorders `data`. Handles disable while sorting, a filter, a search or grouping
-   * controls the visible order; flat data only (`getSubRows` is not supported). Off by default.
+   * Drag-and-drop row ordering through an injected handle column. On flat data, pairs with
+   * `onRowReorder` (`arrayMove` semantics, disabled while sorting/filters/search/grouping control
+   * order). On tree data (`getSubRows`), pairs with `onTreeRowDrop` (3-zone reparenting and
+   * sibling ordering). Accepts a per-row predicate to hide/disable handles on immovable rows.
    */
-  enableRowOrdering?: boolean;
+  enableRowOrdering?: boolean | ((row: Row<TData>) => boolean);
   /**
-   * A completed drag: apply the move to `data` (`arrayMove` semantics, `fromIndex` → `toIndex`).
-   * Without this handler the switch is inert and no handle column is injected.
+   * A completed flat-table drag: apply the move to `data` (`arrayMove` semantics, `fromIndex` → `toIndex`).
+   * Without this handler the flat switch is inert and no handle column is injected.
    */
   onRowReorder?: (reorder: DataTableRowReorder<TData>) => void;
+  /**
+   * A completed tree-table drop (`getSubRows` set): move `row` before, inside, or after
+   * `targetRow` (or to the top level when `targetRow` is `null`).
+   */
+  onTreeRowDrop?: (drop: DataTableTreeRowDrop<TData>) => void;
+  /**
+   * Optional predicate controlling whether a tree drop placement is allowed (runs in addition to
+   * ledger's built-in self/descendant cycle guard).
+   */
+  canDropTreeRow?: (drop: DataTableTreeRowDrop<TData>) => boolean;
+  /**
+   * Enables `"before"` / `"after"` sibling drop zones alongside `"inside"` reparenting on tree
+   * tables. Defaults to `true`; set to `false` when the hierarchy has no explicit sibling order.
+   */
+  enableTreeSiblingOrdering?: boolean;
+  /**
+   * Reveals a top-level drop zone at the top of the table body while dragging a nested tree row
+   * (`depth > 0`), reachable by pointer and keyboard. Off by default.
+   */
+  enableTreeRootDrop?: boolean;
   /**
    * Overrides the injected drag-handle column, on the same terms as `selectionColumn`.
    */
@@ -713,6 +790,15 @@ export interface LedgerMeta<TData extends RowData> {
   onRowEditCommit?: (change: DataTableRowEditCommit<TData>) => void | Promise<void>;
   renderDetailPanel?: (row: Row<TData>) => ReactNode;
   /**
+   * Expansion chrome configuration shared by tree rows and detail panels.
+   */
+  expansionConfig: {
+    placement: DataTableExpanderPlacement;
+    enableExpandAll: boolean;
+    getRowLoading?: (row: Row<TData>) => boolean;
+    getRowTreeMeta?: (row: Row<TData>) => DataTableTreeRowMeta | undefined;
+  };
+  /**
    * Header checkbox scope: current page when paginated, all filtered rows otherwise (docs/selection.md).
    */
   selectAllScope: "page" | "all";
@@ -741,8 +827,14 @@ export interface LedgerMeta<TData extends RowData> {
    */
   rowOrdering: {
     enabled: boolean;
+    mode: "flat" | "tree";
     orderable: boolean;
+    canDragRow: (row: Row<TData>) => boolean;
     onRowReorder?: (reorder: DataTableRowReorder<TData>) => void;
+    onTreeRowDrop?: (drop: DataTableTreeRowDrop<TData>) => void;
+    canDropTreeRow?: (drop: DataTableTreeRowDrop<TData>) => boolean;
+    enableTreeSiblingOrdering: boolean;
+    enableTreeRootDrop: boolean;
   };
   /**
    * Pagination master switch (ledger-owned; TanStack expresses it via row-model inclusion).

@@ -36,7 +36,7 @@ import "@coldsmirk/ledger-mantine/styles.css";
 
 Re-exported TanStack types (consumers never import `@tanstack/*`): `ColumnDef`, `Column`, `Row`, `Cell`, `Header`, `HeaderGroup` (each pre-bound to the canonical v9 feature set, keeping their v8 arity — `LedgerFeatures` is exported for advanced typing), `RowData`, `SortingState`, `ColumnFiltersState`, `PaginationState`, `RowSelectionState`, `ExpandedState`, `ColumnVisibilityState`, `ColumnPinningState` (`{ start, end }`), `ColumnOrderState`, `ColumnSizingState`, `GroupingState`, `RowPinningState`, and the table instance as **`TableInstance`** (v9's enriched React shape — `state`, `Subscribe`, `FlexRender` included; renamed to avoid the collision with Mantine's `Table`). `createColumnHelper` is ledger's feature-bound wrapper: `createColumnHelper<Person>()`, exactly the v8 calling shape. Its methods are v9's — `accessor` / `display` / `group` / **`columns`**, the last being the variadic-tuple wrapper a `group`'s children need so each keeps its own `TValue` ([columns.md](columns.md#header-groups-and-footers)).
 
-ledger-owned types: `DataTableProps`, `DataTableBaseProps`, `DataTableSearchProps`, `DataTableColumnsPanelProps`, `DataTablePaginationProps`, `DataTableSelectionBarProps`, `UseDataTableOptions`, `DataTableHandle`, `DataTableScrollOptions`, `DataTableScrollSnapshot`, `DataTableLabels`, `DataTableIcons`, `DataTableIconProps`, `DataTableIconComponent`, `DataTableFilterVariant`, `DataTableFilterConfig`, `DataTableEditRenderer`, `DataTableEditConfig`, `DataTableEditContext`, `DataTableInstantEditRenderer`, `DataTableInstantEditConfig`, `DataTableInstantEditContext`, `DataTableEditCommit`, `DataTableEditingCell`, `DataTableEditTrigger`, `DataTableEditMode`, `DataTableRowEditCommit`, `DataTableRowReorder`, `DataTableExportMeta`, `DataTablePersistState`, `DataTablePersistableSlice`, `DataTableElementProps`, `LedgerMeta`, `LedgerEditingController`, `LedgerInstantEditingController`, `LedgerRowEditingController`, `LedgerRowEditor`, `LedgerCellEditor`, `ToCsvOptions`, plus the Styles API types `DataTableFactory`, `DataTableStylesNames`, `DataTableCssVariables`. Value exports beyond the components: `toCsv`, `isDataTableScrollSnapshot`, `createColumnHelper`, `flexRender`, `defaultLabels`, `defaultIcons`, and the editor factories `textEditor` / `numberEditor` / `selectEditor` / `checkboxEditor`.
+ledger-owned types: `DataTableProps`, `DataTableBaseProps`, `DataTableSearchProps`, `DataTableColumnsPanelProps`, `DataTablePaginationProps`, `DataTableSelectionBarProps`, `UseDataTableOptions`, `DataTableHandle`, `DataTableScrollOptions`, `DataTableScrollSnapshot`, `DataTableLabels`, `DataTableIcons`, `DataTableIconProps`, `DataTableIconComponent`, `DataTableFilterVariant`, `DataTableFilterConfig`, `DataTableEditRenderer`, `DataTableEditConfig`, `DataTableEditContext`, `DataTableInstantEditRenderer`, `DataTableInstantEditConfig`, `DataTableInstantEditContext`, `DataTableEditCommit`, `DataTableEditingCell`, `DataTableEditTrigger`, `DataTableEditMode`, `DataTableRowEditCommit`, `DataTableRowReorder`, `DataTableTreeDropPosition`, `DataTableTreeRowDrop`, `DataTableTreeRowMeta`, `DataTableExpanderPlacement`, `DataTableExportMeta`, `DataTablePersistState`, `DataTablePersistableSlice`, `DataTableElementProps`, `LedgerMeta`, `LedgerEditingController`, `LedgerInstantEditingController`, `LedgerRowEditingController`, `LedgerRowEditor`, `LedgerCellEditor`, `ToCsvOptions`, plus the Styles API types `DataTableFactory`, `DataTableStylesNames`, `DataTableCssVariables`. Value exports beyond the components: `toCsv`, `isDataTableScrollSnapshot`, `createColumnHelper`, `flexRender`, `defaultLabels`, `defaultIcons`, and the editor factories `textEditor` / `numberEditor` / `selectEditor` / `checkboxEditor`.
 
 Package exports: `.` (dual ESM+CJS with types), `./locales`, `./styles.css`, `./package.json`. Peers: `@mantine/core` ^9, `@mantine/dates` ^9, `@mantine/hooks` ^9, `react`/`react-dom` ^19.2 (`dayjs` arrives transitively as `@mantine/dates`' own peer). Direct dependencies: `@tanstack/react-table` ^9.2 (ESM-only upstream; the CJS build relies on Node ≥ 24 `require(esm)`), `@tanstack/react-virtual` ^3.14, `@dnd-kit/react` / `@dnd-kit/dom` / `@dnd-kit/helpers` ^0.5, `clsx`.
 
@@ -71,7 +71,7 @@ Accepted by `useDataTable(options)` and, flattened, by `<DataTable …>` in suga
 | `enableHiding` | `true` | [columns.md](columns.md) |
 | `enableEditing` | `true` (columns still opt in via `meta.edit`) | [editing.md](editing.md) |
 | `enableActiveRow` | `false` — `boolean \| (row) => boolean` (ledger-owned; keyboard-reachable current row; a predicate keeps the rows it rejects out of the cursor's reach and out of activation) | [rows.md](rows.md#active-row) |
-| `enableRowOrdering` | `false` (ledger-owned; drag-handle reordering — inert without `onRowReorder`, flat data only) | [rows.md](rows.md#row-ordering) |
+| `enableRowOrdering` | `false` — `boolean \| (row) => boolean` (ledger-owned; drag-handle reordering — pairs with `onRowReorder` on flat data or `onTreeRowDrop` with `getSubRows`; predicate hides handles on immovable rows) | [rows.md](rows.md#row-ordering) |
 | `enableGrouping` | `false` | [grouping.md](grouping.md) |
 | `enableRowPinning` | `false` | [pinning.md](pinning.md) |
 | `enableCellSpanning` | `true` — defs opt in via `spanRows` / `spanColumns`; ignored while `virtualizedRows` / `virtualizedColumns` | [columns.md](columns.md#merged-cells) |
@@ -80,15 +80,24 @@ Accepted by `useDataTable(options)` and, flattened, by `<DataTable …>` in suga
 
 | Option | Type | Guide |
 | --- | --- | --- |
-| `getSubRows` | `(row: TData) => TData[] \| undefined` | [rows.md](rows.md) |
-| `renderDetailPanel` | `(row: Row<TData>) => ReactNode` | [rows.md](rows.md) |
+| `getSubRows` | `(row: TData) => TData[] \| undefined` | [rows.md](rows.md#tree-data) |
+| `getRowCanExpand` | `(row: Row<TData>) => boolean` — per-row expandability (TanStack name); lets lazy trees mark unloaded branch rows expandable | [rows.md](rows.md#tree-data) |
+| `getRowLoading` | `(row: Row<TData>) => boolean` — replaces the row's expander chevron with a spinner and sets `aria-busy` without disabling focus | [rows.md](rows.md#tree-data) |
+| `getRowTreeMeta` | `(row: Row<TData>) => DataTableTreeRowMeta \| undefined` — optional `{ posInSet?, setSize? }` override for `aria-posinset` / `aria-setsize` | [rows.md](rows.md#tree-data) |
+| `enableExpandAll` | `boolean`, default `true` — shows the expand-all toggle in the expander header on trees; set `false` for lazy trees | [rows.md](rows.md#tree-data) |
+| `expanderPlacement` | `"column"` (default) `\| "inline"` — dedicated leading column vs inline beside tree indentation in the first data cell | [rows.md](rows.md#tree-data) |
+| `renderDetailPanel` | `(row: Row<TData>) => ReactNode` | [rows.md](rows.md#masterdetail-panels) |
 | `selectionColumn` / `expanderColumn` | `Partial<ColumnDef<TData, unknown>>` | Merged over the injected def; `id` is reserved ([selection.md](selection.md#overriding-the-injected-column)) |
 
 ### Row ordering
 
 | Option | Type | Guide |
 | --- | --- | --- |
-| `onRowReorder` | `(reorder: DataTableRowReorder<TData>) => void` — `{ row, fromIndex, toIndex }`, `arrayMove` semantics over `data` | [rows.md](rows.md#row-ordering) |
+| `onRowReorder` | `(reorder: DataTableRowReorder<TData>) => void` — `{ row, fromIndex, toIndex }`, `arrayMove` semantics over flat `data` | [rows.md](rows.md#row-ordering) |
+| `onTreeRowDrop` | `(drop: DataTableTreeRowDrop<TData>) => void` — `{ row, targetRow, position }` (`"before" \| "inside" \| "after"`; `targetRow: null` for top-level drop zone) | [rows.md](rows.md#tree-row-ordering) |
+| `canDropTreeRow` | `(drop: DataTableTreeRowDrop<TData>) => boolean` — additional drop predicate layered over ledger's built-in cycle guard | [rows.md](rows.md#tree-row-ordering) |
+| `enableTreeSiblingOrdering` | `boolean`, default `true` — enables `"before"` / `"after"` zones beside `"inside"` reparenting; `false` restricts to `"inside"` | [rows.md](rows.md#tree-row-ordering) |
+| `enableTreeRootDrop` | `boolean`, default `false` — shows a top-level drop zone above the body while dragging a nested row (`depth > 0`) | [rows.md](rows.md#tree-row-ordering) |
 | `rowDragColumn` | `Partial<ColumnDef<TData, unknown>>` | Overrides the injected handle column, on `selectionColumn`'s terms |
 
 ### Client/server split
@@ -158,6 +167,7 @@ One trio per slice — `x` (controlled) / `defaultX` (uncontrolled) / `onXChange
 | `withColumnHeaders` | `boolean` | `true` | Renders the header region ([columns.md](columns.md#hiding-the-header)) |
 | `withPaginationBar` | `boolean` | `true` | Renders only while pagination is enabled |
 | `pageSizeOptions` | `number[]` | `[10, 20, 50, 100]` | |
+| `renderFullWidthRow` | `(row: Row<TData>) => ReactNode \| null \| undefined` | — | Renders a row as a single indented full-width cell (`colSpan` across all columns) when non-nullish (e.g., inline branch loading, retry, or load-more rows) ([rows.md](rows.md#tree-data)) |
 | `onRowActivate` | `(row: Row<TData>, event: MouseEvent \| KeyboardEvent) => void` | — | Input-agnostic: click or `Enter` on the current row; never on a row `enableActiveRow`'s predicate rejects ([rows.md](rows.md)) |
 | `onRowClick` / `onRowDoubleClick` / `onRowContextMenu` | `(row: Row<TData>, event: MouseEvent) => void` | — | Literal pointer events on the row itself — not on an interactive element inside it, not from a portal opened in it, and (except the double-click) not ending a text selection made in it ([rows.md](rows.md#row-interaction)) |
 | `rowProps` | `TableTrProps \| (row) => TableTrProps \| undefined` | — | DOM props per data row ([styling.md](styling.md#dom-props)) |
@@ -256,6 +266,21 @@ interface DataTableRowReorder<TData> {
   row: Row<TData>;
   fromIndex: number;
   toIndex: number;
+}
+
+// Tree data & tree row ordering (rows.md#tree-data).
+type DataTableExpanderPlacement = "column" | "inline";
+type DataTableTreeDropPosition = "before" | "inside" | "after";
+
+interface DataTableTreeRowDrop<TData> {
+  row: Row<TData>;
+  targetRow: Row<TData> | null;
+  position: DataTableTreeDropPosition;
+}
+
+interface DataTableTreeRowMeta {
+  posInSet?: number;
+  setSize?: number;
 }
 ```
 
@@ -397,7 +422,7 @@ interface DataTableIcons {
 
 ## `meta.ledger`
 
-`table.options.meta.ledger` (typed `LedgerMeta<TData>`) carries ledger-private plumbing on TanStack's sanctioned extension point: the stable processed `columns` (the render layer's memo token — v9 re-resolves `table.options` per state tick), the `editing` controller (below), filter-set subscriptions (`filtering.subscribeColumnFilters` / `.subscribeGlobalFilter`) used to cancel debounced controls even on no-op resets, `editTrigger`, `enableEditing`, `onEditCommit`, `onRowEditCommit`, `renderDetailPanel`, `selectAllScope` (`"page" | "all"`), `activeRow` (`enabled` / `id` / `set` / `canActivate`), `rowOrdering` (`enabled` / `orderable` / `onRowReorder` — [rows.md](rows.md#row-ordering)), `enableColumnOrdering`, `enableColumnResizing`, and `enablePagination`. Compound components read it; applications normally shouldn't write it. `tableOptions.meta` is merged beneath it — only the `ledger` key is reserved.
+`table.options.meta.ledger` (typed `LedgerMeta<TData>`) carries ledger-private plumbing on TanStack's sanctioned extension point: the stable processed `columns` (the render layer's memo token — v9 re-resolves `table.options` per state tick), the `editing` controller (below), filter-set subscriptions (`filtering.subscribeColumnFilters` / `.subscribeGlobalFilter`) used to cancel debounced controls even on no-op resets, `editTrigger`, `enableEditing`, `onEditCommit`, `onRowEditCommit`, `renderDetailPanel`, `expansionConfig` (`placement` / `enableExpandAll` / `getRowLoading` / `getRowTreeMeta`), `selectAllScope` (`"page" | "all"`), `activeRow` (`enabled` / `id` / `set` / `canActivate`), `rowOrdering` (`enabled` / `mode` / `orderable` / `canDragRow` / `onRowReorder` / `onTreeRowDrop` / `canDropTreeRow` / `enableTreeSiblingOrdering` / `enableTreeRootDrop` — [rows.md](rows.md#row-ordering)), `enableColumnOrdering`, `enableColumnResizing`, and `enablePagination`. Compound components read it; applications normally shouldn't write it. `tableOptions.meta` is merged beneath it — only the `ledger` key is reserved.
 
 `meta.ledger.editing` carries both modes at once; `mode` says which one is live. Both sessions live in the controller and the editors are views of them — an editor is unmounted by a hidden column or a virtual scroll at any moment, while the session is not ([architecture.md](architecture.md#load-bearing-internals)).
 
