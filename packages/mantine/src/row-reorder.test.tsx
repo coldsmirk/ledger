@@ -46,6 +46,9 @@ function view(options: {
   defaultRowPinning?: { top: string[]; bottom: string[] };
   defaultSorting?: Array<{ id: string; desc: boolean }>;
   getSubRows?: (item: Item) => Item[] | undefined;
+  enableActiveRow?: boolean;
+  defaultActiveRowId?: string;
+  onActiveRowIdChange?: (id: string | null) => void;
 }) {
   return (
     <StrictMode>
@@ -231,6 +234,45 @@ describe("keyboard reordering", () => {
     fireEvent.keyDown(first, { key: "Escape" });
 
     expect(Object.hasOwn(rowOf(first).dataset, "dragging")).toBe(false);
+  });
+});
+
+describe("the handles' place in the tab sequence", () => {
+  it("puts every handle in the tab sequence where there is no current row: nothing else reaches it", () => {
+    render(view({ onRowReorder: vi.fn() }));
+
+    expect(handles().map(button => button.tabIndex)).toEqual([0, 0, 0]);
+  });
+
+  it("puts the current row's handle alone in the tab sequence, the body being the table's one stop", () => {
+    render(view({
+      onRowReorder: vi.fn(),
+      enableActiveRow: true,
+      defaultActiveRowId: "2"
+    }));
+
+    expect(handles().map(button => button.tabIndex)).toEqual([-1, 0, -1]);
+  });
+
+  it("puts no handle in the tab sequence before a row is current", () => {
+    render(view({ onRowReorder: vi.fn(), enableActiveRow: true }));
+
+    expect(handles().map(button => button.tabIndex)).toEqual([-1, -1, -1]);
+  });
+
+  it("makes a handle's row current as the handle takes the focus, and moves the stop with it", () => {
+    const onActiveRowIdChange = vi.fn();
+    render(view({
+      onRowReorder: vi.fn(),
+      enableActiveRow: true,
+      defaultActiveRowId: "1",
+      onActiveRowIdChange
+    }));
+
+    fireEvent.focus(handle(2));
+
+    expect(onActiveRowIdChange).toHaveBeenLastCalledWith("3");
+    expect(handles().map(button => button.tabIndex)).toEqual([-1, -1, 0]);
   });
 });
 

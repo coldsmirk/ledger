@@ -612,6 +612,11 @@ export function RowDragCell<TData extends RowData>({ row, table }: { row: Row<TD
   }
 
   const lifted = rowReorderKeyboard?.active(row.id) === true;
+  const activeRow = table.options.meta?.ledger?.activeRow;
+  // With a current row the body is the table's one Tab stop, and a row's handle is reached within
+  // that row (WAI-ARIA APG, grid: one Tab stop for the composite): Tab would otherwise cross a
+  // handle in every row. Without one, each handle is its own stop — nothing else reaches it.
+  const tabStop = activeRow?.enabled !== true || activeRow.id === row.id;
 
   const handleKeyDown = (event: KeyboardEvent) => {
     const keyboard = rowReorderKeyboard;
@@ -696,12 +701,19 @@ export function RowDragCell<TData extends RowData>({ row, table }: { row: Row<TD
         // Inline: Mantine's button ships an unlayered `cursor: pointer`, which beats any cursor
         // the stylesheet's layer could give the handle (docs/styling.md).
         style={{ cursor: orderable ? "grab" : "default" }}
+        tabIndex={tabStop ? undefined : -1}
         variant="subtle"
         onBlur={() => {
           // A keyboard lift is bound to the handle that owns the keys — focus leaving it would
           // strand a session nothing can reach.
           if (lifted) {
             rowReorderKeyboard?.cancel();
+          }
+        }}
+        onFocus={() => {
+          // A handle focused by the pointer makes its row current, as a press on the row does.
+          if (activeRow?.enabled === true && activeRow.id !== row.id && activeRow.canActivate(row)) {
+            activeRow.set(row.id);
           }
         }}
         onKeyDown={handleKeyDown}
