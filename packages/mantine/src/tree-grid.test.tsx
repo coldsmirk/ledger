@@ -354,7 +354,7 @@ describe("tree row reordering", () => {
     expect(rootZone).toBeTruthy();
     expect(rootZone?.getAttribute("aria-hidden")).toBe("true");
 
-    fireEvent.keyDown(cardiologyHandle, { key: "ArrowDown" });
+    fireEvent.keyDown(cardiologyHandle, { key: "Home" });
     expect((container.querySelector<HTMLElement>("[data-root-drop-zone]")!).dataset.dropSide).toBe("inside");
 
     fireEvent.keyDown(cardiologyHandle, { key: " " });
@@ -369,7 +369,11 @@ describe("tree row reordering", () => {
     fireEvent.keyDown(clinicalHandle, { key: " " });
     expect(container.querySelector("[data-root-drop-zone]")).toBeNull();
 
-    // First legal stop for `clinical` is `inside admin` (skipping all descendants and the no-op `before admin`).
+    // Stepping upward from the first row hits the top wall without jumping to the bottom.
+    fireEvent.keyDown(clinicalHandle, { key: "ArrowUp" });
+    expect(container.querySelector("[data-drop-side]")).toBeNull();
+
+    // First legal stop below `clinical` is `inside admin` (skipping all descendants and the no-op `before admin`).
     fireEvent.keyDown(clinicalHandle, { key: "ArrowDown" });
     expect((container.querySelector<HTMLElement>("tr[data-row-id=\"admin\"]")!).dataset.dropSide).toBe("inside");
 
@@ -377,6 +381,123 @@ describe("tree row reordering", () => {
     expect(onTreeRowDrop).toHaveBeenCalledTimes(1);
     expect(onTreeRowDrop.mock.calls[0]?.[0].row.id).toBe("clinical");
     expect(onTreeRowDrop.mock.calls[0]?.[0].targetRow?.id).toBe("admin");
+    expect(onTreeRowDrop.mock.calls[0]?.[0].position).toBe("inside");
+  });
+
+  it("anchors keyboard tree drags at the lifted row so ArrowUp steps above and ArrowDown steps below", () => {
+    const onTreeRowDrop = vi.fn<(drop: DataTableTreeRowDrop<Department>) => void>();
+    const { container, unmount } = render(
+      <DataTable
+        enableRowOrdering
+        enableTreeRootDrop
+        aria-label="Departments"
+        columns={columns}
+        data={sampleTree}
+        defaultExpanded={{ clinical: true, medicine: true }}
+        getRowId={row => row.id}
+        getSubRows={row => row.children}
+        onTreeRowDrop={onTreeRowDrop}
+      />,
+      { wrapper }
+    );
+
+    // Middle nested row `cardiology`: ArrowUp goes to nearest stop above (`after medicine`), never the bottom (`after admin`).
+    const cardiologyHandle = container.querySelector<HTMLButtonElement>(":scope tr[data-row-id=\"cardiology\"] .ledger-row-drag-cell button")!;
+    fireEvent.keyDown(cardiologyHandle, { key: " " });
+    fireEvent.keyDown(cardiologyHandle, { key: "ArrowUp" });
+    expect((container.querySelector<HTMLElement>("tr[data-row-id=\"medicine\"]")!).dataset.dropSide).toBe("after");
+    fireEvent.keyDown(cardiologyHandle, { key: "Escape" });
+
+    // Lifting `cardiology` again: ArrowDown goes to nearest stop below (`before admin`), never the root drop zone.
+    fireEvent.keyDown(cardiologyHandle, { key: " " });
+    fireEvent.keyDown(cardiologyHandle, { key: "ArrowDown" });
+    expect((container.querySelector<HTMLElement>("tr[data-row-id=\"admin\"]")!).dataset.dropSide).toBe("before");
+    fireEvent.keyDown(cardiologyHandle, { key: "Escape" });
+
+    // Bottom row `admin`: ArrowDown hits the bottom wall with no target, while ArrowUp goes to `after cardiology`.
+    const adminHandle = container.querySelector<HTMLButtonElement>(":scope tr[data-row-id=\"admin\"] .ledger-row-drag-cell button")!;
+    fireEvent.keyDown(adminHandle, { key: " " });
+    fireEvent.keyDown(adminHandle, { key: "ArrowDown" });
+    expect(container.querySelector("[data-drop-side]")).toBeNull();
+
+    fireEvent.keyDown(adminHandle, { key: "ArrowUp" });
+    expect((container.querySelector<HTMLElement>("tr[data-row-id=\"cardiology\"]")!).dataset.dropSide).toBe("after");
+    fireEvent.keyDown(adminHandle, { key: "Escape" });
+    unmount();
+
+    // Non-sibling-ordered tree (reparent-only with root drop zone, matching Chart of accounts).
+    const accounts: Department[] = [
+      {
+        id: "cash",
+        name: "Cash on hand",
+        code: "1001"
+      },
+      {
+        id: "bank",
+        name: "Bank deposits",
+        code: "1002",
+        hasChildren: true,
+        children: [
+          {
+            id: "operating",
+            name: "Operating account",
+            code: "100201"
+          },
+          {
+            id: "fx",
+            name: "Foreign currency account",
+            code: "100202"
+          }
+        ]
+      },
+      {
+        id: "receivable",
+        name: "Accounts receivable",
+        code: "1122"
+      },
+      {
+        id: "costs",
+        name: "Finance costs",
+        code: "6603"
+      }
+    ];
+    const accountsView = render(
+      <DataTable
+        enableRowOrdering
+        enableTreeRootDrop
+        aria-label="Chart of accounts"
+        columns={columns}
+        data={accounts}
+        defaultExpanded={{ bank: true }}
+        enableTreeSiblingOrdering={false}
+        getRowId={row => row.id}
+        getSubRows={row => row.children}
+        onTreeRowDrop={onTreeRowDrop}
+      />,
+      { wrapper }
+    );
+
+    const fxHandle = accountsView.container.querySelector<HTMLButtonElement>(":scope tr[data-row-id=\"fx\"] .ledger-row-drag-cell button")!;
+    fireEvent.keyDown(fxHandle, { key: " " });
+
+    // First ArrowUp steps to nearest target above (`operating`), then `cash`, then root drop zone.
+    fireEvent.keyDown(fxHandle, { key: "ArrowUp" });
+    expect((accountsView.container.querySelector<HTMLElement>("tr[data-row-id=\"operating\"]")!).dataset.dropSide).toBe("inside");
+    fireEvent.keyDown(fxHandle, { key: "ArrowUp" });
+    expect((accountsView.container.querySelector<HTMLElement>("tr[data-row-id=\"cash\"]")!).dataset.dropSide).toBe("inside");
+    fireEvent.keyDown(fxHandle, { key: "ArrowUp" });
+    expect((accountsView.container.querySelector<HTMLElement>("[data-root-drop-zone]")!).dataset.dropSide).toBe("inside");
+    fireEvent.keyDown(fxHandle, { key: "Escape" });
+
+    // First ArrowDown steps to nearest target below (`receivable`), never jumping up to root.
+    fireEvent.keyDown(fxHandle, { key: " " });
+    fireEvent.keyDown(fxHandle, { key: "ArrowDown" });
+    expect((accountsView.container.querySelector<HTMLElement>("tr[data-row-id=\"receivable\"]")!).dataset.dropSide).toBe("inside");
+    fireEvent.keyDown(fxHandle, { key: " " });
+
+    expect(onTreeRowDrop).toHaveBeenCalledTimes(1);
+    expect(onTreeRowDrop.mock.calls[0]?.[0].row.id).toBe("fx");
+    expect(onTreeRowDrop.mock.calls[0]?.[0].targetRow?.id).toBe("receivable");
     expect(onTreeRowDrop.mock.calls[0]?.[0].position).toBe("inside");
   });
 

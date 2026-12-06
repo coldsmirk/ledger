@@ -127,7 +127,7 @@ Pair `getSubRows` with `enableRowOrdering` (boolean or per-row predicate) and `o
 - **Three drop zones**: pointer drags split each row vertically into top 25% (`"before"`), middle 50% (`"inside"` — reparenting under `targetRow`), and bottom 25% (`"after"`). Set `enableTreeSiblingOrdering={false}` when a tree has no explicit sibling order; the whole row then targets `"inside"`.
 - **Root drop zone**: set `enableTreeRootDrop` to reveal an out-of-flow top-level drop zone overlaid on the header strip (or the top of the main frame when headers are hidden) (`labels.rowReorderToRoot`, delivering `targetRow: null, position: "inside"`) while dragging a nested row (`depth > 0`), without shifting any body row.
 - **Legality**: ledger rejects self-drops, ancestor-into-descendant cycles, and no-op moves (already root, already a direct child on `"inside"`, or already immediately adjacent on `"before"`/`"after"`). Pass `canDropTreeRow` to enforce additional rules (for example, rejecting placeholder rows).
-- **Keyboard**: lifting a handle steps through every legal placement in tree order (deduplicating adjacent same-parent boundaries), announcing `"Before …"`, `"Inside …"`, `"After …"`, or `labels.rowReorderToRoot`.
+- **Keyboard**: lifting a handle anchors at the lifted row's position so `↑`/`↓` step to the nearest legal placement above/below (and `Home`/`End` jump to the top/bottom edges), deduplicating adjacent same-parent boundaries and announcing `"Before …"`, `"Inside …"`, `"After …"`, or `labels.rowReorderToRoot`.
 
 ## Loading, empty, and error states
 

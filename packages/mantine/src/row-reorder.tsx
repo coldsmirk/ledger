@@ -155,9 +155,12 @@ interface DragSnapshot<TData extends RowData> {
    */
   toIndex: number;
   /**
-   * Ordered legal drop targets for keyboard stepping in tree mode.
+   * Ordered legal drop targets for keyboard stepping in tree mode, with the boundary separating
+   * stops visually above (`0 ..< treeAnchorIndex`) and below (`treeAnchorIndex ..< length`) the
+   * lifted row.
    */
   treeStops: RowReorderTarget[];
+  treeAnchorIndex: number;
   stopIndex: number;
   rows: Array<Row<TData>>;
   rowsById: Map<string, Row<TData>>;
@@ -242,13 +245,13 @@ export function useRowReorder<TData extends RowData>({
       return null;
     }
 
-    const treeStops = mode === "tree" && via === "keyboard"
+    const treeKeyboard = mode === "tree" && via === "keyboard"
       ? buildTreeKeyboardStops(rows, row, {
           siblingOrdering: enableTreeSiblingOrdering,
           includeRoot: enableTreeRootDrop,
           canDropTreeRow
         })
-      : [];
+      : { stops: [], anchorIndex: 0 };
 
     const session: DragSnapshot<TData> = {
       via,
@@ -257,7 +260,8 @@ export function useRowReorder<TData extends RowData>({
       sourceName: nameRow(row),
       fromIndex: row.index,
       toIndex: row.index,
-      treeStops,
+      treeStops: treeKeyboard.stops,
+      treeAnchorIndex: treeKeyboard.anchorIndex,
       stopIndex: -1,
       rows,
       rowsById: new Map(rows.map(candidate => [candidate.id, candidate]))
@@ -496,10 +500,19 @@ export function useRowReorder<TData extends RowData>({
     }
 
     if (session.mode === "tree") {
-      const nextIndex = session.stopIndex === -1
-        ? delta > 0 ? 0 : session.treeStops.length - 1
-        : session.stopIndex + delta;
-      stepTree(session, nextIndex);
+      if (session.stopIndex === -1) {
+        const initialIndex = delta > 0 ? session.treeAnchorIndex : session.treeAnchorIndex - 1;
+
+        if (initialIndex < 0 || initialIndex >= session.treeStops.length) {
+          return;
+        }
+
+        stepTree(session, initialIndex);
+
+        return;
+      }
+
+      stepTree(session, session.stopIndex + delta);
 
       return;
     }

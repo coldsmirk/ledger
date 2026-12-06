@@ -160,8 +160,19 @@ function collectCandidateStops<TData extends RowData>(
 }
 
 /**
+ * Ordered legal drop targets for keyboard tree reordering over `rows`, paired with the boundary
+ * index separating stops visually above the lifted row (`0 ..< anchorIndex`) from stops visually
+ * below it (`anchorIndex ..< stops.length`).
+ */
+export interface TreeKeyboardStops {
+  stops: TreeDropTarget[];
+  anchorIndex: number;
+}
+
+/**
  * Ordered legal drop targets for keyboard tree reordering over `rows`. Deduplicates adjacent
- * same-parent `"after"` / `"before"` boundaries so each sibling gap is one key press.
+ * same-parent `"after"` / `"before"` boundaries so each sibling gap is one key press, and records
+ * where the lifted row stands among those stops so `ArrowUp` / `ArrowDown` start adjacent to it.
  */
 export function buildTreeKeyboardStops<TData extends RowData>(
   rows: ReadonlyArray<Row<TData>>,
@@ -171,7 +182,7 @@ export function buildTreeKeyboardStops<TData extends RowData>(
     includeRoot: boolean;
     canDropTreeRow?: (drop: DataTableTreeRowDrop<TData>) => boolean;
   }
-): TreeDropTarget[] {
+): TreeKeyboardStops {
   const stops: TreeDropTarget[] = [];
 
   if (options.includeRoot && isTreeDropAllowed(source, null, "inside", rows, options.canDropTreeRow)) {
@@ -187,11 +198,17 @@ export function buildTreeKeyboardStops<TData extends RowData>(
     sides,
     canDropTreeRow: options.canDropTreeRow
   };
+  let anchorIndex = stops.length;
 
   for (let index = 0; index < rows.length; index += 1) {
     const candidate = rows[index]!;
 
-    if (candidate.id === source.id || isDescendantRow(candidate, source.id)) {
+    if (candidate.id === source.id) {
+      anchorIndex = stops.length;
+      continue;
+    }
+
+    if (isDescendantRow(candidate, source.id)) {
       continue;
     }
 
@@ -204,5 +221,5 @@ export function buildTreeKeyboardStops<TData extends RowData>(
     stops.push(...collectCandidateStops(context, candidate, skipRedundantAfter));
   }
 
-  return stops;
+  return { stops, anchorIndex };
 }
