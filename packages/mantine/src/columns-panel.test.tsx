@@ -82,6 +82,18 @@ const visibilityBox = (title: string) => within(rowFor(title)).getByRole<HTMLInp
 
 const widthInput = (title: string) => within(rowFor(title)).getByLabelText<HTMLInputElement>("Width");
 
+const noAnimations = () => [];
+
+class StubIntersectionObserver {
+  disconnect = vi.fn();
+  observe = vi.fn();
+  unobserve = vi.fn();
+
+  takeRecords(): IntersectionObserverEntry[] {
+    return [];
+  }
+}
+
 describe("DataTable.ColumnsPanel", () => {
   it("renders bare, keeps hidden columns listed, and never lists ledger's injected columns", () => {
     render(<Panel enableRowSelection defaultColumnVisibility={{ email: false }} />, { wrapper });
@@ -296,6 +308,77 @@ describe("DataTable.ColumnsPanel", () => {
     expect(within(rowFor("Email")).getByLabelText("Drag to reorder column")).toBeTruthy();
     expect(within(rowFor("Age")).getByLabelText("Drag to reorder column")).toBeTruthy();
     expect(document.querySelectorAll(".ledger-columns-panel-handle")).toHaveLength(2);
+  });
+
+  it("stamps Mantine's style nonce on temporary style tags injected while dragging a column row", async () => {
+    const previousDocumentGetAnimations = Object.getOwnPropertyDescriptor(document, "getAnimations");
+    const previousElementGetAnimations = Object.getOwnPropertyDescriptor(Element.prototype, "getAnimations");
+    Object.defineProperty(document, "getAnimations", { configurable: true, value: noAnimations });
+    Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: noAnimations });
+    vi.stubGlobal("IntersectionObserver", StubIntersectionObserver);
+
+    try {
+      const nonce = "ledger-columns-panel-nonce";
+      const { unmount } = render(
+        <StrictMode>
+          <MantineProvider getStyleNonce={() => nonce}>
+            <Panel enableColumnOrdering />
+          </MantineProvider>
+        </StrictMode>
+      );
+
+      const existingStyles = new Set(document.head.querySelectorAll("style"));
+      const firstHandle = within(rowFor("Name")).getByLabelText("Drag to reorder column");
+
+      fireEvent.pointerDown(firstHandle, {
+        button: 0,
+        clientX: 10,
+        clientY: 10,
+        isPrimary: true,
+        pointerId: 1,
+        pointerType: "mouse"
+      });
+      fireEvent.pointerMove(document, {
+        clientX: 10,
+        clientY: 30,
+        isPrimary: true,
+        pointerId: 1,
+        pointerType: "mouse"
+      });
+
+      try {
+        const injected = [...document.head.querySelectorAll("style")].filter(style => !existingStyles.has(style));
+        expect(injected.length).toBeGreaterThan(0);
+
+        for (const style of injected) {
+          expect(style.getAttribute("nonce")).toBe(nonce);
+        }
+      } finally {
+        fireEvent.pointerUp(document, {
+          clientX: 10,
+          clientY: 30,
+          isPrimary: true,
+          pointerId: 1,
+          pointerType: "mouse"
+        });
+        await waitFor(() => expect(document.head.querySelectorAll("style")).toHaveLength(existingStyles.size));
+        unmount();
+      }
+    } finally {
+      vi.unstubAllGlobals();
+
+      if (previousDocumentGetAnimations === undefined) {
+        delete (document as { getAnimations?: unknown }).getAnimations;
+      } else {
+        Object.defineProperty(document, "getAnimations", previousDocumentGetAnimations);
+      }
+
+      if (previousElementGetAnimations === undefined) {
+        delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
+      } else {
+        Object.defineProperty(Element.prototype, "getAnimations", previousElementGetAnimations);
+      }
+    }
   });
 });
 

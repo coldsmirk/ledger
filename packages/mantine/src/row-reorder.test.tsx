@@ -381,3 +381,58 @@ describe("pointerDropEdge", () => {
     expect(pointerDropEdge([band(0, 0)], measure, 10)).toBeNull();
   });
 });
+
+describe("style nonce forwarding", () => {
+  it("stamps Mantine's style nonce on temporary style tags injected during pointer row drags", () => {
+    const nonce = "ledger-row-drag-nonce";
+    render(
+      <StrictMode>
+        <MantineProvider getStyleNonce={() => nonce}>
+          <DataTable
+            enableRowOrdering
+            columns={columns}
+            data={items}
+            getRowId={getRowId}
+            onRowReorder={vi.fn()}
+          />
+        </MantineProvider>
+      </StrictMode>
+    );
+
+    const existingStyles = new Set(document.head.querySelectorAll("style"));
+    const first = handle(0);
+
+    fireEvent.pointerDown(first, {
+      button: 0,
+      clientX: 10,
+      clientY: 10,
+      isPrimary: true,
+      pointerId: 1,
+      pointerType: "mouse"
+    });
+    fireEvent.pointerMove(document, {
+      clientX: 10,
+      clientY: 30,
+      isPrimary: true,
+      pointerId: 1,
+      pointerType: "mouse"
+    });
+
+    try {
+      const injected = [...document.head.querySelectorAll("style")].filter(style => !existingStyles.has(style));
+      expect(injected.length).toBeGreaterThan(0);
+
+      for (const style of injected) {
+        expect(style.getAttribute("nonce")).toBe(nonce);
+      }
+    } finally {
+      fireEvent.pointerUp(document, {
+        clientX: 10,
+        clientY: 30,
+        isPrimary: true,
+        pointerId: 1,
+        pointerType: "mouse"
+      });
+    }
+  });
+});

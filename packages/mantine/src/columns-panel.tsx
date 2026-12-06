@@ -24,6 +24,7 @@ import type { Column, TableInstance } from "./types";
  * inline where hover does not exist. The reveal is stylesheet-only: every control is always in
  * the DOM and the accessibility tree.
  */
+import { defaultPreset, StyleInjector } from "@dnd-kit/dom";
 import { move } from "@dnd-kit/helpers";
 import { DragDropProvider } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
@@ -38,10 +39,12 @@ import {
   SegmentedControl,
   Text,
   Tooltip,
+  useMantineStyleNonce,
   useProps,
   VisuallyHidden
 } from "@mantine/core";
 import clsx from "clsx";
+import { useMemo } from "react";
 
 import { columnEnableResizing, columnHeaderText, isColumnOrderable, isInternalColumn, rawColumnSizing } from "./build-columns";
 import { applyCenterOrder, resolveColumnOrder } from "./column-order";
@@ -331,8 +334,14 @@ function ColumnsPanelContent<TData extends RowData>({
     table.resetColumnSizing();
   };
 
+  const nonce = useMantineStyleNonce()?.();
+  const plugins = useMemo(
+    () => [...defaultPreset.plugins, StyleInjector.configure({ nonce })],
+    [nonce]
+  );
+
   return (
-    <DragDropProvider onDragEnd={handleDragEnd}>
+    <DragDropProvider plugins={plugins} onDragEnd={handleDragEnd}>
       <div className={clsx("ledger-columns-panel", className)} style={style}>
         <Group className="ledger-columns-panel-header" gap="xs" justify="space-between" wrap="nowrap">
           <Text fw={600} size="sm">

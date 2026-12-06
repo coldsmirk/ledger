@@ -189,12 +189,74 @@ describe("treegrid semantics and inline expansion", () => {
     fireEvent.click(rootB.querySelector("button")!);
     expect(onExpandedChange).toHaveBeenCalledWith({ "root-a": true, "root-b": true });
 
-    // Full-width placeholder row spans all columns and carries depth indentation.
+    // Full-width placeholder row spans all columns and aligns past leading internal columns + depth.
     const moreRow = container.querySelector<HTMLElement>("tr[data-row-id=\"root-a:more\"]")!;
     expect(moreRow.dataset.fullWidthRow).toBe("true");
     expect(screen.getByText("Load more children")).toBeTruthy();
     expect(moreRow.querySelectorAll("td")).toHaveLength(1);
     expect(moreRow.querySelector("td")!.colSpan).toBe(3);
+    const moreContent = moreRow.querySelector<HTMLElement>("[data-full-width-content]")!;
+    expect(moreContent.style.paddingInlineStart).toBe("calc(var(--ledger-col-width-ledger_3a_expander, 0px) + 20px)");
+  });
+
+  it("indents inline-expander full-width placeholders deeper for deeper branches", () => {
+    const deepLazyData: Department[] = [
+      {
+        id: "clinical",
+        name: "Clinical",
+        code: "01",
+        hasChildren: true,
+        children: [
+          {
+            id: "clinical:more",
+            name: "",
+            code: "",
+            placeholder: "More clinical"
+          },
+          {
+            id: "medicine",
+            name: "Medicine",
+            code: "01.02",
+            hasChildren: true,
+            children: [
+              {
+                id: "medicine:more",
+                name: "",
+                code: "",
+                placeholder: "More medicine"
+              }
+            ]
+          }
+        ]
+      }
+    ];
+
+    const { container } = render(
+      <DataTable
+        enableRowOrdering
+        aria-label="Deep lazy tree"
+        columns={columns}
+        data={deepLazyData}
+        defaultExpanded={{ clinical: true, medicine: true }}
+        expanderPlacement="inline"
+        getRowCanExpand={row => Boolean(row.original.hasChildren)}
+        getRowId={row => row.id}
+        getSubRows={row => row.children}
+        renderFullWidthRow={row => row.original.placeholder ? <span>{row.original.placeholder}</span> : null}
+        onTreeRowDrop={vi.fn()}
+      />,
+      { wrapper }
+    );
+
+    const depthOne = container.querySelector<HTMLElement>(":scope tr[data-row-id=\"clinical:more\"] [data-full-width-content]")!;
+    const depthTwo = container.querySelector<HTMLElement>(":scope tr[data-row-id=\"medicine:more\"] [data-full-width-content]")!;
+
+    expect(depthOne.style.paddingInlineStart).toBe(
+      "calc(var(--ledger-col-width-ledger_3a_row-drag, 0px) + 20px + var(--ledger-expander-size, 0px) + 4px)"
+    );
+    expect(depthTwo.style.paddingInlineStart).toBe(
+      "calc(var(--ledger-col-width-ledger_3a_row-drag, 0px) + 40px + var(--ledger-expander-size, 0px) + 4px)"
+    );
   });
 
   it("navigates branches with ArrowRight and ArrowLeft under enableActiveRow and announces tree level", () => {
@@ -281,13 +343,19 @@ describe("tree row reordering", () => {
     // Immovable row (`admin`) renders no drag handle.
     expect(container.querySelector(":scope tr[data-row-id=\"admin\"] .ledger-row-drag-cell button")).toBeNull();
 
-    // Lift nested row `cardiology` via keyboard: root drop zone appears as the first stop.
+    // Lift nested row `cardiology` via keyboard: root drop zone appears as an out-of-flow overlay
+    // without inserting a row into `tbody` or shifting body rows.
+    const bodyRowCountBefore = container.querySelectorAll(":scope tbody tr").length;
     const cardiologyHandle = container.querySelector<HTMLButtonElement>(":scope tr[data-row-id=\"cardiology\"] .ledger-row-drag-cell button")!;
     fireEvent.keyDown(cardiologyHandle, { key: " " });
-    expect(container.querySelector("tr[data-root-drop-zone]")).toBeTruthy();
+    expect(container.querySelector("tr[data-root-drop-zone]")).toBeNull();
+    expect(container.querySelectorAll(":scope tbody tr")).toHaveLength(bodyRowCountBefore);
+    const rootZone = container.querySelector<HTMLElement>("[data-root-drop-zone]");
+    expect(rootZone).toBeTruthy();
+    expect(rootZone?.getAttribute("aria-hidden")).toBe("true");
 
     fireEvent.keyDown(cardiologyHandle, { key: "ArrowDown" });
-    expect((container.querySelector<HTMLElement>("tr[data-root-drop-zone]")!).dataset.dropSide).toBe("inside");
+    expect((container.querySelector<HTMLElement>("[data-root-drop-zone]")!).dataset.dropSide).toBe("inside");
 
     fireEvent.keyDown(cardiologyHandle, { key: " " });
     expect(onTreeRowDrop).toHaveBeenCalledTimes(1);
@@ -299,7 +367,7 @@ describe("tree row reordering", () => {
     onTreeRowDrop.mockClear();
     const clinicalHandle = container.querySelector<HTMLButtonElement>(":scope tr[data-row-id=\"clinical\"] .ledger-row-drag-cell button")!;
     fireEvent.keyDown(clinicalHandle, { key: " " });
-    expect(container.querySelector("tr[data-root-drop-zone]")).toBeNull();
+    expect(container.querySelector("[data-root-drop-zone]")).toBeNull();
 
     // First legal stop for `clinical` is `inside admin` (skipping all descendants and the no-op `before admin`).
     fireEvent.keyDown(clinicalHandle, { key: "ArrowDown" });

@@ -1771,6 +1771,19 @@ function DataTableCore<TData extends RowData>({
   const centerRowsForReorder = useEventCallback(() => displaySnapshot.centerRows);
   const scrollReorderTargetIntoView = useEventCallback((rowId: string) => scrollRowIntoView(rowId));
 
+  const rootDropZoneRef = useRef<HTMLDivElement>(null);
+  const attachRootDropZone = useEventCallback((element: HTMLDivElement | null) => {
+    rootDropZoneRef.current = element;
+
+    if (element && columnHeadersVisible) {
+      const headerHeight = headerViewportRef.current?.getBoundingClientRect().height ?? 0;
+
+      if (headerHeight > 0) {
+        element.style.height = `${headerHeight}px`;
+      }
+    }
+  });
+
   const rowOrdering = ledger?.rowOrdering;
   const rowReorder = useRowReorder<TData>({
     mode: rowOrdering?.mode ?? "flat",
@@ -1781,6 +1794,7 @@ function DataTableCore<TData extends RowData>({
     enableTreeRootDrop: rowOrdering?.enableTreeRootDrop ?? false,
     labels,
     viewportRef,
+    rootDropZoneRef,
     getCenterRows: centerRowsForReorder,
     nameRow: nameReorderRow,
     scrollToRow: scrollReorderTargetIntoView
@@ -1793,8 +1807,6 @@ function DataTableCore<TData extends RowData>({
     && rowReorder.sourceId !== null
     && centerRows.some(row => row.id === rowReorder.sourceId && row.depth > 0)
   );
-  const effectiveAriaRowCount = ariaRowCount + (showRootDropZone ? 1 : 0);
-  const effectiveFooterAriaRowIndexStart = footerAriaRowIndexStart + (showRootDropZone ? 1 : 0);
 
   const contextValue = useMemo<DataTableContextValue>(
     () => {
@@ -1888,7 +1900,6 @@ function DataTableCore<TData extends RowData>({
           renderFullWidthRow={renderFullWidthRow as ((row: Row<any>) => ReactNode | null | undefined) | undefined}
           reorderSourceId={rowOrderingEnabled ? rowReorder.sourceId : null}
           reorderTarget={rowOrderingEnabled ? rowReorder.target : null}
-          showRootDropZone={showRootDropZone}
           skeletonRowCount={skeletonRowCount}
           table={erasedTable}
           viewportRef={viewportRef}
@@ -2014,10 +2025,21 @@ function DataTableCore<TData extends RowData>({
             aria-describedby={ariaDescribedBy}
             aria-label={ariaLabel}
             aria-labelledby={ariaLabelledBy}
-            aria-rowcount={virtualEnabled ? effectiveAriaRowCount : undefined}
+            aria-rowcount={virtualEnabled ? ariaRowCount : undefined}
             role={isTree ? "treegrid" : "table"}
             {...getStyles("main")}
           >
+            {showRootDropZone && (
+              <div
+                ref={attachRootDropZone}
+                data-root-drop-zone
+                aria-hidden="true"
+                data-drop-side={rowReorder.target !== null && rowReorder.target.rowId === null ? "inside" : undefined}
+              >
+                {labels.rowReorderToRoot}
+              </div>
+            )}
+
             {columnHeadersVisible && (
               <div ref={headerViewportRef} {...getStyles("header")}>
                 <MantineTable {...sharedTableProps} {...tableStyleProps()}>
@@ -2078,7 +2100,7 @@ function DataTableCore<TData extends RowData>({
                   <colgroup>{colElements}</colgroup>
 
                   <TableFooter
-                    ariaRowIndexStart={virtualEnabled ? effectiveFooterAriaRowIndexStart : undefined}
+                    ariaRowIndexStart={virtualEnabled ? footerAriaRowIndexStart : undefined}
                     columnWindow={columnWindow}
                     filler={filler}
                     table={erasedTable}

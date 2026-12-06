@@ -33,14 +33,14 @@ import type {
   TableInstance
 } from "./types";
 
-import { AutoScroller, Cursor, PointerActivationConstraints, PreventSelection } from "@dnd-kit/dom";
+import { AutoScroller, Cursor, PointerActivationConstraints, PreventSelection, StyleInjector } from "@dnd-kit/dom";
 import {
   DragDropProvider,
   PointerSensor,
   useDraggable
 
 } from "@dnd-kit/react";
-import { ActionIcon, Portal, Tooltip, VisuallyHidden } from "@mantine/core";
+import { ActionIcon, Portal, Tooltip, useMantineStyleNonce, VisuallyHidden } from "@mantine/core";
 import { useMemo, useRef, useState } from "react";
 
 import { useDataTableContext } from "./context";
@@ -126,6 +126,10 @@ export interface RowReorderInput<TData extends RowData> {
    */
   viewportRef: RefObject<HTMLElement | null>;
   /**
+   * The out-of-flow top-level drop zone rendered while dragging a nested tree row (`enableTreeRootDrop`).
+   */
+  rootDropZoneRef: RefObject<HTMLElement | null>;
+  /**
    * The center rows of the committed display, in display order (pinned rows are not part of a
    * data-order move). Read once per lift into the session snapshot.
    */
@@ -168,6 +172,7 @@ export function useRowReorder<TData extends RowData>({
   enableTreeRootDrop,
   labels,
   viewportRef,
+  rootDropZoneRef,
   getCenterRows,
   nameRow,
   scrollToRow
@@ -341,7 +346,7 @@ export function useRowReorder<TData extends RowData>({
       }
 
       if (enableTreeRootDrop) {
-        const rootZone = viewport.querySelector<HTMLTableRowElement>("tr[data-root-drop-zone]");
+        const rootZone = rootDropZoneRef.current;
 
         if (rootZone) {
           const rect = rootZone.getBoundingClientRect();
@@ -687,12 +692,20 @@ function ghostTransform(
  * own, so the table markup is byte-identical either way.
  */
 export function RowReorderScope({ session, children }: { session: RowReorderSession | null; children: ReactNode }) {
+  // Forward Mantine's CSP style nonce to dnd-kit's StyleInjector so Cursor and PreventSelection
+  // stamp their temporary `<style>` tags under strict `style-src 'nonce-…'` policies.
+  const nonce = useMantineStyleNonce()?.();
+  const plugins = useMemo(
+    () => [...ROW_REORDER_PLUGINS, StyleInjector.configure({ nonce })],
+    [nonce]
+  );
+
   if (!session) {
     return children;
   }
 
   return (
-    <DragDropProvider plugins={ROW_REORDER_PLUGINS} sensors={ROW_REORDER_SENSORS} {...session.providerProps}>
+    <DragDropProvider plugins={plugins} sensors={ROW_REORDER_SENSORS} {...session.providerProps}>
       {children}
       <RowReorderOverlay session={session} />
     </DragDropProvider>

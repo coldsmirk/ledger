@@ -42,7 +42,7 @@ import { computeTreePositions } from "./tree-positions";
 import { syncTruncationTitle } from "./truncate";
 import { renderedCols, windowRowCells, withFillerCell } from "./use-column-window";
 import { usePinnedRowOffsets } from "./use-pinned-row-offsets";
-import { useEventCallback } from "./utils";
+import { columnWidthVar, useEventCallback } from "./utils";
 
 const TREE_INDENT_PX = 20;
 const DEFAULT_ESTIMATED_ROW_HEIGHT = SIZES.sm.rowHeight;
@@ -598,6 +598,15 @@ function DataRowImpl({
   );
 
   const isFullWidth = fullWidthContent !== null && fullWidthContent !== undefined;
+  const fullWidthPadding = isFullWidth
+    ? fullWidthPaddingInlineStart(
+        isTree,
+        depth,
+        cells,
+        firstDataCellIndex,
+        row.table.options.meta?.ledger?.expansionConfig.placement
+      )
+    : undefined;
 
   return (
     <MantineTable.Tr
@@ -640,7 +649,7 @@ function DataRowImpl({
               role={cellRole}
               {...getStyles("cell")}
             >
-              <div data-full-width-content style={depth > 0 ? { paddingInlineStart: depth * TREE_INDENT_PX } : undefined}>
+              <div data-full-width-content style={fullWidthPadding === undefined ? undefined : { paddingInlineStart: fullWidthPadding }}>
                 {fullWidthContent}
               </div>
             </MantineTable.Td>
@@ -699,6 +708,40 @@ function DataRowImpl({
       ...segments.trailing.map((cell, index) => placed(cell, trailingStart + index))
     ], fillerCell);
   }
+}
+
+function fullWidthPaddingInlineStart(
+  isTree: boolean,
+  depth: number,
+  cells: ReadonlyArray<Cell<any, unknown>>,
+  firstDataCellIndex: number,
+  expanderPlacement: "column" | "inline" | undefined
+): string | undefined {
+  if (!isTree) {
+    return depth > 0 ? `${depth * TREE_INDENT_PX}px` : undefined;
+  }
+
+  const parts: string[] = [];
+
+  if (firstDataCellIndex > 0) {
+    for (const cell of cells.slice(0, firstDataCellIndex)) {
+      parts.push(`var(${columnWidthVar(cell.column.id)}, 0px)`);
+    }
+  }
+
+  if (depth > 0) {
+    parts.push(`${depth * TREE_INDENT_PX}px`);
+  }
+
+  if (expanderPlacement === "inline") {
+    parts.push("var(--ledger-expander-size, 0px)", "4px");
+  }
+
+  if (parts.length === 0) {
+    return undefined;
+  }
+
+  return parts.length === 1 ? parts[0] : `calc(${parts.join(" + ")})`;
 }
 
 const DataRow = memo(DataRowImpl) as typeof DataRowImpl;
@@ -965,7 +1008,6 @@ export interface TableBodyProps {
    */
   reorderSourceId: string | null;
   reorderTarget: RowReorderTarget | null;
-  showRootDropZone: boolean;
   renderFullWidthRow?: (row: Row<any>) => ReactNode | null | undefined;
   skeletonRowCount: number;
   onVirtualizerChange: (virtualizer: Virtualizer<HTMLDivElement, Element> | null) => void;
@@ -982,7 +1024,6 @@ export function TableBody({
   loadMoreRow,
   reorderSourceId,
   reorderTarget,
-  showRootDropZone,
   renderFullWidthRow,
   skeletonRowCount,
   onVirtualizerChange
@@ -990,9 +1031,7 @@ export function TableBody({
   const {
     getStyles,
     withColumnHeaders,
-    isTree,
-    cellRole,
-    labels
+    isTree
   } = useDataTableContext();
   const ledger = table.options.meta?.ledger;
 
@@ -1197,18 +1236,16 @@ export function TableBody({
     return zoneRows[zone].length - 1 - displayIndex + laterZones + trailingRowCount;
   };
 
-  const rootDropOffset = showRootDropZone ? 1 : 0;
-
   const renderDisplayRow = (
     displayRow: DisplayRow<any>,
     options: DisplayRowRenderOptions
   ): ReactNode => {
     const zoneStart
       = options.pinnedPosition === "top"
-        ? headerRowCount + rootDropOffset
+        ? headerRowCount
         : options.pinnedPosition === "bottom"
-          ? headerRowCount + rootDropOffset + topDisplayRows.length + centerDisplayRows.length
-          : headerRowCount + rootDropOffset + topDisplayRows.length;
+          ? headerRowCount + topDisplayRows.length + centerDisplayRows.length
+          : headerRowCount + topDisplayRows.length;
     const ariaRowIndex = virtualEnabled ? zoneStart + options.displayIndex + 1 : undefined;
     const rowsBelow = rowsBelowOf(options.pinnedPosition ?? "center", options.displayIndex);
     const last = rowsBelow === 0;
@@ -1330,20 +1367,6 @@ export function TableBody({
 
   return (
     <MantineTable.Tbody {...getStyles("tbody")}>
-      {showRootDropZone && (
-        <MantineTable.Tr
-          data-root-drop-zone
-          aria-rowindex={virtualEnabled ? headerRowCount + 1 : undefined}
-          data-drop-side={reorderTarget !== null && reorderTarget.rowId === null ? "inside" : undefined}
-          role="row"
-          {...getStyles("row")}
-        >
-          <MantineTable.Td data-leading colSpan={fullWidthColSpan} role={cellRole} {...getStyles("cell")}>
-            <div data-full-width-content>{labels.rowReorderToRoot}</div>
-          </MantineTable.Td>
-        </MantineTable.Tr>
-      )}
-
       {topDisplayRows.map((displayRow, displayIndex) => renderDisplayRow(displayRow, {
         displayIndex,
         measureRef: pinnedRowOffsets.registerTopRow(displayIndex),
@@ -1363,7 +1386,7 @@ export function TableBody({
       {loadMoreRow?.kind === "retry"
         ? (
             <LoadMoreRetryRow
-              ariaRowIndex={virtualEnabled ? headerRowCount + rootDropOffset + totalDisplayRowCount + 1 : undefined}
+              ariaRowIndex={virtualEnabled ? headerRowCount + totalDisplayRowCount + 1 : undefined}
               colSpan={fullWidthColSpan}
               failure={loadMoreRow.failure}
               held={loadMoreRow.held}
@@ -1373,7 +1396,7 @@ export function TableBody({
           )
         : loadMoreRow?.kind === "loading" && (
           <LoaderRow
-            ariaRowIndex={virtualEnabled ? headerRowCount + rootDropOffset + totalDisplayRowCount + 1 : undefined}
+            ariaRowIndex={virtualEnabled ? headerRowCount + totalDisplayRowCount + 1 : undefined}
             colSpan={fullWidthColSpan}
           />
         )}

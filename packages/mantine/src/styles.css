@@ -71,6 +71,7 @@
      positioned thing inside it (header actions, the empty state, the seam overlays) lives within
      its box, and the row-drag ghost is portaled to the body. */
   .ledger-main {
+    position: relative;
     display: flex;
     flex-direction: column;
     min-width: 0;
@@ -185,19 +186,6 @@
     text-align: inherit;
   }
 
-  /* The sort control is a NATIVE button (matched via its type attribute) reset here: layered
-     author rules always beat UA button styles, whereas Mantine's UnstyledButton carries an
-     unlayered font-size that would defeat the layered `font: inherit` above (the unlayered-host
-     rule, docs/styling.md). */
-
-  .ledger-header-label[type="button"] {
-    padding: 0;
-    appearance: none;
-    cursor: pointer;
-    background: none;
-    border: 0;
-  }
-
   .ledger-header-label[data-align="center"] {
     justify-content: center;
     width: 100%;
@@ -210,6 +198,27 @@
     flex-direction: row-reverse;
     justify-content: flex-start;
     width: 100%;
+  }
+
+  /* The sort control is a NATIVE button (matched via its type attribute) reset here: layered
+     author rules always beat UA button styles, whereas Mantine's UnstyledButton carries an
+     unlayered font-size that would defeat the layered `font: inherit` above (the unlayered-host
+     rule, docs/styling.md). It fills the header cell edge to edge (through negative margins matching
+     the cell's spacing variables, keeping the `<th>` padding intact for autosize) so clicking
+     anywhere in the header sorts and the target clears WCAG 2.2's 24px floor at every size. */
+  .ledger-header-label[type="button"] {
+    box-sizing: border-box;
+    width: calc(100% + 2 * var(--table-horizontal-spacing, var(--mantine-spacing-xs)));
+    max-width: none;
+    min-height: 24px;
+    padding: var(--table-vertical-spacing, 0) var(--table-horizontal-spacing, var(--mantine-spacing-xs));
+    margin:
+      calc(-1 * var(--table-vertical-spacing, 0px))
+      calc(-1 * var(--table-horizontal-spacing, var(--mantine-spacing-xs)));
+    appearance: none;
+    cursor: pointer;
+    background: none;
+    border: 0;
   }
 
   .ledger-header-label:focus-visible {
@@ -710,16 +719,36 @@
       inset 0 -1px 0 0 var(--mantine-primary-color-filled);
   }
 
-  .ledger-row[data-root-drop-zone] {
-    --ledger-row-bg: var(--mantine-color-default-hover);
+  /* Tree root drop zone (`enableTreeRootDrop`): overlaid on the header strip (or the top of the
+     main frame when headers are hidden) so lifting a nested row never shifts a single body row.
+     Opaque background-color keeps the header labels underneath from showing through, while the
+     active tint layers over it with `background-image`. */
+  [data-root-drop-zone] {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 0;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 32px;
+    padding: 4px var(--mantine-spacing-sm);
     font-size: var(--mantine-font-size-xs);
     font-weight: 500;
     color: var(--ledger-color-dimmed);
+    pointer-events: none;
+    background-color: var(--mantine-color-default-hover);
+    border-block-end: 1px solid var(--ledger-border-color, var(--mantine-color-default-border));
   }
 
-  .ledger-row[data-root-drop-zone][data-drop-side="inside"] {
-    --ledger-row-bg: var(--mantine-primary-color-light);
+  [data-root-drop-zone][data-drop-side="inside"] {
     color: var(--mantine-color-text);
+    background-color: var(--ledger-body-bg, var(--mantine-color-body));
+    background-image: linear-gradient(var(--mantine-primary-color-light), var(--mantine-primary-color-light));
+    border-block-end-color: var(--mantine-primary-color-filled);
+    box-shadow:
+      inset 0 1px 0 0 var(--mantine-primary-color-filled),
+      inset 0 -1px 0 0 var(--mantine-primary-color-filled);
   }
 
   /* The pointer ghost: a snapshot of the whole lifted row (row-reorder.tsx clones it under
