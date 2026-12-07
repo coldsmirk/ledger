@@ -3,7 +3,7 @@ import type { Virtualizer } from "@tanstack/react-virtual";
 import type { MouseEvent, ReactNode, RefObject } from "react";
 
 import type { LoadMoreRow } from "./load-more-retry";
-import type { RowReorderTarget } from "./row-reorder";
+import type { RowReorderChannel, RowReorderSource, RowReorderTarget } from "./row-reorder";
 import type { ScrollSnapshotData } from "./scroll-snapshot";
 import type {
   Cell,
@@ -36,6 +36,7 @@ import { warnOnce } from "./env";
 import { ExpanderCell } from "./expander";
 import { endsTextSelection, isOwnEvent } from "./interactive";
 import { pinnedCellStyle, pinnedEdge } from "./pinning";
+import { liftedBy } from "./row-reorder";
 import { resolveInitialVirtualRestore } from "./scroll-snapshot";
 import { MIN_TARGET_SIZE, SIZES } from "./size";
 import { computeTreePositions } from "./tree-positions";
@@ -451,9 +452,10 @@ interface DataRowProps {
    */
   editingRow: boolean;
   /**
-   * A live reorder lifted this row (docs/rows.md#row-ordering) — it dims in place.
+   * The channel of the live reorder that lifted this row (docs/rows.md#row-ordering): under a
+   * pointer it dims in place, under the keyboard it stays whole on the held plane.
    */
-  dragging: boolean;
+  dragging: RowReorderChannel | undefined;
   /**
    * The lifted row would land on this edge (or inside) of this row — the drop indicator.
    */
@@ -622,7 +624,7 @@ function DataRowImpl({
         "aria-setsize": treeSetSize,
         "data-active": active || undefined,
         "data-clickable": handleClick ? true : undefined,
-        "data-dragging": dragging || undefined,
+        "data-dragging": dragging,
         "data-drop-side": dropSide ?? undefined,
         "data-editing-row": editingRow || undefined,
         "data-expanded": expanded || undefined,
@@ -764,10 +766,10 @@ interface DetailRowProps {
   renderDetailPanel?: (row: Row<any>) => ReactNode;
   colSpan: number;
   /**
-   * The panel dims with its lifted parent, and carries the "after the pair" drop indicator
+   * The panel is marked with its lifted parent, and carries the "after the pair" drop indicator
    * (docs/rows.md#row-ordering).
    */
-  dragging: boolean;
+  dragging: RowReorderChannel | undefined;
   dropSide: "after" | null;
   /**
    * The body's final display row — no separator under it (docs/styling.md#borders).
@@ -806,7 +808,7 @@ function DetailRow({
       ref={measureRef}
       data-detail-row
       aria-rowindex={ariaRowIndex}
-      data-dragging={dragging || undefined}
+      data-dragging={dragging}
       data-drop-side={dropSide ?? undefined}
       data-index={virtualIndex}
       data-last={last || undefined}
@@ -1003,10 +1005,11 @@ export interface TableBodyProps {
    */
   loadMoreRow: LoadMoreRow | null;
   /**
-   * The live row-reorder session (docs/rows.md#row-ordering): the lifted row dims, the target
-   * row draws the drop indicator. Both `null` while the gate is off or no drag is live.
+   * The live row-reorder session (docs/rows.md#row-ordering): the lifted row is marked by its
+   * channel, the target row draws the drop indicator. Both `null` while the gate is off or no
+   * drag is live.
    */
-  reorderSourceId: string | null;
+  reorderSource: RowReorderSource | null;
   reorderTarget: RowReorderTarget | null;
   renderFullWidthRow?: (row: Row<any>) => ReactNode | null | undefined;
   skeletonRowCount: number;
@@ -1022,7 +1025,7 @@ export function TableBody({
   viewportRef,
   loading,
   loadMoreRow,
-  reorderSourceId,
+  reorderSource,
   reorderTarget,
   renderFullWidthRow,
   skeletonRowCount,
@@ -1256,7 +1259,7 @@ export function TableBody({
           key={displayRow.key}
           ariaRowIndex={ariaRowIndex}
           colSpan={fullWidthColSpan}
-          dragging={reorderSourceId === displayRow.row.id}
+          dragging={liftedBy(reorderSource, displayRow.row.id)}
           last={last}
           measureRef={options.measureRef}
           pinnedOffset={options.pinnedOffset}
@@ -1299,7 +1302,7 @@ export function TableBody({
         columnWindow={columnWindow}
         dataIndex={options.pinnedPosition ? -1 : dataIndex}
         depth={row.depth}
-        dragging={reorderSourceId === row.id}
+        dragging={liftedBy(reorderSource, row.id)}
         dropSide={dropSide}
         editingRow={editingRowId === row.id && (ledger?.editing.row.active(row.id) ?? false)}
         expanded={row.getIsExpanded()}

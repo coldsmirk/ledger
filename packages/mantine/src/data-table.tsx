@@ -1804,8 +1804,7 @@ function DataTableCore<TData extends RowData>({
     rowOrderingEnabled
     && rowOrdering?.mode === "tree"
     && rowOrdering.enableTreeRootDrop
-    && rowReorder.sourceId !== null
-    && centerRows.some(row => row.id === rowReorder.sourceId && row.depth > 0)
+    && centerRows.some(row => row.id === rowReorder.source?.rowId && row.depth > 0)
   );
 
   const contextValue = useMemo<DataTableContextValue>(
@@ -1898,7 +1897,7 @@ function DataTableCore<TData extends RowData>({
           loading={loading === true}
           loadMoreRow={loadMoreRetry.row}
           renderFullWidthRow={renderFullWidthRow as ((row: Row<any>) => ReactNode | null | undefined) | undefined}
-          reorderSourceId={rowOrderingEnabled ? rowReorder.sourceId : null}
+          reorderSource={rowOrderingEnabled ? rowReorder.source : null}
           reorderTarget={rowOrderingEnabled ? rowReorder.target : null}
           skeletonRowCount={skeletonRowCount}
           table={erasedTable}

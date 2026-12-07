@@ -223,17 +223,17 @@ describe("keyboard reordering", () => {
     expect(announcer().textContent).toBe("Reorder canceled");
   });
 
-  it("the lifted row dims in place through data-dragging", () => {
+  it("marks the row the keyboard lifted with its channel through data-dragging", () => {
     render(view({ onRowReorder: vi.fn() }));
 
     const first = handle(0);
     fireEvent.keyDown(first, { key: " " });
 
-    expect(Object.hasOwn(rowOf(first).dataset, "dragging")).toBe(true);
+    expect(rowOf(first).dataset.dragging).toBe("keyboard");
 
     fireEvent.keyDown(first, { key: "Escape" });
 
-    expect(Object.hasOwn(rowOf(first).dataset, "dragging")).toBe(false);
+    expect(rowOf(first).dataset.dragging).toBeUndefined();
   });
 
   it("uses getRowLabel for reorder announcements", () => {

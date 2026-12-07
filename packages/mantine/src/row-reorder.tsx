@@ -82,11 +82,32 @@ export interface RowReorderKeyboard {
   active: (rowId: string) => boolean;
 }
 
+/**
+ * What lifted a row: a pointer, which carries a ghost of it away, or the keyboard, which steps
+ * where it would land and leaves the row itself as all there is to read.
+ */
+export type RowReorderChannel = "pointer" | "keyboard";
+
+/**
+ * The row a live drag lifted, and the channel that lifted it.
+ */
+export interface RowReorderSource {
+  rowId: string;
+  via: RowReorderChannel;
+}
+
+/**
+ * The channel that lifted the row of this id, where the live drag lifted that row.
+ */
+export function liftedBy(source: RowReorderSource | null, rowId: string): RowReorderChannel | undefined {
+  return source?.rowId === rowId ? source.via : undefined;
+}
+
 export interface RowReorderSession {
   /**
-   * The row a live drag lifted, either channel. Rows render `data-dragging` from it.
+   * The row a live drag lifted. Rows render `data-dragging` from it, valued by its channel.
    */
-  sourceId: string | null;
+  source: RowReorderSource | null;
   /**
    * Where the lifted row would land — `null` while the drop would change nothing. The target
    * row renders the indicator (`data-drop-side`).
@@ -145,7 +166,7 @@ export interface RowReorderInput<TData extends RowData> {
 }
 
 interface DragSnapshot<TData extends RowData> {
-  via: "pointer" | "keyboard";
+  via: RowReorderChannel;
   mode: "flat" | "tree";
   sourceId: string;
   sourceName: string;
@@ -180,7 +201,7 @@ export function useRowReorder<TData extends RowData>({
   nameRow,
   scrollToRow
 }: RowReorderInput<TData>): RowReorderSession {
-  const [sourceId, setSourceId] = useState<string | null>(null);
+  const [source, setSource] = useState<RowReorderSource | null>(null);
   const [target, setTargetState] = useState<RowReorderTarget | null>(null);
   const [ghostActive, setGhostActive] = useState(false);
 
@@ -237,7 +258,7 @@ export function useRowReorder<TData extends RowData>({
     }
   };
 
-  const begin = (via: "pointer" | "keyboard", rowId: string): DragSnapshot<TData> | null => {
+  const begin = (via: RowReorderChannel, rowId: string): DragSnapshot<TData> | null => {
     const rows = getCenterRows();
     const row = rows.find(candidate => candidate.id === rowId);
 
@@ -267,7 +288,7 @@ export function useRowReorder<TData extends RowData>({
       rowsById: new Map(rows.map(candidate => [candidate.id, candidate]))
     };
     snapshot.current = session;
-    setSourceId(rowId);
+    setSource({ rowId, via });
 
     return session;
   };
@@ -311,7 +332,7 @@ export function useRowReorder<TData extends RowData>({
 
     snapshot.current = null;
     targetRef.current = null;
-    setSourceId(null);
+    setSource(null);
     setTargetState(null);
     setGhostActive(false);
   };
@@ -641,7 +662,7 @@ export function useRowReorder<TData extends RowData>({
   );
 
   return {
-    sourceId,
+    source,
     target,
     providerProps: {
       onDragEnd,

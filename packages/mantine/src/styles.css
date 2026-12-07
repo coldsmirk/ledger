@@ -695,10 +695,16 @@
       inset 0 -1px 0 0 var(--mantine-primary-color-filled);
   }
 
-  /* Row reordering (docs/rows.md#row-ordering): the lifted row dims in place, and the target
-     row draws the drop edge — on its cells, so pinned cells carry the line too. */
-  .ledger-row[data-dragging] {
+  /* Row reordering (docs/rows.md#row-ordering): a pointer carries a ghost of the lifted row
+     away, so the seat it left dims; the keyboard carries nothing, so the lifted row is all
+     there is to read — it keeps its ink and stands on the held plane. The target row draws the
+     drop edge — on its cells, so pinned cells carry the line too. */
+  .ledger-row[data-dragging="pointer"] {
     opacity: 0.4;
+  }
+
+  .ledger-row[data-dragging="keyboard"] {
+    --ledger-row-bg: var(--ledger-hover-color, var(--mantine-color-default-hover));
   }
 
   .ledger-row[data-drop-side="before"] > * {
