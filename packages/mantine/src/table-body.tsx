@@ -25,7 +25,7 @@ import type { ColumnWindowView, RenderedCol } from "./use-column-window";
 import { ActionIcon, Button, Loader, Table as MantineTable, Skeleton } from "@mantine/core";
 import { flexRender } from "@tanstack/react-table";
 import { measureElement, useVirtualizer } from "@tanstack/react-virtual";
-import { memo, useCallback, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { columnHeaderText, EXPANDER_COLUMN_ID, isInternalColumn, ROW_DRAG_COLUMN_ID, SELECTION_COLUMN_ID } from "./build-columns";
 import { canEditCell, CellEditor, RowCellEditor } from "./cell-editor";
@@ -1143,6 +1143,35 @@ export function TableBody({
 
     return () => onVirtualizerChange(null);
   }, [virtualEnabled, virtualizer, onVirtualizerChange]);
+
+  // When `estimateHeight` changes after mount (e.g. `rowHeight`, a CSS variable switched by an
+  // ancestor attribute such as `data-density`, or `size`), clear cached offscreen measurements so
+  // unmounted rows adopt the new estimate and mounted rows re-measure. Recording the baseline in a
+  // passive effect keeps mount-time layout resolution from wiping `initialScroll`'s measurements.
+  const settledEstimateRef = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    settledEstimateRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (virtualEnabled && settledEstimateRef.current === null) {
+      settledEstimateRef.current = estimateHeight;
+    }
+  }, [virtualEnabled, estimateHeight]);
+
+  useLayoutEffect(() => {
+    if (!virtualEnabled) {
+      settledEstimateRef.current = null;
+
+      return;
+    }
+
+    if (settledEstimateRef.current !== null && settledEstimateRef.current !== estimateHeight) {
+      settledEstimateRef.current = estimateHeight;
+      virtualizer.measure();
+    }
+  }, [virtualEnabled, estimateHeight, virtualizer]);
 
   // What each rendered col holds; a full-width cell (detail panel, loader) spans them all, spacer
   // cols and the filler col included.

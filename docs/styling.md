@@ -26,6 +26,19 @@ Every interactive action button ledger draws (drag handles, expanders, group tog
 
 `verticalSpacing` / `horizontalSpacing` override the size's padding when set (a Mantine spacing key or a number of px), and `fz` on the root overrides its type. The type rides `--ledger-font-size` on the root (a `vars`-reachable variable), the row height is the virtualizer's default estimate ([virtualization.md](virtualization.md)), and the injected columns' width follows the size unless an override sets bounds of its own ([sizing.md](sizing.md)). An application sets its default through the theme: `theme.components.DataTable` with `defaultProps: { size: "xs" }`.
 
+### Row height
+
+When an application controls density by an explicit row height rather than `size`'s padding (for example a theme token such as `32 / 40 / 48 px` switched by a `data-density` attribute), pass `rowHeight` (`number | string`) or write `--ledger-row-height` on the root or an ancestor:
+
+```tsx
+<DataTable rowHeight={40} … />
+<DataTable rowHeight="var(--row-height)" … />
+```
+
+- **Cells**: every body data and skeleton row's cells take `height: var(--ledger-row-height)`. In table layout `height` on a `<td>` acts as a minimum, so wrapping multiline content still expands without clipping; detail panels and loader rows keep their own height.
+- **Padding**: while `rowHeight` or `--ledger-row-height` is set and `verticalSpacing` is omitted, the body table drops `size`'s default vertical padding (`0`) so compact heights are never inflated past what was asked, while header and footer rows keep `size`'s vertical spacing. Pass `verticalSpacing` explicitly to pad every region yourself.
+- **Virtualizer estimate**: `rowHeight` and `--ledger-row-height` feed `virtualizedRows`'s default `estimateHeight` — numbers and `px` strings synchronously, and CSS lengths or ancestor-scoped variables (`rem`, `calc(...)`, `var(--row-height)`) via a zero-width probe observed for changes. Switching a density attribute in CSS re-measures the virtualizer automatically. An explicit `virtualizedRows.estimateHeight` still wins.
+
 All the border and background props are rendered by ledger itself rather than Mantine:
 
 - Stripes and hover flow through the row-background pipeline (below) instead of `:nth-of-type` rules — virtualization spacer rows would break parity, and pinned cells must cover the tint.
@@ -147,6 +160,7 @@ Style states by attribute selector (the Mantine convention). The inventory:
 | `--ledger-edge-shade` | you, in CSS | The shade a pinned block casts over the columns scrolling beneath it ([pinning.md](pinning.md)), fading to nothing across six pixels beside its edge; defaults to the ink at 7% on the light scheme and black at 36% on the dark (by Mantine's `data-mantine-color-scheme`) |
 | `--ledger-radius` | `radius` prop (or your `vars`) | The table box's corner radius, on the root and on the `main` frame (which clips to it); defaults to `0` |
 | `--ledger-font-size` | `size` prop (or your `vars`) | The table's type, set on the root so every table under it inherits it ([Size](#size)) |
+| `--ledger-row-height` | `rowHeight` prop, your `vars`, or ancestor CSS | Explicit minimum height of body data and skeleton rows; read by body cells, the row-drag ghost, and the row virtualizer's default estimate ([Row height](#row-height)) |
 | `--ledger-color-dimmed` | the root, the pagination bar, and the columns panel (override it there) | Secondary text: the state panels' titles, the pagination words, group counts, the loading-more row, the columns panel's captions. `--mantine-color-text` at 78% opacity, so it blends with whatever it sits on instead of being one fixed gray: a fixed tone cannot hold WCAG AA's 4.5:1 on every background a row takes (Mantine's `dimmed` is 3.3:1 on a light body), while blended text keeps a share of the text color's own contrast on each (at least 4.8:1 on the neutral backgrounds, stripes and hover included, in both schemes). On a selected or active row it is the text color itself: the primary tint leaves no room for a second tier, since even the text color reaches only 5.8:1 on its deepest dark step |
 | `--ledger-col-width-<id>`, `--ledger-col-start-<id>`, `--ledger-col-after-<id>` | column geometry | Width and pinned offsets per column; disjoint prefixes prevent one family from shadowing another, and resizing never re-renders rows |
 | `--ledger-pinned-start-width` | column geometry | The width of the start-pinned block, where the scrolling columns begin; a group header's label sticks just past it while its columns scroll beneath, so a wide group keeps its heading in view |
@@ -156,8 +170,9 @@ The column-variable `<id>` suffix is a collision-free CSS-safe encoding, not nec
 column id: ASCII letters, digits, and hyphens stay readable, while punctuation and Unicode code
 points are escaped.
 
-The `vars` resolver accepts the five variables a prop also writes — `--ledger-striped-color`,
-`--ledger-hover-color`, `--ledger-border-color`, `--ledger-radius`, `--ledger-font-size`:
+The `vars` resolver accepts the six variables a prop also writes — `--ledger-striped-color`,
+`--ledger-hover-color`, `--ledger-border-color`, `--ledger-radius`, `--ledger-font-size`,
+`--ledger-row-height`:
 
 ```tsx
 <DataTable vars={() => ({ root: { "--ledger-striped-color": "var(--mantine-color-blue-0)" } })} … />

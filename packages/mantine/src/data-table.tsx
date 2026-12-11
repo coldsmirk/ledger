@@ -82,6 +82,7 @@ import { useAutosizeWidths } from "./use-autosize-widths";
 import { useColumnWidths } from "./use-column-widths";
 import { DEFAULT_COLUMN_OVERSCAN, useColumnWindow } from "./use-column-window";
 import { useDataTable } from "./use-data-table";
+import { useRowHeight } from "./use-row-height";
 import { useStylesRevision } from "./use-styles-revision";
 import { useViewportFit } from "./use-viewport-fit";
 import { columnAfterVar, columnStartVar, columnWidthVar, toPx, useEventCallback } from "./utils";
@@ -126,7 +127,13 @@ export type DataTableStylesNames
     | "paginationBar";
 
 export interface DataTableCssVariables {
-  root: "--ledger-striped-color" | "--ledger-hover-color" | "--ledger-border-color" | "--ledger-radius" | "--ledger-font-size";
+  root:
+    | "--ledger-striped-color"
+    | "--ledger-hover-color"
+    | "--ledger-border-color"
+    | "--ledger-radius"
+    | "--ledger-font-size"
+    | "--ledger-row-height";
 }
 
 /**
@@ -227,6 +234,15 @@ export interface DataTableBaseProps<TData extends RowData>
    * Mantine's own `Table`. The two spacing props override the size's padding when set.
    */
   size?: MantineSize;
+  /**
+   * Minimum height of body rows — a pixel number (`40`) or any CSS length / variable
+   * (`"2.5rem"`, `"var(--row-height)"`), written to `--ledger-row-height` on the root and read
+   * by both body cells and the row virtualizer's initial estimate (docs/styling.md#row-height).
+   * While set (by prop, `vars`, or an ancestor CSS rule), body cells drop `size`'s default
+   * vertical padding unless `verticalSpacing` is set explicitly; headers and footers keep their
+   * spacing. Precedent: MUI X DataGrid and AG Grid `rowHeight` / `--ag-row-height`.
+   */
+  rowHeight?: number | string;
   verticalSpacing?: MantineSpacing;
   horizontalSpacing?: MantineSpacing;
   tabularNums?: boolean;
@@ -413,7 +429,8 @@ const varsResolver = createVarsResolver<DataTableFactory>(
     highlightOnHoverColor,
     borderColor,
     radius,
-    size
+    size,
+    rowHeight
   }) => {
     return {
       root: {
@@ -426,7 +443,9 @@ const varsResolver = createVarsResolver<DataTableFactory>(
         // Rounds root and frame alike (docs/styling.md); absent, the stylesheet's `0` stands.
         "--ledger-radius": radius === undefined ? undefined : getRadius(radius),
         // The size's type, on the root so every table under it inherits it (docs/styling.md#size).
-        "--ledger-font-size": getFontSize(size)
+        "--ledger-font-size": getFontSize(size),
+        // Explicit row height, read by body cells and the virtualizer's estimate alike (docs/styling.md#row-height).
+        "--ledger-row-height": toPx(rowHeight)
       }
     };
   }
@@ -705,6 +724,7 @@ function DataTableCore<TData extends RowData>({
     borderColor: _borderColor,
     radius: _radius,
     size: sizeProp,
+    rowHeight,
     verticalSpacing,
     horizontalSpacing,
     tabularNums,
@@ -801,6 +821,9 @@ function DataTableCore<TData extends RowData>({
   // The element the header, body and footer render in — where `meta.autosize` and
   // `meta.minSizeFromHeader` measure.
   const [main, setMain] = useState<HTMLDivElement | null>(null);
+  // Zero-width probe inside `.ledger-root` resolving `--ledger-row-height` to pixels.
+  const [rowHeightProbe, setRowHeightProbe] = useState<HTMLDivElement | null>(null);
+  const resolvedRowHeight = useRowHeight(rowHeight, rowHeightProbe);
 
   // ---- the width engine (docs/sizing.md) ----
   // Display order is pinned-aware (start + center + end) — header groups and row cells
@@ -854,7 +877,7 @@ function DataTableCore<TData extends RowData>({
         estimateHeight:
           typeof virtualizedRows === "object" && virtualizedRows.estimateHeight !== undefined
             ? virtualizedRows.estimateHeight
-            : scale.rowHeight,
+            : resolvedRowHeight.height ?? scale.rowHeight,
         overscan: typeof virtualizedRows === "object" && virtualizedRows.overscan !== undefined
           ? virtualizedRows.overscan
           : 8
@@ -1741,6 +1764,13 @@ function DataTableCore<TData extends RowData>({
     tabularNums,
     verticalSpacing: verticalSpacing ?? scale.verticalSpacing
   };
+  // When an explicit row height is set (`rowHeight` or `--ledger-row-height`) and the consumer did
+  // not pass `verticalSpacing`, body cells drop `size`'s default vertical padding so compact row
+  // heights are never inflated past what was asked; headers and footers keep their own spacing.
+  const bodyTableProps = {
+    ...sharedTableProps,
+    verticalSpacing: verticalSpacing ?? (resolvedRowHeight.explicit ? 0 : scale.verticalSpacing)
+  };
   // Exact table width (the engine's total, and the filler where the columns stop short) — the
   // browser never redistributes column widths; `border-collapse: separate` is inline because the host's unlayered `collapse` would win,
   // and collapse drops borders on stuck sticky cells (docs/styling.md). So is the type: Mantine's
@@ -1887,7 +1917,7 @@ function DataTableCore<TData extends RowData>({
 
   const bodyContent = (
     <>
-      <MantineTable {...sharedTableProps} {...tableStyleProps()}>
+      <MantineTable {...bodyTableProps} {...tableStyleProps()}>
         <colgroup>{colElements}</colgroup>
 
         <TableBody
@@ -2001,6 +2031,10 @@ function DataTableCore<TData extends RowData>({
           {...getStyles("root", { style: columnVars })}
           {...others}
         >
+          {/* Resolves `--ledger-row-height` (including `rem`, `calc()`, and ancestor-scoped CSS
+            variables) through the browser's own layout engine without entering the ARIA table. */}
+          <div ref={setRowHeightProbe} data-ledger-row-height-probe aria-hidden="true" />
+
           {activeRowEnabled && (
             <>
               {/* Focus never leaves the viewport when the arrow keys move the current row, so the

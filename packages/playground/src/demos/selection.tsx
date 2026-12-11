@@ -1,7 +1,7 @@
-import type { RowSelectionState } from "@coldsmirk/ledger-mantine";
+import type { DataTableSelectionBarClearPlacement, RowSelectionState } from "@coldsmirk/ledger-mantine";
 
 import { DataTable, toCsv, useDataTable } from "@coldsmirk/ledger-mantine";
-import { Button, SegmentedControl, Stack, Text } from "@mantine/core";
+import { Button, Group, SegmentedControl, Stack, Switch, Text } from "@mantine/core";
 import { useMemo, useState } from "react";
 
 import { makePeople } from "../data";
@@ -13,6 +13,10 @@ const copy = {
     mode: "Selection mode",
     multiple: "Bulk actions (multi)",
     single: "Assign an owner (single)",
+    clearPlacement: "Clear placement",
+    beforeActions: "Clear before actions",
+    afterActions: "Clear after actions",
+    withClearIcon: "Clear icon",
     exportCsv: "Export selected as CSV",
     owner: (name: string) => `Current owner: ${name}`,
     noOwner: "No owner assigned yet (suspended members cannot be picked)"
@@ -21,6 +25,10 @@ const copy = {
     mode: "选择模式",
     multiple: "批量操作（多选）",
     single: "指派负责人（单选）",
+    clearPlacement: "清除位置",
+    beforeActions: "清除在前",
+    afterActions: "清除在后",
+    withClearIcon: "清除图标",
     exportCsv: "导出所选为 CSV",
     owner: (name: string) => `当前负责人：${name}`,
     noOwner: "尚未指派负责人（已停用的成员不可选）"
@@ -47,6 +55,8 @@ export function SelectionDemo() {
   const data = useMemo(() => makePeople(lang, 200), [lang]);
   const columns = usePersonColumns();
   const [multiple, setMultiple] = useState(true);
+  const [clearPlacement, setClearPlacement] = useState<DataTableSelectionBarClearPlacement>("before-actions");
+  const [withClearIcon, setWithClearIcon] = useState(true);
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
 
   const table = useDataTable({
@@ -75,33 +85,62 @@ export function SelectionDemo() {
         minHeight: 0
       }}
     >
-      <SegmentedControl
-        aria-label={t.mode}
-        role="radiogroup"
-        size="xs"
-        value={multiple ? "multiple" : "single"}
-        w={280}
-        data={[
-          {
-            value: "multiple",
-            label: t.multiple
-          },
-          {
-            value: "single",
-            label: t.single
-          }
-        ]}
-        onChange={value => {
-          setMultiple(value === "multiple");
-          // Carrying a five-row selection into single-select mode would leave five radios
-          // checked at once — the mode change is a fresh question.
-          setRowSelection({});
-        }}
-      />
+      <Group gap="md">
+        <SegmentedControl
+          aria-label={t.mode}
+          role="radiogroup"
+          size="xs"
+          value={multiple ? "multiple" : "single"}
+          w={280}
+          data={[
+            {
+              value: "multiple",
+              label: t.multiple
+            },
+            {
+              value: "single",
+              label: t.single
+            }
+          ]}
+          onChange={value => {
+            setMultiple(value === "multiple");
+            // Carrying a five-row selection into single-select mode would leave five radios
+            // checked at once — the mode change is a fresh question.
+            setRowSelection({});
+          }}
+        />
+
+        {multiple && (
+          <>
+            <SegmentedControl
+              aria-label={t.clearPlacement}
+              role="radiogroup"
+              size="xs"
+              value={clearPlacement}
+              data={[
+                { value: "before-actions", label: t.beforeActions },
+                { value: "after-actions", label: t.afterActions }
+              ]}
+              onChange={value => setClearPlacement(value as DataTableSelectionBarClearPlacement)}
+            />
+
+            <Switch
+              checked={withClearIcon}
+              label={t.withClearIcon}
+              size="xs"
+              onChange={event => setWithClearIcon(event.currentTarget.checked)}
+            />
+          </>
+        )}
+      </Group>
 
       {multiple
         ? (
-            <DataTable.SelectionBar table={table}>
+            <DataTable.SelectionBar
+              clearPlacement={clearPlacement}
+              table={table}
+              withClearIcon={withClearIcon}
+            >
               <Button
                 size="compact-xs"
                 variant="light"

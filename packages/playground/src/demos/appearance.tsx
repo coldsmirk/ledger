@@ -28,6 +28,8 @@ const copy = {
     striped: "Stripes",
     hover: "Hover",
     size: "Size",
+    rowHeight: "Row height",
+    rowHeightAuto: "Auto",
     loading: "Loading",
     empty: "No data",
     tintedHeader: "Tinted header",
@@ -51,6 +53,8 @@ const copy = {
     striped: "斑马纹",
     hover: "悬停高亮",
     size: "尺寸",
+    rowHeight: "行高",
+    rowHeightAuto: "自动",
     loading: "加载中",
     empty: "空数据",
     tintedHeader: "表头底色",
@@ -63,6 +67,11 @@ const helper = createColumnHelper<Product>();
 /* The five sizes, as the segmented control offers them. */
 const SIZES: MantineSize[] = ["xs", "sm", "md", "lg", "xl"];
 
+/* Explicit row-height presets (`auto` lets `size` govern row height through padding). */
+const ROW_HEIGHTS = ["auto", "32", "40", "48"] as const;
+
+type RowHeightChoice = (typeof ROW_HEIGHTS)[number];
+
 export function AppearanceDemo() {
   const t = useCopy(copy);
   const { lang } = useLang();
@@ -73,6 +82,7 @@ export function AppearanceDemo() {
   const [striped, setStriped] = useState(false);
   const [hover, setHover] = useState(true);
   const [size, setSize] = useState<MantineSize>("sm");
+  const [rowHeight, setRowHeight] = useState<RowHeightChoice>("auto");
   const [loading, setLoading] = useState(false);
   const [empty, setEmpty] = useState(false);
   const [tintedHeader, setTintedHeader] = useState(false);
@@ -161,6 +171,20 @@ export function AppearanceDemo() {
           onChange={value => setSize(value as MantineSize)}
         />
 
+        <SegmentedControl
+          aria-label={t.rowHeight}
+          role="radiogroup"
+          size="xs"
+          value={rowHeight}
+          data={ROW_HEIGHTS.map(choice => {
+            return {
+              value: choice,
+              label: choice === "auto" ? t.rowHeightAuto : `${choice}px`
+            };
+          })}
+          onChange={value => setRowHeight(value as RowHeightChoice)}
+        />
+
         <Switch
           checked={loading}
           label={t.loading}
@@ -204,6 +228,7 @@ export function AppearanceDemo() {
         loading={loading}
         mih={0}
         radius={rounded ? "md" : undefined}
+        rowHeight={rowHeight === "auto" ? undefined : Number(rowHeight)}
         size={size}
         striped={striped}
         withBottomBorder={closingLine}

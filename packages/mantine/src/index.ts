@@ -40,7 +40,7 @@ export { DataTableSearch } from "./search";
 export type { DataTableSearchProps } from "./search";
 export { DataTableSelectionBar } from "./selection-bar";
 
-export type { DataTableSelectionBarProps } from "./selection-bar";
+export type { DataTableSelectionBarClearPlacement, DataTableSelectionBarProps } from "./selection-bar";
 
 export type {
   DataTableEditCommit,

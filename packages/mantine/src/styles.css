@@ -52,6 +52,20 @@
     isolation: isolate;
   }
 
+  /* Zero-box height probe (docs/styling.md#row-height): resolves `--ledger-row-height` — a pixel
+     prop, a `rem`/`calc()` length, or a theme variable switched by an ancestor attribute — through
+     the browser's own layout engine for the row virtualizer's initial estimate. */
+  [data-ledger-row-height-probe] {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    visibility: hidden;
+    width: 0;
+    height: var(--ledger-row-height, 0);
+    overflow: hidden;
+    pointer-events: none;
+  }
+
   /* Secondary text (captions, counts, the state panels' titles, the pagination words): the text
      color at 78% opacity, so it is defined against whatever it sits on rather than as one fixed
      gray. A fixed tone cannot hold 4.5:1 (WCAG AA) on every background a row takes; text that
@@ -379,6 +393,14 @@
 
   .ledger-row > td {
     background-color: var(--ledger-row-bg, transparent);
+  }
+
+  /* Explicit row height (`rowHeight` / `--ledger-row-height`, docs/styling.md#row-height): sets
+     the minimum height of every body data and skeleton row's cells (`height` on a `<td>` acts as a
+     floor in table layout, so wrapping content still expands). Detail panels and loader rows keep
+     their own height. */
+  .ledger-row:where(:not([data-detail-row])) > td {
+    height: var(--ledger-row-height);
   }
 
   :where(.ledger-root[data-striped="odd"] .ledger-tbody) .ledger-row[data-parity="odd"],

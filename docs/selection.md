@@ -75,7 +75,16 @@ A replacement `cell` builds its control from the public row API, as above. What 
 </DataTable.SelectionBar>
 ```
 
-The count comes from the full selection state, not from `getSelectedRowModel()` — deliberately, because that model resolves the state against the rows the table actually holds, which under server pagination is a single page. Counting it would drop everything selected on pages that are no longer loaded, and surviving exactly that is the point of id-keyed state. The corollary is that an id the data no longer holds still counts, which is one more reason selection requires a stable `getRowId`. `table.resetRowSelection()` backs the clear button; `toCsv(table, { scope: "selected" })` exports the selected rows the table has ([api.md](api.md#tocsv)).
+Pages that arrange actions ahead of the clear control — or draw the clear action as words alone — configure the bar without rebuilding it:
+
+- `clearPlacement`: `"before-actions"` (default: count, clear, actions) or `"after-actions"` (count, actions, clear).
+- `withClearIcon`: `true` by default; pass `false` to omit the `clearSelection` glyph so the clear action renders as words alone.
+- `clearButtonProps`: forwarded to the clear `Button` (for example `{ color: "gray", size: "sm" }`) while `children` and `onClick` stay ledger-owned.
+- `gap`: spacing between items in the bar (default `"sm"`, Mantine `Group.gap`).
+
+All four are themeable through `theme.components.DataTableSelectionBar.defaultProps`.
+
+The count comes from the full selection state, not from `getSelectedRowModel()` — deliberately, because that model resolves the state against the rows the table actually holds, which under server pagination is a single page. Counting it would drop everything selected on pages that are no longer loaded, and surviving exactly that is the point of id-keyed state. The corollary is that an id the data no longer holds still counts, which is one more reason selection requires a stable `getRowId`. `table.resetRowSelection(true)` backs the clear button (clearing even when `defaultRowSelection` is non-empty); `toCsv(table, { scope: "selected" })` exports the selected rows the table has ([api.md](api.md#tocsv)).
 
 ## State and instance API
 

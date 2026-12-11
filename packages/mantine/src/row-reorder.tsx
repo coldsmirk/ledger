@@ -619,9 +619,14 @@ export function useRowReorder<TData extends RowData>({
       ghostTable.append(colgroup, body);
       element.replaceChildren(ghostTable);
 
-      // The surface the row sits on and the table's line color cannot reach the portal either:
-      // carried over the same way, so the ghost lifts off a card in the card's color and keeps
-      // the table's lines.
+      // Anchored to where the row was lifted from, so the ghost reads as the row itself
+      // coming off the table under the pointer's grab point.
+      const rowRect = source.getBoundingClientRect();
+
+      // The surface the row sits on, the table's line color, and any explicit row height cannot
+      // reach the portal either: carried over the same way, so the ghost lifts off a card in the
+      // card's color, keeps the table's lines, and keeps its density's row height even when the
+      // custom property is scoped to a subtree rather than `:root`.
       const sourceStyle = getComputedStyle(source);
 
       for (const variable of ["--ledger-body-bg", "--ledger-border-color"]) {
@@ -632,9 +637,15 @@ export function useRowReorder<TData extends RowData>({
         }
       }
 
-      // Anchored to where the row was lifted from, so the ghost reads as the row itself
-      // coming off the table under the pointer's grab point.
-      const rowRect = source.getBoundingClientRect();
+      const explicitRowHeight = sourceStyle.getPropertyValue("--ledger-row-height").trim();
+
+      if (explicitRowHeight !== "") {
+        element.style.setProperty(
+          "--ledger-row-height",
+          rowRect.height > 0 ? `${rowRect.height}px` : explicitRowHeight
+        );
+      }
+
       ghostOrigin.current = {
         x: rowRect.left - ghostPosition.current.x,
         y: rowRect.top - ghostPosition.current.y
