@@ -43,6 +43,7 @@ function defaultRowHeightForId(rowId: string): number {
 }
 
 let activeRowHeightForId: (rowId: string) => number = defaultRowHeightForId;
+let activeRowOffsetHeightForId: ((rowId: string) => number) | null = null;
 let activeProbeHeight: number | null = null;
 
 function rowHeightForId(rowId: string): number {
@@ -94,7 +95,7 @@ class VirtualElementDescriptors {
 
     const id = element.dataset.rowId;
 
-    return id ? Math.round(rowHeightForId(id)) : 0;
+    return id ? Math.round((activeRowOffsetHeightForId ?? rowHeightForId)(id)) : 0;
   }
 
   get clientWidth(): number {
@@ -154,6 +155,7 @@ interface LayoutHarnessOptions {
 
 interface LayoutHarness {
   flushRowMeasurements: () => void;
+  setTransientOffsetHeight: (nextOffsetHeight: ((rowId: string) => number) | null) => void;
   resizeProbe: (nextHeight: number, nextRowHeight?: (rowId: string) => number) => void;
   restore: () => void;
 }
@@ -164,6 +166,7 @@ interface LayoutHarness {
  */
 function installVirtualLayoutHarness(options?: LayoutHarnessOptions): LayoutHarness {
   activeRowHeightForId = options?.rowHeight ?? defaultRowHeightForId;
+  activeRowOffsetHeightForId = null;
   activeProbeHeight = options?.probeHeight ?? null;
   const originals = new Map<string, PropertyDescriptor | undefined>();
 
@@ -272,6 +275,9 @@ function installVirtualLayoutHarness(options?: LayoutHarnessOptions): LayoutHarn
         }
       });
     },
+    setTransientOffsetHeight(nextOffsetHeight) {
+      activeRowOffsetHeightForId = nextOffsetHeight;
+    },
     resizeProbe(nextHeight: number, nextRowHeight?: (rowId: string) => number) {
       activeProbeHeight = nextHeight;
 
@@ -287,6 +293,7 @@ function installVirtualLayoutHarness(options?: LayoutHarnessOptions): LayoutHarn
     },
     restore() {
       activeRowHeightForId = defaultRowHeightForId;
+      activeRowOffsetHeightForId = null;
       activeProbeHeight = null;
       observers.clear();
       vi.stubGlobal("ResizeObserver", originalResizeObserver);
@@ -835,6 +842,67 @@ describe("scroll restoration", () => {
     activeHarness.resizeProbe(32, () => 32);
     activeHarness.flushRowMeasurements();
     expect(measureBodyHeight(secondViewport)).toBe(120 * 32);
+  });
+
+  it("seeds initialScroll measurements for rows that matched estimateHeight so transient pre-autosize wrapping on mount never shifts scrollTop", () => {
+    activeHarness = installVirtualLayoutHarness({
+      probeHeight: 40,
+      rowHeight: () => 40
+    });
+    const entries = makeEntries(120);
+    const firstHandle = createRef<DataTableHandle<Entry>>();
+
+    const first = render(
+      <DataTable
+        virtualizedRows
+        columns={columns}
+        data={entries}
+        getRowId={getRowId}
+        handleRef={firstHandle}
+        rowHeight="var(--row-height)"
+      />,
+      { wrapper }
+    );
+
+    const firstViewport = firstHandle.current!.viewport!;
+    activeHarness.flushRowMeasurements();
+
+    firstViewport.scrollTop = 1500;
+    fireEvent.scroll(firstViewport);
+    activeHarness.flushRowMeasurements();
+
+    const expectedTopRow = topVisibleRow(first.container, firstViewport);
+    const snapshot = firstHandle.current!.getScrollSnapshot();
+    expect(isDataTableScrollSnapshot(snapshot)).toBe(true);
+    first.unmount();
+
+    // Simulate pre-autosize narrow columns causing rows to wrap to 61px on initial ref attach
+    // before column autosizing widens them back to 40px and ResizeObserver reports 40px.
+    activeHarness.setTransientOffsetHeight(() => 61);
+
+    const secondHandle = createRef<DataTableHandle<Entry>>();
+    const second = render(
+      <DataTable
+        virtualizedRows
+        columns={columns}
+        data={entries}
+        getRowId={getRowId}
+        handleRef={secondHandle}
+        initialScroll={snapshot}
+        rowHeight="var(--row-height)"
+      />,
+      { wrapper }
+    );
+
+    activeHarness.setTransientOffsetHeight(null);
+
+    const secondViewport = secondHandle.current!.viewport!;
+    expect(secondViewport.scrollTop).toBe(1500);
+    expect(topVisibleRow(second.container, secondViewport)).toEqual(expectedTopRow);
+
+    activeHarness.flushRowMeasurements();
+    expect(secondViewport.scrollTop).toBe(1500);
+    expect(measureBodyHeight(secondViewport)).toBe(120 * 40);
   });
 
   it("returns null once a passive useEffect cleanup runs after unmount", () => {

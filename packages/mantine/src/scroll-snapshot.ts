@@ -144,25 +144,49 @@ function readViewportRect(
   return null;
 }
 
+function pushVirtualItem(
+  items: SerializedVirtualItem[],
+  seenKeys: Set<string | number>,
+  item: VirtualItem
+): void {
+  if (typeof item.key !== "string" && !(typeof item.key === "number" && Number.isFinite(item.key))) {
+    return;
+  }
+
+  if (seenKeys.has(item.key)) {
+    return;
+  }
+
+  seenKeys.add(item.key);
+  items.push({
+    index: item.index,
+    key: item.key,
+    start: item.start,
+    size: item.size,
+    end: item.end,
+    lane: item.lane
+  });
+}
+
 function serializeVirtualMeasurements(
   virtualizer: Virtualizer<HTMLDivElement, Element>
 ): SerializedVirtualItem[] {
   const items: SerializedVirtualItem[] = [];
+  const seenKeys = new Set<string | number>();
 
   for (const item of virtualizer.takeSnapshot()) {
-    if (typeof item.key !== "string" && !(typeof item.key === "number" && Number.isFinite(item.key))) {
-      continue;
-    }
-
-    items.push({
-      index: item.index,
-      key: item.key,
-      start: item.start,
-      size: item.size,
-      end: item.end,
-      lane: item.lane
-    });
+    pushVirtualItem(items, seenKeys, item);
   }
+
+  // TanStack Virtual skips populating `itemSizeCache` when a row's measured height equals
+  // `estimateSize` (`delta === 0`), so `takeSnapshot()` omits mounted rows that matched the
+  // estimate. Include the live virtual window as well so remounting seeds `itemSizeCache` for
+  // those rows and avoids transient pre-autosize `offsetHeight` reads shifting `scrollTop`.
+  for (const item of virtualizer.getVirtualItems()) {
+    pushVirtualItem(items, seenKeys, item);
+  }
+
+  items.sort((first, second) => first.index - second.index);
 
   return items;
 }
