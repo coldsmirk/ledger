@@ -1,3 +1,5 @@
+import type { RefObject } from "react";
+
 import { useLayoutEffect, useState } from "react";
 
 const PIXEL_LENGTH = /^\s*(?<px>\d+(?:\.\d+)?)\s*px\s*$/i;
@@ -50,6 +52,13 @@ export interface ResolvedRowHeight {
    * never inflated by `size`'s padding.
    */
   explicit: boolean;
+  /**
+   * Whether the mount-time probe read has completed (always `true` when `rowHeight` is a static
+   * pixel length, when `waitForProbe` is `false`, or outside a DOM environment). Used by
+   * `TableBody` so a CSS-variable probe settles before the row virtualizer initializes and
+   * resolves an `initialScroll` snapshot.
+   */
+  settled: boolean;
 }
 
 /**
@@ -57,21 +66,32 @@ export interface ResolvedRowHeight {
  * virtualizer's initial estimate (docs/styling.md#row-height).
  *
  * A zero-width `aria-hidden` probe element inside `.ledger-root` carries
- * `height: var(--ledger-row-height, 0px)`. Reading it in a layout effect resolves any CSS length
- * or custom property (`rem`, `calc(...)`, `var(--row-height)`) before first paint, and a
- * `ResizeObserver` on the probe tracks ancestor-driven CSS changes (such as switching a
- * `data-density` attribute) with zero React re-renders while the height stays still.
+ * `height: var(--ledger-row-height, 0)`. Holding it via a ref (not state) lets the layout effect
+ * measure it on the very first commit before paint, and a `ResizeObserver` on the probe tracks
+ * ancestor-driven CSS changes (such as switching a `data-density` attribute) with zero React
+ * re-renders while the height stays still.
  */
 export function useRowHeight(
   rowHeight: number | string | undefined,
-  probe: HTMLElement | null
+  probeRef: RefObject<HTMLElement | null>,
+  waitForProbe = false
 ): ResolvedRowHeight {
   const staticHeight = parseStaticRowHeight(rowHeight);
-  const [measured, setMeasured] = useState<number | null>(null);
+  const canMeasure = typeof document !== "undefined";
+  const [probeState, setProbeState] = useState<{ height: number | null; settled: boolean }>(() => {
+    return {
+      height: null,
+      settled: staticHeight !== null || !waitForProbe || !canMeasure
+    };
+  });
 
   useLayoutEffect(() => {
+    const probe = probeRef.current;
+
     if (!probe) {
-      setMeasured(null);
+      setProbeState(previous => previous.height === null && previous.settled
+        ? previous
+        : { height: null, settled: true });
 
       return;
     }
@@ -79,7 +99,9 @@ export function useRowHeight(
     const sync = () => {
       const next = readMeasuredRowHeight(probe);
 
-      setMeasured(previous => previous === next ? previous : next);
+      setProbeState(previous => previous.height === next && previous.settled
+        ? previous
+        : { height: next, settled: true });
     };
 
     sync();
@@ -92,7 +114,9 @@ export function useRowHeight(
       const blockSize = Array.isArray(entries) ? entries[0]?.borderBoxSize?.[0]?.blockSize : undefined;
 
       if (blockSize !== undefined && Number.isFinite(blockSize) && blockSize > 0) {
-        setMeasured(previous => previous === blockSize ? previous : blockSize);
+        setProbeState(previous => previous.height === blockSize && previous.settled
+          ? previous
+          : { height: blockSize, settled: true });
 
         return;
       }
@@ -103,10 +127,11 @@ export function useRowHeight(
     observer.observe(probe);
 
     return () => observer.disconnect();
-  }, [probe, rowHeight]);
+  }, [probeRef, rowHeight]);
 
   return {
-    height: measured ?? staticHeight,
-    explicit: rowHeight !== undefined || measured !== null
+    height: probeState.height ?? staticHeight,
+    explicit: rowHeight !== undefined || probeState.height !== null,
+    settled: staticHeight !== null || probeState.settled
   };
 }

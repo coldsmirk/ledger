@@ -25,7 +25,7 @@ import type { ColumnWindowView, RenderedCol } from "./use-column-window";
 import { ActionIcon, Button, Loader, Table as MantineTable, Skeleton } from "@mantine/core";
 import { flexRender } from "@tanstack/react-table";
 import { measureElement, useVirtualizer } from "@tanstack/react-virtual";
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useMemo, useReducer, useRef, useState } from "react";
 
 import { columnHeaderText, EXPANDER_COLUMN_ID, isInternalColumn, ROW_DRAG_COLUMN_ID, SELECTION_COLUMN_ID } from "./build-columns";
 import { canEditCell, CellEditor, RowCellEditor } from "./cell-editor";
@@ -46,8 +46,6 @@ import { usePinnedRowOffsets } from "./use-pinned-row-offsets";
 import { columnWidthVar, useEventCallback } from "./utils";
 
 const TREE_INDENT_PX = 20;
-const DEFAULT_ESTIMATED_ROW_HEIGHT = SIZES.sm.rowHeight;
-const DEFAULT_OVERSCAN = 8;
 
 /**
  * A row's height as layout has it, fractions included. TanStack Virtual rounds every measurement
@@ -62,6 +60,7 @@ const measureRow: typeof measureElement = (element, entry, instance) => entry?.b
 
 export interface VirtualizationConfig {
   estimateHeight: number;
+  estimateSettled: boolean;
   overscan: number;
 }
 
@@ -981,6 +980,138 @@ function LoadMoreRetryRow({
 // Body
 // ------------------------------------------------------------------------------------------------
 
+interface DisplayRowRenderOptions {
+  displayIndex: number;
+  pinnedPosition?: "top" | "bottom";
+  pinnedOffset?: number;
+  virtualIndex?: number;
+  measureRef?: (element: Element | null) => void;
+}
+
+interface VirtualCenterRowsProps {
+  centerDisplayRows: ReadonlyArray<DisplayRow<any>>;
+  estimateHeight: number;
+  overscan: number;
+  initialScroll: ScrollSnapshotData | null;
+  viewportRef: RefObject<HTMLDivElement | null>;
+  hidden: boolean;
+  onVirtualizerChange: (virtualizer: Virtualizer<HTMLDivElement, Element> | null) => void;
+  renderDisplayRow: (displayRow: DisplayRow<any>, options: DisplayRowRenderOptions) => ReactNode;
+}
+
+/**
+ * Owns TanStack Virtual for the center zone. Mounted only once `estimateSettled` is true, so a
+ * CSS-variable `rowHeight` probe settles on commit 1 before `resolveInitialVirtualRestore` and
+ * `useVirtualizer` run for the first time — preserving `initialScroll` offsets, measurements, and
+ * unmeasured-row estimates without a spurious `measure()` pass, while still isolating scroll-tick
+ * re-renders from the rest of `TableBody`.
+ */
+function VirtualCenterRows({
+  centerDisplayRows,
+  estimateHeight,
+  overscan,
+  initialScroll,
+  viewportRef,
+  hidden,
+  onVirtualizerChange,
+  renderDisplayRow
+}: VirtualCenterRowsProps) {
+  /**
+   * `getItemKey` sits in virtual-core's `getMeasurementOptions` memo **by reference**, and that
+   * memo feeds `getMeasurements`. A fresh closure per render therefore invalidates the whole
+   * measurement pass, which then walks every item from index 0 — an O(rows) sweep on each of
+   * the re-renders the virtualizer itself triggers while scrolling. It stays stable for as long
+   * as the display rows do, which is exactly when the measurements are still valid.
+   */
+  const getItemKey = useCallback(
+    (index: number) => centerDisplayRows[index]?.key ?? index,
+    [centerDisplayRows]
+  );
+  const estimateSize = useCallback(() => estimateHeight, [estimateHeight]);
+  const [initialRestore] = useState(() => resolveInitialVirtualRestore(
+    initialScroll,
+    centerDisplayRows.map(row => row.key),
+    estimateHeight
+  ));
+
+  const virtualizer = useVirtualizer({
+    count: centerDisplayRows.length,
+    enabled: true,
+    estimateSize,
+    getItemKey,
+    getScrollElement: () => viewportRef.current,
+    ...initialRestore !== null && {
+      initialMeasurementsCache: initialRestore.measurements,
+      initialOffset: initialRestore.offset,
+      ...initialRestore.rect !== undefined && { initialRect: initialRestore.rect }
+    },
+    measureElement: measureRow,
+    overscan,
+    // The upstream React 19 compatibility setting: with it on, a row measured as its ref
+    // attaches (a scrollToIndex landing in unmeasured territory) has the virtualizer calling
+    // flushSync inside React's commit — React noops it to a batched update and warns, so the
+    // sync flush never actually happened on that path anyway.
+    useFlushSync: false
+  });
+
+  // Layout effect so the parent's imperative handle sees the live virtualizer before any parent
+  // `useLayoutEffect` runs on mount, and still sees it while a parent `useLayoutEffect` cleanup
+  // captures a scroll snapshot on unmount.
+  useLayoutEffect(() => {
+    onVirtualizerChange(virtualizer);
+
+    return () => onVirtualizerChange(null);
+  }, [virtualizer, onVirtualizerChange]);
+
+  // When `estimateHeight` changes after mount (e.g. `rowHeight`, a CSS variable switched by an
+  // ancestor attribute such as `data-density`, or `size`), clear cached offscreen measurements so
+  // unmounted rows adopt the new estimate and mounted rows re-measure.
+  const previousEstimateRef = useRef(estimateHeight);
+
+  useLayoutEffect(() => {
+    if (previousEstimateRef.current === estimateHeight) {
+      return;
+    }
+
+    previousEstimateRef.current = estimateHeight;
+    virtualizer.measure();
+  }, [estimateHeight, virtualizer]);
+
+  if (hidden) {
+    return null;
+  }
+
+  const items = virtualizer.getVirtualItems();
+  const firstItem = items[0];
+  const lastItem = items.at(-1);
+  const topSpace = firstItem ? firstItem.start : 0;
+  // A viewport with no height yet windows nothing, so the rows' estimated height has to stand
+  // in for them: under a max height (`mah`) or an indefinite parent the table grows into the
+  // space they claim and the window then fills it. Without the reservation the body would
+  // measure empty, the viewport would never get a height, and the table would stay empty.
+  const bottomSpace = lastItem ? virtualizer.getTotalSize() - lastItem.end : virtualizer.getTotalSize();
+
+  return (
+    <>
+      {topSpace > 0 && <tr aria-hidden data-ledger-spacer style={{ height: topSpace }} />}
+
+      {items.map(item => {
+        const displayRow = centerDisplayRows[item.index];
+
+        return displayRow
+          ? renderDisplayRow(displayRow, {
+              displayIndex: item.index,
+              virtualIndex: item.index,
+              measureRef: virtualizer.measureElement
+            })
+          : null;
+      })}
+
+      {bottomSpace > 0 && <tr aria-hidden data-ledger-spacer style={{ height: bottomSpace }} />}
+    </>
+  );
+}
+
 export interface TableBodyProps {
   table: TableInstance<any>;
   virtualization: VirtualizationConfig | null;
@@ -1092,86 +1223,11 @@ export function TableBody({
   /* aria-rowindex numbers header rows first (docs/virtualization.md) — none when they are off. */
   const headerRowCount = withColumnHeaders ? table.getHeaderGroups().length : 0;
 
-  /**
-   * `getItemKey` sits in virtual-core's `getMeasurementOptions` memo **by reference**, and that
-   * memo feeds `getMeasurements`. A fresh closure per render therefore invalidates the whole
-   * measurement pass, which then walks every item from index 0 — an O(rows) sweep on each of
-   * the re-renders the virtualizer itself triggers while scrolling. It stays stable for as long
-   * as the display rows do, which is exactly when the measurements are still valid.
-   */
-  const getItemKey = useCallback(
-    (index: number) => centerDisplayRows[index]?.key ?? index,
-    [centerDisplayRows]
-  );
-  const estimateHeight = virtualization?.estimateHeight ?? DEFAULT_ESTIMATED_ROW_HEIGHT;
-  const estimateSize = useCallback(() => estimateHeight, [estimateHeight]);
-  const [initialRestore] = useState(() => virtualization === null
-    ? null
-    : resolveInitialVirtualRestore(
-        initialScroll,
-        centerDisplayRows.map(row => row.key),
-        estimateHeight
-      ));
-
-  const virtualizer = useVirtualizer({
-    count: centerDisplayRows.length,
-    enabled: virtualization !== null,
-    estimateSize,
-    getItemKey,
-    getScrollElement: () => viewportRef.current,
-    ...initialRestore !== null && {
-      initialMeasurementsCache: initialRestore.measurements,
-      initialOffset: initialRestore.offset,
-      ...initialRestore.rect !== undefined && { initialRect: initialRestore.rect }
-    },
-    measureElement: measureRow,
-    overscan: virtualization?.overscan ?? DEFAULT_OVERSCAN,
-    // The upstream React 19 compatibility setting: with it on, a row measured as its ref
-    // attaches (a scrollToIndex landing in unmeasured territory) has the virtualizer calling
-    // flushSync inside React's commit — React noops it to a batched update and warns, so the
-    // sync flush never actually happened on that path anyway.
-    useFlushSync: false
-  });
-
   const virtualEnabled = virtualization !== null;
-
-  // Layout effect so the parent's imperative handle sees the live virtualizer before any parent
-  // `useLayoutEffect` runs on mount, and still sees it while a parent `useLayoutEffect` cleanup
-  // captures a scroll snapshot on unmount.
-  useLayoutEffect(() => {
-    onVirtualizerChange(virtualEnabled ? virtualizer : null);
-
-    return () => onVirtualizerChange(null);
-  }, [virtualEnabled, virtualizer, onVirtualizerChange]);
-
-  // When `estimateHeight` changes after mount (e.g. `rowHeight`, a CSS variable switched by an
-  // ancestor attribute such as `data-density`, or `size`), clear cached offscreen measurements so
-  // unmounted rows adopt the new estimate and mounted rows re-measure. Recording the baseline in a
-  // passive effect keeps mount-time layout resolution from wiping `initialScroll`'s measurements.
-  const settledEstimateRef = useRef<number | null>(null);
-
-  useEffect(() => () => {
-    settledEstimateRef.current = null;
-  }, []);
-
-  useEffect(() => {
-    if (virtualEnabled && settledEstimateRef.current === null) {
-      settledEstimateRef.current = estimateHeight;
-    }
-  }, [virtualEnabled, estimateHeight]);
-
-  useLayoutEffect(() => {
-    if (!virtualEnabled) {
-      settledEstimateRef.current = null;
-
-      return;
-    }
-
-    if (settledEstimateRef.current !== null && settledEstimateRef.current !== estimateHeight) {
-      settledEstimateRef.current = estimateHeight;
-      virtualizer.measure();
-    }
-  }, [virtualEnabled, estimateHeight, virtualizer]);
+  // Mount-only guard: if the table mounted with no center rows, rows arriving later must never
+  // retroactively jump to `initialScroll` even if `VirtualCenterRows` waits a commit for the probe.
+  const [mountedWithCenterRows] = useState(() => centerDisplayRows.length > 0);
+  const effectiveInitialScroll = mountedWithCenterRows ? initialScroll : null;
 
   // What each rendered col holds; a full-width cell (detail panel, loader) spans them all, spacer
   // cols and the filler col included.
@@ -1220,17 +1276,7 @@ export function TableBody({
     [ledger?.columns, ledger?.enableEditing, ledger?.editTrigger, ledger?.editing.mode, canCommitCell, canCommitRow, rowOrderable, expanderPlacement]
   );
 
-  if (loading && totalDisplayRowCount === 0) {
-    return (
-      <MantineTable.Tbody {...getStyles("tbody")}>
-        <SkeletonRows
-          ariaRowIndexStart={virtualEnabled ? headerRowCount + 1 : undefined}
-          cols={cols}
-          rowCount={skeletonRowCount}
-        />
-      </MantineTable.Tbody>
-    );
-  }
+  const showSkeleton = loading && totalDisplayRowCount === 0;
 
   /* Memo-busting signatures: rows re-render when pinning or the visible column set changes. */
   const pinning = table.atoms.columnPinning.get();
@@ -1242,14 +1288,6 @@ export function TableBody({
   const editingCell = ledger?.editing.cell ?? null;
   const editingRowId = ledger?.editing.mode === "row" ? ledger.editing.row.id : null;
   const activeRowId = ledger?.activeRow.enabled ? ledger.activeRow.id : null;
-
-  interface DisplayRowRenderOptions {
-    displayIndex: number;
-    pinnedPosition?: "top" | "bottom";
-    pinnedOffset?: number;
-    virtualIndex?: number;
-    measureRef?: (element: Element | null) => void;
-  }
 
   // The body's bottom edge (docs/styling.md#borders): the last display row across the three
   // zones — or nothing, when a loader or load-more-error row trails the data and is last itself.
@@ -1361,61 +1399,46 @@ export function TableBody({
     );
   };
 
-  let center: ReactNode;
-
-  if (virtualEnabled) {
-    const items = virtualizer.getVirtualItems();
-    const firstItem = items[0];
-    const lastItem = items.at(-1);
-    const topSpace = firstItem ? firstItem.start : 0;
-    // A viewport with no height yet windows nothing, so the rows' estimated height has to stand
-    // in for them: under a max height (`mah`) or an indefinite parent the table grows into the
-    // space they claim and the window then fills it. Without the reservation the body would
-    // measure empty, the viewport would never get a height, and the table would stay empty.
-    const bottomSpace = lastItem ? virtualizer.getTotalSize() - lastItem.end : virtualizer.getTotalSize();
-
-    center = (
-      <>
-        {topSpace > 0 && <tr aria-hidden data-ledger-spacer style={{ height: topSpace }} />}
-
-        {items.map(item => {
-          const displayRow = centerDisplayRows[item.index];
-
-          return displayRow
-            ? renderDisplayRow(displayRow, {
-                displayIndex: item.index,
-                virtualIndex: item.index,
-                measureRef: virtualizer.measureElement
-              })
-            : null;
-        })}
-
-        {bottomSpace > 0 && <tr aria-hidden data-ledger-spacer style={{ height: bottomSpace }} />}
-      </>
-    );
-  } else {
-    center = centerDisplayRows.map((displayRow, displayIndex) => renderDisplayRow(displayRow, { displayIndex }));
-  }
-
   return (
     <MantineTable.Tbody {...getStyles("tbody")}>
-      {topDisplayRows.map((displayRow, displayIndex) => renderDisplayRow(displayRow, {
-        displayIndex,
-        measureRef: pinnedRowOffsets.registerTopRow(displayIndex),
-        pinnedOffset: pinnedRowOffsets.offsets.top[displayIndex],
-        pinnedPosition: "top"
-      }))}
+      {showSkeleton
+        ? (
+            <SkeletonRows
+              ariaRowIndexStart={virtualEnabled ? headerRowCount + 1 : undefined}
+              cols={cols}
+              rowCount={skeletonRowCount}
+            />
+          )
+        : topDisplayRows.map((displayRow, displayIndex) => renderDisplayRow(displayRow, {
+            displayIndex,
+            measureRef: pinnedRowOffsets.registerTopRow(displayIndex),
+            pinnedOffset: pinnedRowOffsets.offsets.top[displayIndex],
+            pinnedPosition: "top"
+          }))}
 
-      {center}
+      {virtualEnabled
+        ? virtualization.estimateSettled && (
+          <VirtualCenterRows
+            centerDisplayRows={centerDisplayRows}
+            estimateHeight={virtualization.estimateHeight}
+            hidden={showSkeleton}
+            initialScroll={effectiveInitialScroll}
+            overscan={virtualization.overscan}
+            renderDisplayRow={renderDisplayRow}
+            viewportRef={viewportRef}
+            onVirtualizerChange={onVirtualizerChange}
+          />
+        )
+        : !showSkeleton && centerDisplayRows.map((displayRow, displayIndex) => renderDisplayRow(displayRow, { displayIndex }))}
 
-      {bottomDisplayRows.map((displayRow, displayIndex) => renderDisplayRow(displayRow, {
+      {!showSkeleton && bottomDisplayRows.map((displayRow, displayIndex) => renderDisplayRow(displayRow, {
         displayIndex,
         measureRef: pinnedRowOffsets.registerBottomRow(displayIndex),
         pinnedOffset: pinnedRowOffsets.offsets.bottom[displayIndex],
         pinnedPosition: "bottom"
       }))}
 
-      {loadMoreRow?.kind === "retry"
+      {!showSkeleton && (loadMoreRow?.kind === "retry"
         ? (
             <LoadMoreRetryRow
               ariaRowIndex={virtualEnabled ? headerRowCount + totalDisplayRowCount + 1 : undefined}
@@ -1431,7 +1454,7 @@ export function TableBody({
             ariaRowIndex={virtualEnabled ? headerRowCount + totalDisplayRowCount + 1 : undefined}
             colSpan={fullWidthColSpan}
           />
-        )}
+        ))}
     </MantineTable.Tbody>
   );
 }

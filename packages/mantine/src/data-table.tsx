@@ -821,9 +821,18 @@ function DataTableCore<TData extends RowData>({
   // The element the header, body and footer render in — where `meta.autosize` and
   // `meta.minSizeFromHeader` measure.
   const [main, setMain] = useState<HTMLDivElement | null>(null);
-  // Zero-width probe inside `.ledger-root` resolving `--ledger-row-height` to pixels.
-  const [rowHeightProbe, setRowHeightProbe] = useState<HTMLDivElement | null>(null);
-  const resolvedRowHeight = useRowHeight(rowHeight, rowHeightProbe);
+  const scrollbars: DataTableScrollbars = scrollbarsProp ?? "xy";
+  const horizontalOnly = scrollbars === "x";
+  const effectiveVirtualizeRows = !horizontalOnly && Boolean(virtualizedRows);
+  const explicitEstimateHeight = typeof virtualizedRows === "object" ? virtualizedRows.estimateHeight : undefined;
+  // Zero-width probe inside `.ledger-root` resolving `--ledger-row-height` to pixels on commit 1.
+  const rowHeightProbeRef = useRef<HTMLDivElement | null>(null);
+  const [initialScrollData] = useState(() => readScrollSnapshot(initialScroll));
+  const waitForRowHeightProbe
+    = effectiveVirtualizeRows
+      && explicitEstimateHeight === undefined
+      && (rowHeight !== undefined || initialScrollData !== null);
+  const resolvedRowHeight = useRowHeight(rowHeight, rowHeightProbeRef, waitForRowHeightProbe);
 
   // ---- the width engine (docs/sizing.md) ----
   // Display order is pinned-aware (start + center + end) — header groups and row cells
@@ -848,9 +857,6 @@ function DataTableCore<TData extends RowData>({
   // `useProps` filled the default; the type alone still says it may be absent.
   const size = sizeProp ?? DEFAULT_SIZE;
   const scale = SIZES[size];
-  const scrollbars: DataTableScrollbars = scrollbarsProp ?? "xy";
-  const horizontalOnly = scrollbars === "x";
-  const effectiveVirtualizeRows = !horizontalOnly && Boolean(virtualizedRows);
   const effectiveOnEndReached = horizontalOnly ? undefined : onEndReached;
   const autosizeWidths = useAutosizeWidths({
     appearance: size,
@@ -871,13 +877,10 @@ function DataTableCore<TData extends RowData>({
   });
 
   /* ---- virtualization config ---- */
-  const [initialScrollData] = useState(() => readScrollSnapshot(initialScroll));
   const virtualization: VirtualizationConfig | null = effectiveVirtualizeRows
     ? {
-        estimateHeight:
-          typeof virtualizedRows === "object" && virtualizedRows.estimateHeight !== undefined
-            ? virtualizedRows.estimateHeight
-            : resolvedRowHeight.height ?? scale.rowHeight,
+        estimateHeight: explicitEstimateHeight ?? resolvedRowHeight.height ?? scale.rowHeight,
+        estimateSettled: explicitEstimateHeight !== undefined || resolvedRowHeight.settled,
         overscan: typeof virtualizedRows === "object" && virtualizedRows.overscan !== undefined
           ? virtualizedRows.overscan
           : 8
@@ -2033,7 +2036,7 @@ function DataTableCore<TData extends RowData>({
         >
           {/* Resolves `--ledger-row-height` (including `rem`, `calc()`, and ancestor-scoped CSS
             variables) through the browser's own layout engine without entering the ARIA table. */}
-          <div ref={setRowHeightProbe} data-ledger-row-height-probe aria-hidden="true" />
+          <div ref={rowHeightProbeRef} data-ledger-row-height-probe aria-hidden="true" />
 
           {activeRowEnabled && (
             <>

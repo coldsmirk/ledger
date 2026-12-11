@@ -36,10 +36,17 @@ function makeEntries(count: number): Entry[] {
   });
 }
 
-function rowHeightForId(rowId: string): number {
+function defaultRowHeightForId(rowId: string): number {
   const index = Number(rowId.replace("row-", ""));
 
   return index % 2 === 1 ? TALL_HEIGHT : SHORT_HEIGHT;
+}
+
+let activeRowHeightForId: (rowId: string) => number = defaultRowHeightForId;
+let activeProbeHeight: number | null = null;
+
+function rowHeightForId(rowId: string): number {
+  return activeRowHeightForId(rowId);
 }
 
 function parseSpacerHeight(row: HTMLElement): number {
@@ -104,6 +111,16 @@ class VirtualElementDescriptors {
     return isViewportElement(element) ? measureBodyHeight(element) : 0;
   }
 
+  getBoundingClientRect(): DOMRect {
+    const element = this as unknown as HTMLElement;
+
+    if (activeProbeHeight !== null && "ledgerRowHeightProbe" in element.dataset) {
+      return new DOMRect(0, 0, 0, activeProbeHeight);
+    }
+
+    return new DOMRect(0, 0, 0, 0);
+  }
+
   scrollTo(optionsOrX?: ScrollToOptions | number, y?: number): void {
     const element = this as unknown as HTMLElement;
     const top = typeof optionsOrX === "number" ? y : optionsOrX?.top;
@@ -126,11 +143,18 @@ const STUBBED_KEYS = [
   "clientWidth",
   "clientHeight",
   "scrollHeight",
+  "getBoundingClientRect",
   "scrollTo"
 ] as const;
 
+interface LayoutHarnessOptions {
+  probeHeight?: number;
+  rowHeight?: (rowId: string) => number;
+}
+
 interface LayoutHarness {
   flushRowMeasurements: () => void;
+  resizeProbe: (nextHeight: number, nextRowHeight?: (rowId: string) => number) => void;
   restore: () => void;
 }
 
@@ -138,7 +162,9 @@ interface LayoutHarness {
  * Gives jsdom real viewport dimensions, browser-like `scrollTo`, and a ResizeObserver that
  * reports exact fractional border-box heights for two-height rows — without leaking past the test.
  */
-function installVirtualLayoutHarness(): LayoutHarness {
+function installVirtualLayoutHarness(options?: LayoutHarnessOptions): LayoutHarness {
+  activeRowHeightForId = options?.rowHeight ?? defaultRowHeightForId;
+  activeProbeHeight = options?.probeHeight ?? null;
   const originals = new Map<string, PropertyDescriptor | undefined>();
 
   for (const key of STUBBED_KEYS) {
@@ -212,6 +238,28 @@ function installVirtualLayoutHarness(): LayoutHarness {
         this.callback(entries, this as unknown as ResizeObserver);
       }
     }
+
+    flushProbe(blockSize: number) {
+      const entries: ResizeObserverEntry[] = [];
+
+      for (const target of this.observed) {
+        if (!(target instanceof HTMLElement) || !target.isConnected || !("ledgerRowHeightProbe" in target.dataset)) {
+          continue;
+        }
+
+        entries.push({
+          target,
+          borderBoxSize: [{ blockSize, inlineSize: 0 }],
+          contentBoxSize: [{ blockSize, inlineSize: 0 }],
+          contentRect: new DOMRectReadOnly(0, 0, 0, blockSize),
+          devicePixelContentBoxSize: [{ blockSize, inlineSize: 0 }]
+        });
+      }
+
+      if (entries.length > 0) {
+        this.callback(entries, this as unknown as ResizeObserver);
+      }
+    }
   }
 
   vi.stubGlobal("ResizeObserver", FakeResizeObserver);
@@ -224,7 +272,22 @@ function installVirtualLayoutHarness(): LayoutHarness {
         }
       });
     },
+    resizeProbe(nextHeight: number, nextRowHeight?: (rowId: string) => number) {
+      activeProbeHeight = nextHeight;
+
+      if (nextRowHeight) {
+        activeRowHeightForId = nextRowHeight;
+      }
+
+      act(() => {
+        for (const observer of observers) {
+          observer.flushProbe(nextHeight);
+        }
+      });
+    },
     restore() {
+      activeRowHeightForId = defaultRowHeightForId;
+      activeProbeHeight = null;
       observers.clear();
       vi.stubGlobal("ResizeObserver", originalResizeObserver);
 
@@ -698,6 +761,80 @@ describe("scroll restoration", () => {
     expect(secondViewport.scrollTop).toBe(240);
     expect(secondViewport.scrollLeft).toBe(180);
     expect(headerViewport?.scrollLeft).toBe(180);
+  });
+
+  it("preserves scrollTop, top row, and unmeasured estimates across initialScroll when rowHeight resolves from a CSS variable, and still re-measures on later density changes", () => {
+    activeHarness = installVirtualLayoutHarness({
+      probeHeight: 40,
+      rowHeight: () => 40
+    });
+    const entries = makeEntries(120);
+    const firstHandle = createRef<DataTableHandle<Entry>>();
+
+    const first = render(
+      <DataTable
+        virtualizedRows
+        columns={columns}
+        data={entries}
+        getRowId={getRowId}
+        handleRef={firstHandle}
+        rowHeight="var(--row-height)"
+      />,
+      { wrapper }
+    );
+
+    const firstViewport = firstHandle.current!.viewport!;
+    activeHarness.flushRowMeasurements();
+
+    // Jump straight to 1517px so intermediate rows remain unmeasured and rely on the resolved 40px estimate.
+    firstViewport.scrollTop = 1517;
+    fireEvent.scroll(firstViewport);
+    activeHarness.flushRowMeasurements();
+
+    const expectedOffset = firstViewport.scrollTop;
+    const expectedTopRow = topVisibleRow(first.container, firstViewport);
+    const expectedRenderedIds = [...first.container.querySelectorAll<HTMLElement>(":scope .ledger-tbody [data-row-id]")]
+      .map(row => row.dataset.rowId);
+
+    expect(expectedOffset).toBe(1517);
+    expect(expectedTopRow).not.toBeNull();
+
+    const snapshot = firstHandle.current!.getScrollSnapshot();
+    expect(isDataTableScrollSnapshot(snapshot)).toBe(true);
+    first.unmount();
+
+    const secondHandle = createRef<DataTableHandle<Entry>>();
+    const second = render(
+      <DataTable
+        virtualizedRows
+        columns={columns}
+        data={entries}
+        getRowId={getRowId}
+        handleRef={secondHandle}
+        initialScroll={snapshot}
+        rowHeight="var(--row-height)"
+      />,
+      { wrapper }
+    );
+
+    const secondViewport = secondHandle.current!.viewport!;
+    const restoredTopRow = topVisibleRow(second.container, secondViewport);
+    const restoredRenderedIds = [...second.container.querySelectorAll<HTMLElement>(":scope .ledger-tbody [data-row-id]")]
+      .map(row => row.dataset.rowId);
+
+    expect(secondViewport.scrollTop).toBe(expectedOffset);
+    expect(restoredTopRow).toEqual(expectedTopRow);
+    expect(restoredRenderedIds).toEqual(expectedRenderedIds);
+
+    // Flushing measurements of the mounted rows produces zero scroll jump.
+    activeHarness.flushRowMeasurements();
+    expect(secondViewport.scrollTop).toBe(expectedOffset);
+    expect(measureBodyHeight(secondViewport)).toBe(120 * 40);
+
+    // Switching density later (40px -> 32px) still invalidates and re-measures the virtualizer.
+    activeHarness.resizeProbe(32, () => 32);
+    activeHarness.flushRowMeasurements();
+    expect(measureBodyHeight(secondViewport)).toBe(120 * 32);
   });
 
   it("returns null once a passive useEffect cleanup runs after unmount", () => {
