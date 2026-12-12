@@ -4,7 +4,7 @@ import type { DataTableLabels } from "./labels";
 import type { ColumnDef, UseDataTableOptions } from "./types";
 
 import { MantineProvider, Modal } from "@mantine/core";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -124,13 +124,34 @@ async function liftByKeyboard(title: string): Promise<HTMLElement> {
   return handle;
 }
 
+const FRAME_MS = 16;
+
 /**
- * A Mantine tooltip opens after its `openDelay` (500 ms): only a query made past it can find none.
+ * Lets `ms` of real time pass a frame at a time, each inside `act`: a render a timer schedules
+ * happens before the next frame, as in a browser, so a transition that mounts on the frame after
+ * a delay has mounted. One `act` around the whole wait would flush that render only as it ends.
  */
-async function waitPastTooltipDelay(): Promise<void> {
-  await new Promise(resolve => {
-    setTimeout(resolve, 600);
-  });
+async function elapse(ms: number): Promise<void> {
+  for (let passed = 0; passed < ms; passed += FRAME_MS) {
+    await act(() => new Promise<void>(resolve => {
+      setTimeout(resolve, FRAME_MS);
+    }));
+  }
+}
+
+/**
+ * Past a Mantine tooltip's 500 ms `openDelay` and its transition's entry: a tooltip that would open
+ * is in the DOM by then.
+ */
+async function waitPastTooltipOpening(): Promise<void> {
+  await elapse(700);
+}
+
+/**
+ * Past the popover's 150 ms closing transition: a popover that closed is gone from the DOM by then.
+ */
+async function waitPastPopoverClosing(): Promise<void> {
+  await elapse(400);
 }
 
 function release(): void {
@@ -371,9 +392,11 @@ describe("DataTable.ColumnsPanel", () => {
 
     fireEvent.mouseEnter(handle);
     fireEvent.focus(handle);
-    await waitPastTooltipDelay();
+    await waitPastTooltipOpening();
 
-    expect(screen.queryByRole("tooltip")).toBeNull();
+    // Under jsdom a tooltip carries an inline `display: none`: only a query that counts hidden
+    // elements would find one.
+    expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
   });
 
   it("holds a lone column's grip without letting it drag", () => {
@@ -569,8 +592,7 @@ describe("Escape giving a drag of the panel up", () => {
     const handle = await liftByKeyboard("Email");
     fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
     await waitFor(() => expect(status()).toBe("Reorder canceled, Email returned to position 2"));
-    // Past the popover's closing transition: a popover the Escape closed would be gone by now.
-    await waitPastTooltipDelay();
+    await waitPastPopoverClosing();
 
     expect(rows()).toHaveLength(3);
 
@@ -609,7 +631,7 @@ describe("Escape giving a drag of the panel up", () => {
     await waitFor(() => expect(handle.getAttribute("aria-pressed")).toBe("true"));
     fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
     await waitFor(() => expect(status()).toBe("Reorder canceled, Email returned to position 2"));
-    await waitPastTooltipDelay();
+    await waitPastPopoverClosing();
 
     expect(rows()).toHaveLength(3);
     release();

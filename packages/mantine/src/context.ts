@@ -72,7 +72,7 @@ export interface DataTableContextValue {
   rowReorderKeyboard?: RowReorderKeyboard;
   /**
    * Writes the table's one polite live region for its drags, the rows' and the header's
-   * (`drag-announcements.tsx`). Stable for the life of the instance.
+   * (`drag-announcer.tsx`). Stable for the life of the instance.
    */
   announceReorder: (message: string) => void;
   /**

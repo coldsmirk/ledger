@@ -1,7 +1,7 @@
 import type { ColumnDef, DataTableRowReorder } from "./types";
 
 import { MantineProvider, Modal } from "@mantine/core";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -73,13 +73,27 @@ const rowOf = (element: HTMLElement) => element.closest("tr") as HTMLTableRowEle
 
 Element.prototype.scrollIntoView ??= () => undefined;
 
+const FRAME_MS = 16;
+
 /**
- * A Mantine tooltip opens after its `openDelay` (500 ms): only a query made past it can find none.
+ * Lets `ms` of real time pass a frame at a time, each inside `act`: a render a timer schedules
+ * happens before the next frame, as in a browser, so a transition that mounts on the frame after
+ * a delay has mounted. One `act` around the whole wait would flush that render only as it ends.
  */
-async function waitPastTooltipDelay(): Promise<void> {
-  await new Promise(resolve => {
-    setTimeout(resolve, 600);
-  });
+async function elapse(ms: number): Promise<void> {
+  for (let passed = 0; passed < ms; passed += FRAME_MS) {
+    await act(() => new Promise<void>(resolve => {
+      setTimeout(resolve, FRAME_MS);
+    }));
+  }
+}
+
+/**
+ * Past a Mantine tooltip's 500 ms `openDelay` and its transition's entry: a tooltip that would open
+ * is in the DOM by then.
+ */
+async function waitPastTooltipOpening(): Promise<void> {
+  await elapse(700);
 }
 
 describe("row ordering gate", () => {
@@ -474,9 +488,11 @@ describe("the handle", () => {
 
     fireEvent.mouseEnter(first);
     fireEvent.focus(first);
-    await waitPastTooltipDelay();
+    await waitPastTooltipOpening();
 
-    expect(screen.queryByRole("tooltip")).toBeNull();
+    // Under jsdom a tooltip carries an inline `display: none`: only a query that counts hidden
+    // elements would find one.
+    expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
   });
 
   it("says on a handle that cannot be dragged why, as its tooltip", async () => {

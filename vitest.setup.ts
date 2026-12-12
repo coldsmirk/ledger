@@ -31,7 +31,7 @@ if (typeof HTMLElement !== "undefined") {
 }
 
 // What dnd-kit's drags read that jsdom does not implement: pointer capture (without it a pointer
-// drag is cancelled the moment it starts), hit-testing (nothing is laid out, so nothing is hit; a
+// drag is canceled the moment it starts), hit-testing (nothing is laid out, so nothing is hit; a
 // test that needs a hit stubs it on `document`), running animations, and intersection observation.
 if (typeof Element !== "undefined") {
   Document.prototype.elementFromPoint = () => null;

@@ -14,11 +14,11 @@
 
 @layer ledger {
   /* The page held while any ledger drag runs — the columns panel's, a row's, the header's
-     (`holdPageForDrag`, drag.ts): the grabbing cursor everywhere and no text selected, said by an
-     attribute on `body`, so no `\3c style>` comes or goes with a drag. Important, as dnd-kit's own
-     `Cursor` and `PreventSelection` sheets are: the drag must outrank Mantine's unlayered button
-     cursor and the grips' inline one. Safari's prefixed `user-select` is left to the
-     `selectionchange` clearing the hold runs beside it. */
+     (`holdPageForDrag`, drag-page-hold.ts): the grabbing cursor everywhere and no text selected,
+     said by an attribute on `body`, so no `\3c style>` comes or goes with a drag. Important, as
+     dnd-kit's own `Cursor` and `PreventSelection` sheets are: the drag must outrank Mantine's
+     unlayered button cursor and the grips' inline one. Safari's prefixed `user-select` is left to
+     the `selectionchange` clearing the hold runs beside it. */
   /* stylelint-disable declaration-no-important -- outranks unlayered and inline cursors for a drag's length */
   body[data-ledger-dragging],
   body[data-ledger-dragging] * {
