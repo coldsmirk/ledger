@@ -1,5 +1,6 @@
 // @vitest-environment node
-import { readdirSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -28,27 +29,18 @@ function readTsconfig(relativePath: string): ParsedTsconfig {
   return result.config as ParsedTsconfig;
 }
 
-function collectTsconfigPaths(directory: string, relativePrefix = ""): string[] {
-  const paths: string[] = [];
-  const entries = readdirSync(directory, { withFileTypes: true }).toSorted(
-    (left, right) => left.name.localeCompare(right.name)
-  );
-
-  for (const entry of entries) {
-    if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".git") {
-      continue;
-    }
-
-    const relativePath = relativePrefix === "" ? entry.name : `${relativePrefix}/${entry.name}`;
-
-    if (entry.isDirectory()) {
-      paths.push(...collectTsconfigPaths(join(directory, entry.name), relativePath));
-    } else if (/^tsconfig(?:\.[^.]+)?\.json$/.test(entry.name)) {
-      paths.push(relativePath);
-    }
-  }
-
-  return paths;
+/**
+ * The repository's own tsconfig files: those git tracks, so that a build's output, an installed
+ * package or another checkout beneath this one (a task's worktree) is never read as the project's.
+ */
+function repositoryTsconfigPaths(): string[] {
+  return execFileSync("git", ["ls-files", "--", "tsconfig*.json", "**/tsconfig*.json"], {
+    cwd: REPO_ROOT,
+    encoding: "utf-8"
+  })
+    .split("\n")
+    .filter(path => /(?:^|\/)tsconfig(?:\.[^./]+)?\.json$/.test(path))
+    .toSorted((left, right) => left.localeCompare(right));
 }
 
 describe("browser floor", () => {
@@ -94,7 +86,7 @@ describe("browser floor", () => {
     ]);
     expect(nodeConfig.compilerOptions?.types).toEqual(["node"]);
 
-    const configsDeclaringLib = collectTsconfigPaths(REPO_ROOT).filter(
+    const configsDeclaringLib = repositoryTsconfigPaths().filter(
       relativePath => readTsconfig(relativePath).compilerOptions?.lib !== undefined
     );
 
