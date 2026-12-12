@@ -1,6 +1,6 @@
 import type { ColumnDef, DataTableRowReorder } from "./types";
 
-import { MantineProvider } from "@mantine/core";
+import { MantineProvider, Modal } from "@mantine/core";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -72,6 +72,15 @@ const announcer = () => document.querySelector("[role=\"status\"]") as HTMLEleme
 const rowOf = (element: HTMLElement) => element.closest("tr") as HTMLTableRowElement;
 
 Element.prototype.scrollIntoView ??= () => undefined;
+
+/**
+ * A Mantine tooltip opens after its `openDelay` (500 ms): only a query made past it can find none.
+ */
+async function waitPastTooltipDelay(): Promise<void> {
+  await new Promise(resolve => {
+    setTimeout(resolve, 600);
+  });
+}
 
 describe("row ordering gate", () => {
   it("injects one handle per row when the switch and the handler are both present", () => {
@@ -224,6 +233,45 @@ describe("keyboard reordering", () => {
     expect(announcer().textContent).toBe("Reorder canceled, Wireless Mouse returned to position 1");
   });
 
+  it("drops a lifted row on Tab, as the columns panel's grip does, the focus staying on the handle", () => {
+    const onRowReorder = vi.fn();
+    render(view({ onRowReorder }));
+
+    const first = handle(0);
+    first.focus();
+    fireEvent.keyDown(first, { key: " " });
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    const tab = fireEvent.keyDown(first, { key: "Tab" });
+
+    expect(tab).toBe(false);
+    expect(onRowReorder).toHaveBeenCalledWith(expect.objectContaining({ fromIndex: 0, toIndex: 1 }));
+    expect(announcer().textContent).toBe("Wireless Mouse dropped at position 2 of 3");
+    expect(document.activeElement).toBe(first);
+  });
+
+  it("leaves a modal the table stands in open when Escape gives a lift up, and the next Escape closes it", () => {
+    const onClose = vi.fn();
+    render(
+      <StrictMode>
+        <MantineProvider>
+          <Modal opened title="Stock" onClose={onClose}>
+            <DataTable enableRowOrdering columns={columns} data={items} getRowId={getRowId} onRowReorder={vi.fn()} />
+          </Modal>
+        </MantineProvider>
+      </StrictMode>
+    );
+
+    const first = handle(0);
+    fireEvent.keyDown(first, { key: " " });
+    fireEvent.keyDown(first, { key: "Escape" });
+
+    expect(first.hasAttribute("aria-pressed")).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(first, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("marks the row the keyboard lifted with its channel through data-dragging", () => {
     render(view({ onRowReorder: vi.fn() }));
 
@@ -338,13 +386,13 @@ describe("keyboard reordering", () => {
     const childHandle = handlesZh[1] as HTMLButtonElement;
 
     fireEvent.keyDown(childHandle, { key: " " });
-    expect(announcer().textContent).toBe(zhCN.rowReorderLifted("心内科"));
+    expect(announcer().textContent).toBe("已拿起“心内科”");
 
     fireEvent.keyDown(childHandle, { key: "Home" });
-    expect(announcer().textContent).toBe(zhCN.rowReorderToRoot);
+    expect(announcer().textContent).toBe("移至顶层");
 
     fireEvent.keyDown(childHandle, { key: "Escape" });
-    expect(announcer().textContent).toBe(zhCN.rowReorderCanceled);
+    expect(announcer().textContent).toBe("已取消移动");
   });
 
   it("never speaks [object Object] or row.id when the leading cell is an object or empty", () => {
@@ -414,7 +462,7 @@ describe("keyboard reordering", () => {
 });
 
 describe("the handle", () => {
-  it("names a handle that can be dragged for assistive technology, with no tooltip to stand under the pointer", () => {
+  it("names a handle that can be dragged for assistive technology, with no tooltip to stand under the pointer", async () => {
     render(view({ onRowReorder: vi.fn() }));
 
     const first = handle(0);
@@ -426,6 +474,7 @@ describe("the handle", () => {
 
     fireEvent.mouseEnter(first);
     fireEvent.focus(first);
+    await waitPastTooltipDelay();
 
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
@@ -518,11 +567,8 @@ describe("pointer reordering", () => {
     pointerType: "mouse"
   };
 
-  it("holds the page while a row drag runs, adding no style element, and says the lift and the drop", async () => {
-    render(view({ onRowReorder: vi.fn() }));
-    const styles = document.querySelectorAll("style").length;
-
-    fireEvent.pointerDown(handle(0), {
+  function pressAndMove(row: number): void {
+    fireEvent.pointerDown(handle(row), {
       ...pointer,
       button: 0,
       clientX: 10,
@@ -533,18 +579,57 @@ describe("pointer reordering", () => {
       clientX: 10,
       clientY: 30
     });
+  }
 
-    await waitFor(() => expect(document.body.dataset.ledgerDragging).toBe(""));
-    expect(document.querySelectorAll("style")).toHaveLength(styles);
-    expect(announcer().textContent).toBe("Wireless Mouse lifted, position 1 of 3");
-
+  function release(): void {
     fireEvent.pointerUp(document, {
       ...pointer,
       clientX: 10,
       clientY: 30
     });
+  }
 
+  it("holds the page while a row drag runs, adding no style element", async () => {
+    render(view({ onRowReorder: vi.fn() }));
+    const styles = document.querySelectorAll("style").length;
+
+    pressAndMove(0);
+    await waitFor(() => expect(document.body.dataset.ledgerDragging).toBe(""));
+    expect(document.querySelectorAll("style")).toHaveLength(styles);
+
+    release();
     await waitFor(() => expect(document.body.dataset.ledgerDragging).toBeUndefined());
-    expect(announcer().textContent).toBe("Wireless Mouse dropped at position 1 of 3");
+  });
+
+  it("says a row drag's lift and its drop", async () => {
+    render(view({ onRowReorder: vi.fn() }));
+
+    pressAndMove(0);
+    await waitFor(() => expect(announcer().textContent).toBe("Wireless Mouse lifted, position 1 of 3"));
+
+    release();
+    await waitFor(() => expect(announcer().textContent).toBe("Wireless Mouse dropped at position 1 of 3"));
+  });
+
+  it("holds the page through a second drag as it did the first", async () => {
+    render(view({ onRowReorder: vi.fn() }));
+
+    for (const row of [0, 1]) {
+      pressAndMove(row);
+      await waitFor(() => expect(document.body.dataset.ledgerDragging).toBe(""));
+
+      release();
+      await waitFor(() => expect(document.body.dataset.ledgerDragging).toBeUndefined());
+    }
+  });
+
+  it("lets the page go when the table unmounts mid-drag", async () => {
+    const { unmount } = render(view({ onRowReorder: vi.fn() }));
+
+    pressAndMove(0);
+    await waitFor(() => expect(document.body.dataset.ledgerDragging).toBe(""));
+    unmount();
+
+    expect(document.body.dataset.ledgerDragging).toBeUndefined();
   });
 });

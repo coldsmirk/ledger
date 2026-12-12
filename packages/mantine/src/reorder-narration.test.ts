@@ -1,16 +1,16 @@
-import type { ResolvedDataTableLabels } from "./labels";
+import type { DataTableLabels } from "./labels";
 
 import { describe, expect, it } from "vitest";
 
-import { narrateReorder } from "./drag-announcements";
 import { defaultLabels } from "./labels";
 import { zhCN } from "./locales";
+import { narrateReorder } from "./reorder-narration";
 
 /**
  * Every step of one drag of `item`, taken from the first of three places to the third and back,
  * then dropped at the second — and a second drag given up.
  */
-function spokenSteps(labels: ResolvedDataTableLabels, item: string): string[] {
+function spokenSteps(labels: Required<DataTableLabels>, item: string): string[] {
   const said: string[] = [];
 
   const announce = (message: string) => {
@@ -36,7 +36,7 @@ function spokenSteps(labels: ResolvedDataTableLabels, item: string): string[] {
     item,
     fromIndex: 0,
     count: 3
-  }).cancelled();
+  }).canceled();
 
   return said;
 }

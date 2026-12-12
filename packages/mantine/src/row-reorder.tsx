@@ -8,7 +8,7 @@ import type { DragEndEvent, DragMoveEvent, DragStartEvent } from "@dnd-kit/react
  * Two input channels feed one session:
  *
  * - Pointer drags ride dnd-kit — the columns panel's dependency — for what is expensive to
- * hand-roll: activation constraints and edge auto-scrolling (`drag.ts`). The drop target is
+ * hand-roll: activation constraints and edge auto-scrolling (`drag-preset.ts`). The drop target is
  * ledger's own math over the rendered rows, not droppables: per-row droppables would
  * re-register on every virtualizer round-trip, and the sortable plugin's optimistic DOM moves
  * would break the one-`<tr>`-per-virtual-item invariant. The Feedback and Accessibility plugins
@@ -16,7 +16,7 @@ import type { DragEndEvent, DragMoveEvent, DragStartEvent } from "@dnd-kit/react
  * `labels` — and so do Cursor and PreventSelection: the page is held through
  * `body[data-ledger-dragging]`, so no `<style>` comes or goes while a row drag runs.
  * - The keyboard steps the insertion point directly (Space lifts, ↑/↓ move, Home/End jump,
- * Space drops, Escape cancels; blur abandons) — exact positions, not synthetic pixels.
+ * Space or Tab drops, Escape cancels; blur abandons) — exact positions, not synthetic pixels.
  *
  * Session state lives up in `DataTable`, so the affected rows re-render through their own
  * memoized props; the row ghost and the live region are written imperatively — a pointer
@@ -25,8 +25,9 @@ import type { DragEndEvent, DragMoveEvent, DragStartEvent } from "@dnd-kit/react
 import type { RowData } from "@tanstack/react-table";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 
-import type { ResolvedDataTableLabels } from "./labels";
-import type { RowDragSpeech, RowReorderTarget } from "./row-drag-speech";
+import type { DataTableLabels } from "./labels";
+import type { RowDragNarration } from "./row-drag-narration";
+import type { RowReorderTarget } from "./row-order";
 import type {
   DataTableRowReorder,
   DataTableTreeRowDrop,
@@ -39,8 +40,10 @@ import { ActionIcon, Portal, Tooltip } from "@mantine/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useDataTableContext } from "./context";
-import { holdPageForDrag, POINTER_DRAG_SENSORS, ROW_DRAG_PLUGINS } from "./drag";
-import { landingIndex, rowDragSpeech } from "./row-drag-speech";
+import { holdPageForDrag } from "./drag-page-hold";
+import { POINTER_DRAG_SENSORS, ROW_DRAG_PLUGINS } from "./drag-preset";
+import { landingIndex } from "./reorder-landing";
+import { narrateRowDrag } from "./row-drag-narration";
 import { SIZES } from "./size";
 import { buildTreeKeyboardStops, isTreeDropAllowed, pointerTreeDropTarget } from "./tree-reorder";
 import { useEventCallback } from "./utils";
@@ -110,7 +113,7 @@ export interface RowReorderInput<TData extends RowData> {
   canDropTreeRow: ((drop: DataTableTreeRowDrop<TData>) => boolean) | undefined;
   enableTreeSiblingOrdering: boolean;
   enableTreeRootDrop: boolean;
-  labels: ResolvedDataTableLabels;
+  labels: Required<DataTableLabels>;
   /**
    * Writes the table's polite live region, shared with the header drag.
    */
@@ -153,7 +156,7 @@ interface DragSnapshot<TData extends RowData> {
    */
   fromPosition: number;
   toPosition: number;
-  speech: RowDragSpeech;
+  narration: RowDragNarration;
   /**
    * Ordered legal drop targets for keyboard stepping in tree mode, with the boundary separating
    * stops visually above (`0 ..< treeAnchorIndex`) and below (`treeAnchorIndex ..< length`) the
@@ -222,7 +225,7 @@ export function useRowReorder<TData extends RowData>({
 
     targetRef.current = next;
     setTargetState(next);
-    snapshot.current?.speech.targeted(next);
+    snapshot.current?.narration.targeted(next);
   };
 
   const begin = (via: RowReorderChannel, rowId: string): DragSnapshot<TData> | null => {
@@ -249,7 +252,7 @@ export function useRowReorder<TData extends RowData>({
       fromIndex: row.index,
       fromPosition,
       toPosition: fromPosition,
-      speech: rowDragSpeech({
+      narration: narrateRowDrag({
         mode,
         labels,
         announce,
@@ -265,7 +268,7 @@ export function useRowReorder<TData extends RowData>({
     };
     snapshot.current = session;
     setSource({ rowId, via });
-    session.speech.lifted();
+    session.narration.lifted();
 
     return session;
   };
@@ -319,9 +322,9 @@ export function useRowReorder<TData extends RowData>({
         commit(session, finalTarget);
       }
 
-      session.speech.dropped();
+      session.narration.dropped();
     } else if (session) {
-      session.speech.cancelled();
+      session.narration.canceled();
     }
 
     snapshot.current = null;
@@ -763,19 +766,21 @@ function RowReorderOverlay({ session }: { session: RowReorderSession }) {
 
 /**
  * The keys a lifted row's handle answers beside `Space`/`Enter`; an idle handle leaves them to
- * the page.
+ * the page. `Tab` drops, as it drops a column panel's grip (dnd-kit's keyboard sensor), and the
+ * focus stays on the handle.
  */
 const LIFTED_KEYS = new Map<string, (keyboard: RowReorderKeyboard) => void>([
   ["ArrowUp", keyboard => keyboard.move(-1)],
   ["ArrowDown", keyboard => keyboard.move(1)],
   ["Home", keyboard => keyboard.moveToEdge("start")],
   ["End", keyboard => keyboard.moveToEdge("end")],
+  ["Tab", keyboard => keyboard.drop()],
   ["Escape", keyboard => keyboard.cancel()]
 ]);
 
 /**
  * The keyboard channel on one handle: `Space`/`Enter` lifts the row or drops it, and while it is
- * lifted the arrows, `Home`/`End` and `Escape` move or cancel it.
+ * lifted the arrows, `Home`/`End`, `Tab` and `Escape` move, drop or cancel it.
  */
 function keyOnHandle(event: KeyboardEvent, keyboard: RowReorderKeyboard, rowId: string, lifted: boolean): void {
   const act = event.key === " " || event.key === "Enter"
@@ -844,6 +849,9 @@ export function RowDragCell<TData extends RowData>({ row, table }: { row: Row<TD
       aria-pressed={lifted || undefined}
       aria-roledescription={labels.dragRoleDescription}
       color="gray"
+      // Mantine's own mark (its Combobox target bears it while its list is open): a modal or a
+      // drawer the table stands in leaves the Escape that gives a lift up to the lift.
+      data-mantine-stop-propagation={lifted || undefined}
       size={SIZES[size].action}
       // Inline: Mantine's button ships an unlayered `cursor: pointer`, which beats any cursor
       // the stylesheet's layer could give the handle (docs/styling.md).

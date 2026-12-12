@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { DataTableLabels } from "./labels";
 import type { ColumnDef, UseDataTableOptions } from "./types";
 
-import { MantineProvider } from "@mantine/core";
+import { MantineProvider, Modal } from "@mantine/core";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -109,6 +109,27 @@ function pressAndMove(handle: HTMLElement): void {
     isPrimary: true,
     pointerId: 1,
     pointerType: "mouse"
+  });
+}
+
+/**
+ * Lifts the grip of `title` by the keyboard, as a person tabbing to it would.
+ */
+async function liftByKeyboard(title: string): Promise<HTMLElement> {
+  const handle = grip(title);
+  handle.focus();
+  fireEvent.keyDown(handle, { key: " ", code: "Space" });
+  await waitFor(() => expect(handle.getAttribute("aria-pressed")).toBe("true"));
+
+  return handle;
+}
+
+/**
+ * A Mantine tooltip opens after its `openDelay` (500 ms): only a query made past it can find none.
+ */
+async function waitPastTooltipDelay(): Promise<void> {
+  await new Promise(resolve => {
+    setTimeout(resolve, 600);
   });
 }
 
@@ -338,7 +359,7 @@ describe("DataTable.ColumnsPanel", () => {
     expect(document.querySelectorAll(".ledger-columns-panel-handle")).toHaveLength(2);
   });
 
-  it("names a grip that can be dragged for assistive technology, with no tooltip to stand under the pointer", () => {
+  it("names a grip that can be dragged for assistive technology, with no tooltip to stand under the pointer", async () => {
     render(<Panel enableColumnOrdering />, { wrapper });
 
     const handle = grip("Name");
@@ -350,6 +371,7 @@ describe("DataTable.ColumnsPanel", () => {
 
     fireEvent.mouseEnter(handle);
     fireEvent.focus(handle);
+    await waitPastTooltipDelay();
 
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
@@ -415,6 +437,40 @@ describe("DataTable.ColumnsPanel", () => {
     await waitFor(() => expect(status()).toBe("Reorder canceled, Email returned to position 2"));
   });
 
+  it("drops a keyboard drag on Tab, as Space and Enter do", async () => {
+    render(<Panel enableColumnOrdering />, { wrapper });
+
+    const handle = await liftByKeyboard("Name");
+    fireEvent.keyDown(handle, { key: "ArrowDown", code: "ArrowDown" });
+    fireEvent.keyDown(handle, { key: "Tab", code: "Tab" });
+
+    await waitFor(() => expect(status()).toMatch(/^Name dropped at position/u));
+    expect(document.body.dataset.ledgerDragging).toBeUndefined();
+  });
+
+  it("lets the page go when it unmounts mid-drag", async () => {
+    const { unmount } = render(<Panel enableColumnOrdering />, { wrapper });
+
+    pressAndMove(grip("Name"));
+    await waitFor(() => expect(document.body.dataset.ledgerDragging).toBe(""));
+    unmount();
+
+    expect(document.body.dataset.ledgerDragging).toBeUndefined();
+  });
+
+  it("holds the page through a second drag as it did the first", async () => {
+    render(<Panel enableColumnOrdering />, { wrapper });
+
+    for (const title of ["Name", "Email"]) {
+      pressAndMove(grip(title));
+      await waitFor(() => expect(status()).toBe(`${title} lifted, position ${title === "Name" ? 1 : 2} of 3`));
+      expect(document.body.dataset.ledgerDragging).toBe("");
+
+      release();
+      await waitFor(() => expect(document.body.dataset.ledgerDragging).toBeUndefined());
+    }
+  });
+
   it("holds the page while a drag runs, and adds no cursor or selection sheet", async () => {
     render(<Panel enableColumnOrdering />, { wrapper });
     const existing = new Set(document.head.querySelectorAll("style"));
@@ -452,7 +508,7 @@ describe("DataTable.ColumnsPanel", () => {
     await waitFor(() => expect(document.head.querySelectorAll("style")).toHaveLength(existing.size));
   });
 
-  it("slides and settles with no motion where the reader asked for reduced motion", async () => {
+  it("settles a drop with no motion where the reader asked for reduced motion", async () => {
     const durations: number[] = [];
     vi.spyOn(globalThis, "matchMedia").mockImplementation(query => {
       return {
@@ -504,16 +560,102 @@ describe("DataTable.ColumnsPanel", () => {
   });
 });
 
-function PanelWithTrigger() {
+describe("Escape giving a drag of the panel up", () => {
+  it("leaves the panel's own popover open, and the next Escape closes it", async () => {
+    render(<PanelWithTrigger enableColumnOrdering />, { wrapper });
+    fireEvent.click(screen.getByRole("button", { name: "Columns" }));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+
+    const handle = await liftByKeyboard("Email");
+    fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(status()).toBe("Reorder canceled, Email returned to position 2"));
+    // Past the popover's closing transition: a popover the Escape closed would be gone by now.
+    await waitPastTooltipDelay();
+
+    expect(rows()).toHaveLength(3);
+
+    fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(rows()).toHaveLength(0));
+  });
+
+  it("goes no further than the document once it gave a keyboard drag up", async () => {
+    // In a browser the drag's end re-renders the popover between two listeners of one keypress,
+    // so a popover that saw this Escape would close: what lies below the document never does.
+    render(<Panel enableColumnOrdering />, { wrapper });
+    const handle = await liftByKeyboard("Email");
+    const below = vi.fn();
+    document.body.addEventListener("keydown", below, { capture: true });
+
+    try {
+      fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
+      await waitFor(() => expect(status()).toBe("Reorder canceled, Email returned to position 2"));
+      expect(below).not.toHaveBeenCalled();
+
+      fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
+      expect(below).toHaveBeenCalledTimes(1);
+    } finally {
+      document.body.removeEventListener("keydown", below, { capture: true });
+    }
+  });
+
+  it("leaves the panel's own popover open when it gives a pointer drag up", async () => {
+    render(<PanelWithTrigger enableColumnOrdering />, { wrapper });
+    fireEvent.click(screen.getByRole("button", { name: "Columns" }));
+    await waitFor(() => expect(rows()).toHaveLength(3));
+
+    const handle = grip("Email");
+    handle.focus();
+    pressAndMove(handle);
+    await waitFor(() => expect(handle.getAttribute("aria-pressed")).toBe("true"));
+    fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(status()).toBe("Reorder canceled, Email returned to position 2"));
+    await waitPastTooltipDelay();
+
+    expect(rows()).toHaveLength(3);
+    release();
+  });
+
+  it("leaves a modal the panel stands in open, and the next Escape closes it", async () => {
+    const onClose = vi.fn();
+    render(<PanelInModal onClose={onClose} />, { wrapper });
+
+    const handle = await liftByKeyboard("Email");
+    fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
+    await waitFor(() => expect(document.body.dataset.ledgerDragging).toBeUndefined());
+
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+function PanelWithTrigger({ enableColumnOrdering }: { enableColumnOrdering?: boolean }) {
   const table = useDataTable({
     data: people,
     columns,
-    getRowId: person => person.id
+    getRowId: person => person.id,
+    enableColumnOrdering
   });
 
   return (
     <DataTableColumnsPanel table={table}>
       <button type="button">Columns</button>
     </DataTableColumnsPanel>
+  );
+}
+
+function PanelInModal({ onClose }: { onClose: () => void }) {
+  const table = useDataTable({
+    data: people,
+    columns,
+    getRowId: person => person.id,
+    enableColumnOrdering: true
+  });
+
+  return (
+    <Modal opened title="Columns" onClose={onClose}>
+      <DataTableColumnsPanel table={table} />
+    </Modal>
   );
 }

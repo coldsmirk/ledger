@@ -24,10 +24,14 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `filter-popover.tsx` | The header's filter dropdown surface |
 | `columns-panel.tsx` | `DataTable.ColumnsPanel`: zoned column list, dnd-kit sortable rows, visibility / pinning / width / grouping controls, reset |
 | `columns-panel-drag.ts` | The panel's drag: a column moved along its zone as a dnd-kit sortable list, committed as the header's drop is |
-| `column-order.ts` | Pure edits over the flat `columnOrder` array, shared by the header drag and the panel, and the one gate both drags read (`isColumnOrderingEnabled`) |
-| `drag.ts` | How every drag behaves alike: what turns a press into a drag, which dnd-kit plugins run beside it, the siblings' slide, and the page held still (`body[data-ledger-dragging]`) |
-| `drag-announcements.tsx` | What a drag says: the live region, the keyboard's drag model, and one drag along one list spoken through `labels` (`narrateReorder`) |
-| `row-drag-speech.ts` | What a row drag says — a flat row at its place among the rows shown, a tree row beside or inside its target |
+| `column-order.ts` | Pure edits over the flat `columnOrder` array, shared by the header drag and the panel: a zone's columns and its orderable ones, and the one gate both drags read (`isColumnOrderingEnabled`) |
+| `drag-preset.ts` | The preset every drag is built on: what turns a press into a drag, which dnd-kit plugins run beside it, the siblings' slide |
+| `drag-page-hold.ts` | The page held still while a drag runs (`body[data-ledger-dragging]`) |
+| `drag-announcer.tsx` | Where a drag's words are said: the live region, written imperatively, and the keyboard's drag model |
+| `reorder-narration.ts` | What a drag along one list says through `labels`: the item lifted, moved, dropped or put back at its place of how many (`narrateReorder`) |
+| `reorder-landing.ts` | Where an item moved along a list lands — the one rule rows and the header share (`landingIndex`) |
+| `row-order.ts` | Where a row drag would drop (`RowReorderTarget`) |
+| `row-drag-narration.ts` | What a row drag says — a flat row at its place among the rows shown, a tree row beside or inside its target |
 | `row-reorder.tsx` | Row ordering: the session (pointer via dnd-kit + keyboard stepping in display order), the handle cell, the row ghost |
 | `search.tsx` / `pagination-bar.tsx` / `selection-bar.tsx` | Compound components |
 | `selection.tsx` / `expander.tsx` | Injected column cells (cell-level propagation fence, shift ranges, expand-all) |

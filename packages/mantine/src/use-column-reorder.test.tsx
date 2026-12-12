@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { DataTableLabels } from "./labels";
-import type { ColumnDef } from "./types";
+import type { ColumnDef, UseDataTableOptions } from "./types";
 
 import { MantineProvider } from "@mantine/core";
 import { act, fireEvent, render, screen } from "@testing-library/react";
@@ -42,6 +42,8 @@ function wrapper({ children }: { children: ReactNode }) {
 function renderReorderable(options?: {
   columns?: Array<ColumnDef<Person, any>>;
   labels?: Partial<DataTableLabels>;
+  defaultColumnVisibility?: UseDataTableOptions<Person>["defaultColumnVisibility"];
+  defaultColumnPinning?: UseDataTableOptions<Person>["defaultColumnPinning"];
 }) {
   const onColumnOrderChange = vi.fn();
   const utils = render(
@@ -49,6 +51,8 @@ function renderReorderable(options?: {
       enableColumnOrdering
       columns={options?.columns ?? columns}
       data={people}
+      defaultColumnPinning={options?.defaultColumnPinning}
+      defaultColumnVisibility={options?.defaultColumnVisibility}
       getRowId={person => person.id}
       labels={options?.labels}
       onColumnOrderChange={onColumnOrderChange}
@@ -57,12 +61,61 @@ function renderReorderable(options?: {
   );
   const header = (id: string) => utils.container.querySelector(`[data-ledger-column-id="${CSS.escape(id)}"]`) as HTMLElement;
   const announcer = () => utils.container.querySelector("[role=\"status\"]") as HTMLElement;
+  const scroller = () => utils.container.querySelector(":scope .ledger-scroller [class*='viewport']") as HTMLElement;
 
   return {
     onColumnOrderChange,
     header,
-    announcer
+    announcer,
+    scroller,
+    unmount: utils.unmount
   };
+}
+
+const threeColumns: Array<ColumnDef<Person, any>> = [
+  ...columns,
+  {
+    id: "note",
+    header: "Note",
+    cell: () => null
+  }
+];
+
+/**
+ * Lays the body's scroller out as 300 px wide over 1000 px of columns, at the left of the page,
+ * and answers the scroll it is given.
+ */
+function layOutScroller(viewport: HTMLElement): { scrollLeft: () => number } {
+  let scrollLeft = 0;
+
+  Object.defineProperties(viewport, {
+    scrollWidth: { configurable: true, value: 1000 },
+    clientWidth: { configurable: true, value: 300 },
+    scrollLeft: {
+      configurable: true,
+      get: () => scrollLeft,
+      set: (value: number) => {
+        scrollLeft = value;
+      }
+    }
+  });
+  vi.spyOn(viewport, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({
+    x: 0,
+    y: 0,
+    width: 300,
+    height: 200
+  }));
+
+  return { scrollLeft: () => scrollLeft };
+}
+
+/**
+ * The frames of the next `count` sixtieths of a second.
+ */
+function runFrames(count: number): void {
+  act(() => {
+    vi.advanceTimersByTime(count * 16);
+  });
 }
 
 // jsdom lays nothing out, so the drop-target hit-test is stubbed to the header the test intends.
@@ -95,7 +148,7 @@ describe("useColumnReorder", () => {
     expect(onColumnOrderChange).toHaveBeenLastCalledWith(["age", "name"]);
   });
 
-  it("abandons a cancelled drag instead of committing it on the next pointerup", () => {
+  it("abandons a canceled drag instead of committing it on the next pointerup", () => {
     const { onColumnOrderChange, header } = renderReorderable();
     stubHitTest(header("age"));
 
@@ -280,6 +333,82 @@ describe("useColumnReorder", () => {
     fireEvent.pointerUp(document);
   });
 
+  it("says a drag the browser cancels put the column back at its place", () => {
+    const { header, announcer } = renderReorderable();
+    stubHitTest(header("age"));
+
+    fireEvent.pointerDown(header("name"), { button: 0, clientX: 10 });
+    fireEvent.pointerMove(document, { clientX: 60 });
+    fireEvent.pointerCancel(document);
+
+    expect(announcer().textContent).toBe("Reorder canceled, Name returned to position 1");
+  });
+
+  it("counts the columns shown, a hidden one keeping its slot in the order the drop edits", () => {
+    const {
+      onColumnOrderChange,
+      header,
+      announcer
+    } = renderReorderable({
+      columns: threeColumns,
+      defaultColumnVisibility: { name: false }
+    });
+    const said: string[] = [];
+    stubHitTest(header("age"));
+
+    fireEvent.pointerDown(header("age"), { button: 0, clientX: 10 });
+    fireEvent.pointerMove(document, { clientX: 16 });
+    said.push(announcer().textContent);
+    stubHitTest(header("note"));
+    fireEvent.pointerMove(document, { clientX: 60 });
+    said.push(announcer().textContent);
+    fireEvent.pointerUp(document);
+    said.push(announcer().textContent);
+
+    expect(said).toEqual(["Age lifted, position 1 of 2", "Moved Age to position 2 of 2", "Age dropped at position 2 of 2"]);
+    expect(onColumnOrderChange).toHaveBeenLastCalledWith(["name", "note", "age"]);
+  });
+
+  it("holds the page and commits a second drag as it did the first", () => {
+    const { onColumnOrderChange, header } = renderReorderable();
+
+    for (const [dragged, target, order] of [["name", "age", ["age", "name"]], ["age", "name", ["name", "age"]]] as const) {
+      stubHitTest(header(target));
+      fireEvent.pointerDown(header(dragged), { button: 0, clientX: 10 });
+      fireEvent.pointerMove(document, { clientX: 60 });
+      expect(document.body.dataset.ledgerDragging).toBe("");
+
+      fireEvent.pointerUp(document);
+      expect(document.body.dataset.ledgerDragging).toBeUndefined();
+      expect(onColumnOrderChange).toHaveBeenLastCalledWith(order);
+      vi.runOnlyPendingTimers();
+    }
+  });
+
+  it("lets go of the page, its listeners and its frame when it unmounts mid-drag", () => {
+    const {
+      onColumnOrderChange,
+      header,
+      scroller,
+      unmount
+    } = renderReorderable({ columns: threeColumns });
+    const scroll = layOutScroller(scroller());
+    stubHitTest(header("age"));
+
+    fireEvent.pointerDown(header("name"), { button: 0, clientX: 10 });
+    fireEvent.pointerMove(document, { clientX: 295 });
+    runFrames(1);
+    unmount();
+    const scrolledTo = scroll.scrollLeft();
+    runFrames(4);
+    fireEvent.pointerUp(document);
+
+    expect(scrolledTo).toBeGreaterThan(0);
+    expect(scroll.scrollLeft()).toBe(scrolledTo);
+    expect(document.body.dataset.ledgerDragging).toBeUndefined();
+    expect(onColumnOrderChange).not.toHaveBeenCalled();
+  });
+
   it("holds the page while a drag runs, adding no style element", () => {
     const { header } = renderReorderable();
     const styles = document.querySelectorAll("style").length;
@@ -347,6 +476,62 @@ describe("useColumnReorder", () => {
     });
     fireEvent.pointerUp(document, { pointerType: "touch" });
     expect(onColumnOrderChange).toHaveBeenLastCalledWith(["age", "name"]);
+  });
+});
+
+/**
+ * A drag of Name carried into the scroller's end band, where each frame scrolls it.
+ */
+function dragNameToTheEdge(options?: { defaultColumnPinning?: UseDataTableOptions<Person>["defaultColumnPinning"] }) {
+  const reorderable = renderReorderable({ columns: threeColumns, ...options });
+  const scroll = layOutScroller(reorderable.scroller());
+  stubHitTest(reorderable.header("age"));
+
+  fireEvent.pointerDown(reorderable.header("name"), { button: 0, clientX: 10 });
+  fireEvent.pointerMove(document, { clientX: 295 });
+
+  return { ...reorderable, scroll };
+}
+
+describe("a header drag near the scroller's edge", () => {
+  it("aims again at the header a pointer held still comes over as the scroll moves it", () => {
+    const { header, scroll } = dragNameToTheEdge();
+    expect(header("age").dataset.dropSide).toBeDefined();
+
+    // The scroll of the next frame brings Note under the pointer, which has not moved.
+    stubHitTest(header("note"));
+    runFrames(2);
+
+    expect(scroll.scrollLeft()).toBeGreaterThan(0);
+    expect(header("note").dataset.dropSide).toBeDefined();
+    expect(header("age").dataset.dropSide).toBeUndefined();
+    fireEvent.pointerUp(document);
+  });
+
+  it("scrolls along the center zone alone: a pinned zone stands still over the scroll", () => {
+    const { scroll } = dragNameToTheEdge({ defaultColumnPinning: { start: ["name", "age"], end: [] } });
+
+    runFrames(4);
+
+    expect(scroll.scrollLeft()).toBe(0);
+    fireEvent.pointerUp(document);
+  });
+
+  it.each([
+    ["a drop", () => fireEvent.pointerUp(document)],
+    ["Escape", () => fireEvent.keyDown(document, { key: "Escape" })],
+    ["pointercancel", () => fireEvent.pointerCancel(document)]
+  ])("stops scrolling once %s ends the drag", (_end, end) => {
+    const { scroll } = dragNameToTheEdge();
+
+    runFrames(1);
+    end();
+    const scrolledTo = scroll.scrollLeft();
+    runFrames(4);
+    fireEvent.pointerUp(document);
+
+    expect(scrolledTo).toBeGreaterThan(0);
+    expect(scroll.scrollLeft()).toBe(scrolledTo);
   });
 });
 

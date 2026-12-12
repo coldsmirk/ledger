@@ -36,8 +36,6 @@ if (typeof HTMLElement !== "undefined") {
 if (typeof Element !== "undefined") {
   Document.prototype.elementFromPoint = () => null;
   Element.prototype.setPointerCapture = vi.fn();
-  Element.prototype.releasePointerCapture = vi.fn();
-  Element.prototype.hasPointerCapture = vi.fn(() => false);
   Element.prototype.getAnimations = () => [];
   Document.prototype.getAnimations = () => [];
 }

@@ -1,16 +1,17 @@
 /**
  * The columns panel's drag (docs/columns.md#the-columns-panel): a column moved along the
- * orderable columns of its zone as a dnd-kit sortable list, the page held and the move spoken as
- * every ledger drag is (`drag.ts`, `drag-announcements.tsx`), and the drop committed as the
- * header's is (`reorderColumnWithinZone`).
+ * orderable columns of its zone as a dnd-kit sortable list, the page held and the move narrated as
+ * every ledger drag is (`drag-preset.ts`, `drag-page-hold.ts`, `reorder-narration.ts`), and the
+ * drop committed as the header's is (`reorderColumnWithinZone`).
  */
 import type { DragEndEvent, DragOverEvent, DragStartEvent } from "@dnd-kit/react";
 import type { RowData } from "@tanstack/react-table";
 
 import type { ColumnDropTarget, ColumnZone } from "./column-order";
-import type { DragPlugins, DragSensors } from "./drag";
-import type { DragAnnouncer, ReorderNarration } from "./drag-announcements";
-import type { ResolvedDataTableLabels } from "./labels";
+import type { DragAnnouncer } from "./drag-announcer";
+import type { DragPlugins, DragSensors } from "./drag-preset";
+import type { DataTableLabels } from "./labels";
+import type { ReorderNarration } from "./reorder-narration";
 import type { Column, TableInstance } from "./types";
 
 import { arrayMove } from "@dnd-kit/helpers";
@@ -20,8 +21,11 @@ import { useEffect, useId, useMemo, useRef } from "react";
 
 import { columnHeaderText } from "./build-columns";
 import { reorderColumnWithinZone } from "./column-order";
-import { holdPageForDrag, SORTABLE_DRAG_SENSORS, sortableDragPlugins } from "./drag";
-import { narrateReorder, useDragAnnouncer } from "./drag-announcements";
+import { useDragAnnouncer } from "./drag-announcer";
+import { holdPageForDrag } from "./drag-page-hold";
+import { SORTABLE_DRAG_SENSORS, sortableDragPlugins } from "./drag-preset";
+import { narrateReorder } from "./reorder-narration";
+import { useEventCallback } from "./utils";
 
 /**
  * A zone's columns that move by dragging, in display order — the list one drag moves along.
@@ -86,30 +90,51 @@ function settledOrder(drag: PanelDrag, event: DragEndEvent): string[] {
     : drag.shown;
 }
 
+/**
+ * The Escape that gave a drag up goes no further than where dnd-kit's sensor took it — for a
+ * keyboard drag, the document — so the panel's own popover, which closes on any Escape inside it,
+ * and any host below never see it.
+ */
+function stopEscapeOfDrag(nativeEvent: Event | undefined): void {
+  if (nativeEvent instanceof KeyboardEvent && nativeEvent.key === "Escape") {
+    nativeEvent.stopPropagation();
+  }
+}
+
+/**
+ * The panel's drag. `onDraggingChange` is told as a drag begins and ends: the popover a panel
+ * opens in keeps Escape for the drag meanwhile, which a pointer drag's sensor takes only after the
+ * popover has seen it.
+ */
 export function useColumnsPanelDrag<TData extends RowData>(
   table: TableInstance<TData>,
-  labels: ResolvedDataTableLabels,
-  zones: Array<OrderableZone<TData>>
+  labels: Required<DataTableLabels>,
+  zones: Array<OrderableZone<TData>>,
+  onDraggingChange?: (dragging: boolean) => void
 ): ColumnsPanelDrag {
   const announcer = useDragAnnouncer();
   const instructionsId = useId();
   const nonce = useMantineStyleNonce()?.();
   const plugins = useMemo(() => sortableDragPlugins(nonce), [nonce]);
   const drag = useRef<PanelDrag | null>(null);
+  const tellDragging = useEventCallback(onDraggingChange);
 
-  const end = () => {
+  const end = useEventCallback(() => {
     const ended = drag.current;
     drag.current = null;
-    ended?.releasePage();
+
+    if (ended) {
+      ended.releasePage();
+      tellDragging(false);
+    }
 
     return ended;
-  };
+  });
 
   // A panel closed mid-drag (its popover, say) lets the page go.
   useEffect(() => () => {
-    drag.current?.releasePage();
-    drag.current = null;
-  }, []);
+    end();
+  }, [end]);
 
   const onDragStart = (event: DragStartEvent) => {
     const columnId = String(event.operation.source?.id);
@@ -138,6 +163,7 @@ export function useColumnsPanelDrag<TData extends RowData>(
       releasePage: holdPageForDrag()
     };
     drag.current.narration.lifted();
+    tellDragging(true);
   };
 
   const onDragOver = (event: DragOverEvent) => {
@@ -167,7 +193,8 @@ export function useColumnsPanelDrag<TData extends RowData>(
     }
 
     if (event.canceled) {
-      ended.narration.cancelled();
+      stopEscapeOfDrag(event.nativeEvent);
+      ended.narration.canceled();
 
       return;
     }

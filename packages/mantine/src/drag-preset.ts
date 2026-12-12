@@ -1,7 +1,7 @@
 /**
- * How every ledger drag behaves alike — the columns panel, the row handles, and the header
+ * The preset every ledger drag is built on — the columns panel, the row handles, and the header
  * (docs/accessibility.md#keyboard): what turns a press into a drag, which of dnd-kit's plugins run
- * beside it, how its siblings slide, and the page held still while it runs.
+ * beside it, and how its siblings slide.
  */
 import type { SortableTransition } from "@dnd-kit/dom/sortable";
 import type { DragDropProvider } from "@dnd-kit/react";
@@ -59,7 +59,7 @@ export const SORTABLE_DRAG_SENSORS: DragSensors = [...POINTER_DRAG_SENSORS, Keyb
 
 /**
  * A row drag scrolls near the viewport's edges and nothing more: ledger draws the row's ghost
- * and speaks the drag itself, and holds the page through `holdPageForDrag`.
+ * speaks the drag, and holds the page (`drag-page-hold.ts`) itself.
  */
 export const ROW_DRAG_PLUGINS: DragPlugins = [AutoScroller];
 
@@ -67,7 +67,7 @@ export const ROW_DRAG_PLUGINS: DragPlugins = [AutoScroller];
  * A sortable list's plugins: edge scrolling, and `Feedback`, which carries the lifted item under
  * the pointer through the one positioning sheet dnd-kit's `StyleInjector` adds for a drag's
  * length — stamped with Mantine's style nonce. dnd-kit's `Accessibility` stays out (ledger speaks
- * the drag through `labels`), and so do `Cursor` and `PreventSelection` (`holdPageForDrag`).
+ * the drag through `labels`), and so do `Cursor` and `PreventSelection` (`drag-page-hold.ts`).
  */
 export function sortableDragPlugins(nonce: string | undefined): DragPlugins {
   return [AutoScroller, Feedback, StyleInjector.configure(nonce === undefined ? {} : { nonce })];
@@ -82,23 +82,3 @@ export const SORTABLE_TRANSITION: SortableTransition = Object.freeze({
   easing: "cubic-bezier(0.25, 1, 0.5, 1)",
   idle: false
 });
-
-function clearSelection(): void {
-  document.getSelection()?.removeAllRanges();
-}
-
-/**
- * Holds the page while a drag runs: `body[data-ledger-dragging]` keeps the grabbing cursor and
- * leaves text unselectable (`styles.css`), and any selection the press began is cleared. No
- * `<style>` comes or goes. The returned release ends the hold.
- */
-export function holdPageForDrag(): () => void {
-  document.body.dataset.ledgerDragging = "";
-  clearSelection();
-  document.addEventListener("selectionchange", clearSelection, { capture: true });
-
-  return () => {
-    document.removeEventListener("selectionchange", clearSelection, { capture: true });
-    delete document.body.dataset.ledgerDragging;
-  };
-}

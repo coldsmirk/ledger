@@ -3,34 +3,36 @@
  * ledger's own pointer session rather than dnd-kit's: the body scroller the drag must scroll is no
  * ancestor of the header (the regions are synced tables), so dnd-kit's `AutoScroller` cannot
  * reach it, and its drop is an edge across a fixed-layout table with sticky pinned columns, not a
- * list sort. It starts, holds the page and speaks as every ledger drag does (`drag.ts`,
- * `drag-announcements.tsx`): a mouse or pen press becomes a drag past the house threshold, so the
- * sortable header label keeps its click, and a touch after the hold; the release of a drag
- * swallows the click it produces, and no later one; Escape gives the drag up while the press goes
- * on, pointercancel ends it, and a mid-drag unmount releases everything it holds.
+ * list sort. It starts, holds the page and speaks as every ledger drag does (`drag-preset.ts`,
+ * `drag-page-hold.ts`, `reorder-narration.ts`): a mouse or pen press becomes a drag past the house
+ * threshold, so the sortable header label keeps its click, and a touch after the hold; the release
+ * of a drag swallows the click it produces, and no later one; Escape gives the drag up while the
+ * press goes on, pointercancel ends it, and a mid-drag unmount releases everything it holds.
  */
 import type { RowData } from "@tanstack/react-table";
 import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 
 import type { ColumnDropTarget, ColumnZone } from "./column-order";
-import type { ReorderNarration } from "./drag-announcements";
-import type { ResolvedDataTableLabels } from "./labels";
-import type { TableInstance } from "./types";
+import type { DataTableLabels } from "./labels";
+import type { ReorderNarration } from "./reorder-narration";
+import type { Column, TableInstance } from "./types";
 
 import { useEffect, useRef, useState } from "react";
 
-import { columnHeaderText } from "./build-columns";
+import { columnHeaderText, isColumnOrderable } from "./build-columns";
 import {
   getColumnZone,
-  getOrderableZoneIds,
+  getOrderableZoneColumns,
   isColumnIdOrderable,
   isColumnOrderingEnabled,
-  moveColumnBeside,
+  isColumnOrderingRefused,
   reorderColumnWithinZone
 } from "./column-order";
-import { DRAG_DISTANCE_PX, holdPageForDrag, TOUCH_HOLD_MS, TOUCH_HOLD_TOLERANCE_PX } from "./drag";
-import { narrateReorder } from "./drag-announcements";
+import { holdPageForDrag } from "./drag-page-hold";
+import { DRAG_DISTANCE_PX, TOUCH_HOLD_MS, TOUCH_HOLD_TOLERANCE_PX } from "./drag-preset";
 import { warnOnce } from "./env";
+import { landingIndex } from "./reorder-landing";
+import { narrateReorder } from "./reorder-narration";
 
 export interface ColumnDragState {
   draggedId: string | null;
@@ -50,7 +52,7 @@ export interface ColumnReorder {
 }
 
 export interface ColumnReorderOptions {
-  labels: ResolvedDataTableLabels;
+  labels: Required<DataTableLabels>;
   /**
    * Writes the table's polite live region, shared with the row drag.
    */
@@ -116,6 +118,11 @@ function preventTouchScroll(touch: TouchEvent): void {
   touch.preventDefault();
 }
 
+interface Point {
+  x: number;
+  y: number;
+}
+
 /**
  * The header edge under the pointer a drag of `columnId` would drop at: an orderable column of the
  * same zone, before or after it by the half the pointer is over. `before`/`after` are logical, like
@@ -125,9 +132,9 @@ function dropTargetAt<TData extends RowData>(
   table: TableInstance<TData>,
   columnId: string,
   zone: ColumnZone,
-  { clientX, clientY }: PointerEvent
+  pointer: Point
 ): ColumnDropTarget | null {
-  const headerCell = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>("[data-ledger-column-id]");
+  const headerCell = document.elementFromPoint(pointer.x, pointer.y)?.closest<HTMLElement>("[data-ledger-column-id]");
   const targetId = headerCell?.dataset.ledgerColumnId;
 
   if (
@@ -142,7 +149,7 @@ function dropTargetAt<TData extends RowData>(
 
   const rect = headerCell.getBoundingClientRect();
   const rtl = getComputedStyle(headerCell).direction === "rtl";
-  const inLeftHalf = clientX < rect.left + rect.width / 2;
+  const inLeftHalf = pointer.x < rect.left + rect.width / 2;
 
   return { id: targetId, side: inLeftHalf === rtl ? "after" : "before" };
 }
@@ -150,7 +157,7 @@ function dropTargetAt<TData extends RowData>(
 interface HeaderPressInput<TData extends RowData> {
   table: TableInstance<TData>;
   options: ColumnReorderOptions;
-  columnId: string;
+  column: Column<TData, unknown>;
   zone: ColumnZone;
   event: ReactPointerEvent<HTMLElement>;
   show: (state: ColumnDragState) => void;
@@ -163,9 +170,17 @@ interface HeaderPressInput<TData extends RowData> {
 interface HeaderPress<TData extends RowData> extends Omit<HeaderPressInput<TData>, "event"> {
   pointerId: number;
   touch: boolean;
-  start: { x: number; y: number };
-  lastX: number;
-  orderableIds: string[];
+  start: Point;
+  /**
+   * Where the pointer last was: a pointer held still near the scroller's edge stays over whatever
+   * the scroll brings under it.
+   */
+  pointer: Point;
+  /**
+   * The zone's orderable columns shown, in display order: the list the drag says its place of
+   * how many in. Hidden ones keep their slots in the order a drop edits (`reorderColumnWithinZone`).
+   */
+  shownIds: string[];
   fromIndex: number;
   narration: ReorderNarration;
   started: boolean;
@@ -177,6 +192,10 @@ interface HeaderPress<TData extends RowData> extends Omit<HeaderPressInput<TData
   target: ColumnDropTarget | null;
   releasePage: (() => void) | null;
   scrollFrame: number | null;
+  /**
+   * The last frame moved the scroller, so the header has moved under the pointer since.
+   */
+  scrolled: boolean;
   touchHold: ReturnType<typeof setTimeout> | null;
   listeners: {
     pointermove: (event: PointerEvent) => void;
@@ -187,12 +206,12 @@ interface HeaderPress<TData extends RowData> extends Omit<HeaderPressInput<TData
 }
 
 /**
- * Where the dragged column would land among its zone's orderable columns.
+ * Where the dragged column would land among its zone's orderable columns shown.
  */
 function landing<TData extends RowData>(press: HeaderPress<TData>): number {
   return press.target === null
     ? press.fromIndex
-    : moveColumnBeside(press.orderableIds, press.columnId, press.target).indexOf(press.columnId);
+    : landingIndex(press.fromIndex, press.shownIds.indexOf(press.target.id), press.target.side);
 }
 
 function stopHolding<TData extends RowData>(press: HeaderPress<TData>): void {
@@ -206,15 +225,44 @@ function stopHolding<TData extends RowData>(press: HeaderPress<TData>): void {
   document.removeEventListener("touchmove", preventTouchScroll);
 }
 
-function scrollNearEdge<TData extends RowData>(press: HeaderPress<TData>): void {
+/**
+ * Takes the edge under the pointer as the drop target, showing and saying it where it changed.
+ */
+function aim<TData extends RowData>(press: HeaderPress<TData>): void {
+  const { target } = press;
+  press.target = dropTargetAt(press.table, press.column.id, press.zone, press.pointer);
+  press.narration.movedTo(landing(press));
+
+  if (press.target?.id !== target?.id || press.target?.side !== target?.side) {
+    press.show({
+      draggedId: press.column.id,
+      targetId: press.target?.id ?? null,
+      side: press.target?.side ?? null
+    });
+  }
+}
+
+/**
+ * One frame of a center-zone drag. The header has followed the body's last scroll by now (it is
+ * mirrored in the scroll event, which runs before the frame), so a pointer held still is aimed
+ * again at what came under it; then the scroller moves on toward the edge the pointer is near.
+ */
+function followEdge<TData extends RowData>(press: HeaderPress<TData>): void {
+  if (press.scrolled) {
+    aim(press);
+  }
+
   const viewport = press.options.scrollViewportRef.current;
+  press.scrolled = false;
 
   if (viewport && viewport.scrollWidth > viewport.clientWidth) {
     const { left, right } = viewport.getBoundingClientRect();
-    viewport.scrollLeft += edgeScrollStep(press.lastX, left, right);
+    const scrolledFrom = viewport.scrollLeft;
+    viewport.scrollLeft += edgeScrollStep(press.pointer.x, left, right);
+    press.scrolled = viewport.scrollLeft !== scrolledFrom;
   }
 
-  press.scrollFrame = requestAnimationFrame(() => scrollNearEdge(press));
+  press.scrollFrame = requestAnimationFrame(() => followEdge(press));
 }
 
 function activate<TData extends RowData>(press: HeaderPress<TData>): void {
@@ -222,7 +270,7 @@ function activate<TData extends RowData>(press: HeaderPress<TData>): void {
   press.releasePage = holdPageForDrag();
   press.narration.lifted();
   press.show({
-    draggedId: press.columnId,
+    draggedId: press.column.id,
     targetId: null,
     side: null
   });
@@ -233,7 +281,7 @@ function activate<TData extends RowData>(press: HeaderPress<TData>): void {
 
   // Pinned zones are sticky: only the center moves under the scroller.
   if (press.zone === "center") {
-    press.scrollFrame = requestAnimationFrame(() => scrollNearEdge(press));
+    press.scrollFrame = requestAnimationFrame(() => followEdge(press));
   }
 }
 
@@ -242,7 +290,7 @@ function movePress<TData extends RowData>(press: HeaderPress<TData>, move: Point
     return;
   }
 
-  press.lastX = move.clientX;
+  press.pointer = { x: move.clientX, y: move.clientY };
 
   if (!press.started) {
     if (press.touch) {
@@ -261,17 +309,7 @@ function movePress<TData extends RowData>(press: HeaderPress<TData>, move: Point
     activate(press);
   }
 
-  const { target } = press;
-  press.target = dropTargetAt(press.table, press.columnId, press.zone, move);
-  press.narration.movedTo(landing(press));
-
-  if (press.target?.id !== target?.id || press.target?.side !== target?.side) {
-    press.show({
-      draggedId: press.columnId,
-      targetId: press.target?.id ?? null,
-      side: press.target?.side ?? null
-    });
-  }
+  aim(press);
 }
 
 function giveUp<TData extends RowData>(press: HeaderPress<TData>): void {
@@ -284,7 +322,7 @@ function giveUp<TData extends RowData>(press: HeaderPress<TData>): void {
   stopHolding(press);
 
   if (press.started) {
-    press.narration.cancelled();
+    press.narration.canceled();
   }
 
   press.show(IDLE);
@@ -310,13 +348,13 @@ function endPress<TData extends RowData>(press: HeaderPress<TData>, released: bo
   }
 
   if (!released) {
-    press.narration.cancelled();
+    press.narration.canceled();
 
     return;
   }
 
   if (press.target) {
-    reorderColumnWithinZone(press.table, press.columnId, press.target);
+    reorderColumnWithinZone(press.table, press.column.id, press.target);
   }
 
   press.narration.dropped(landing(press));
@@ -341,29 +379,32 @@ function releasePress<TData extends RowData>(press: HeaderPress<TData>): void {
  * Starts tracking a press, and answers the release the hook calls should it unmount first.
  */
 function pressHeader<TData extends RowData>({ event, ...input }: HeaderPressInput<TData>): () => void {
-  const orderableIds = getOrderableZoneIds(input.table, input.zone);
-  const fromIndex = orderableIds.indexOf(input.columnId);
-  const column = input.table.getColumn(input.columnId);
+  const shownIds = getOrderableZoneColumns(input.table, input.zone)
+    .filter(column => column.getIsVisible())
+    .map(column => column.id);
+  const fromIndex = shownIds.indexOf(input.column.id);
+  const start = { x: event.clientX, y: event.clientY };
   const press: HeaderPress<TData> = {
     ...input,
     pointerId: event.pointerId,
     touch: event.pointerType === "touch",
-    start: { x: event.clientX, y: event.clientY },
-    lastX: event.clientX,
-    orderableIds,
+    start,
+    pointer: start,
+    shownIds,
     fromIndex,
     narration: narrateReorder({
       labels: input.options.labels,
       announce: input.options.announce,
-      item: column ? columnHeaderText(column) : input.columnId,
+      item: columnHeaderText(input.column),
       fromIndex,
-      count: orderableIds.length
+      count: shownIds.length
     }),
     started: false,
     abandoned: false,
     target: null,
     releasePage: null,
     scrollFrame: null,
+    scrolled: false,
     touchHold: null,
     listeners: {
       pointermove: move => movePress(press, move),
@@ -412,7 +453,7 @@ export function useColumnReorder<TData extends RowData>(
     press.current?.();
   }, []);
 
-  if (table.options.meta?.ledger?.enableColumnOrdering === true && table.getHeaderGroups().length > 1) {
+  if (isColumnOrderingRefused(table)) {
     warnOnce(
       "reorder-grouped-headers",
       "enableColumnOrdering is ignored for tables with header groups — sibling order inside a group is ambiguous."
@@ -422,9 +463,10 @@ export function useColumnReorder<TData extends RowData>(
   const enabled = isColumnOrderingEnabled(table);
 
   const getHeaderProps: ColumnReorder["getHeaderProps"] = columnId => {
+    const column = table.getColumn(columnId);
     const zone = getColumnZone(table, columnId);
 
-    if (!enabled || zone === null || !isColumnIdOrderable(table, columnId)) {
+    if (!enabled || !column || zone === null || !isColumnOrderable(column)) {
       return {};
     }
 
@@ -441,7 +483,7 @@ export function useColumnReorder<TData extends RowData>(
         press.current = pressHeader({
           table,
           options,
-          columnId,
+          column,
           zone,
           event,
           show: setDrag,

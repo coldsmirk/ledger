@@ -3,14 +3,14 @@ import type { Row } from "./types";
 import { describe, expect, it } from "vitest";
 
 import { defaultLabels } from "./labels";
-import { landingIndex, rowDragSpeech } from "./row-drag-speech";
+import { narrateRowDrag } from "./row-drag-narration";
 
 interface Item {
   name: string;
 }
 
 /**
- * Rows as the speech reads them — an id, an index in `data`, a name — starting at `firstIndex`,
+ * Rows as the narration reads them — an id, an index in `data`, a name — starting at `firstIndex`,
  * as a second page's rows do.
  */
 function rowsFrom(firstIndex: number, names: string[]): Array<Row<Item>> {
@@ -21,9 +21,9 @@ function rowsFrom(firstIndex: number, names: string[]): Array<Row<Item>> {
   } as unknown as Row<Item>));
 }
 
-function speak(mode: "flat" | "tree", rows: Array<Row<Item>>, lifted: Row<Item>) {
+function narrate(mode: "flat" | "tree", rows: Array<Row<Item>>, lifted: Row<Item>) {
   const said: string[] = [];
-  const speech = rowDragSpeech({
+  const narration = narrateRowDrag({
     mode,
     labels: defaultLabels,
     announce: message => {
@@ -34,29 +34,17 @@ function speak(mode: "flat" | "tree", rows: Array<Row<Item>>, lifted: Row<Item>)
     nameRow: row => row.original.name
   });
 
-  return { said, speech };
+  return { said, narration };
 }
 
-describe("landingIndex", () => {
-  it.each([
-    [0, 1, "after", 1],
-    [0, 2, "before", 1],
-    [2, 0, "before", 0],
-    [2, 0, "after", 1],
-    [1, 1, "after", 1]
-  ] as const)("lands an item from %i dropped beside %i on its %s side at %i", (from, target, side, expected) => {
-    expect(landingIndex(from, target, side)).toBe(expected);
-  });
-});
-
-describe("rowDragSpeech", () => {
+describe("narrateRowDrag", () => {
   it("counts a flat row's place among the rows shown, not its index in data", () => {
     const rows = rowsFrom(10, ["Mouse", "Projector", "Webcam"]);
-    const { said, speech } = speak("flat", rows, rows[0] as Row<Item>);
+    const { said, narration } = narrate("flat", rows, rows[0] as Row<Item>);
 
-    speech.lifted();
-    speech.targeted({ rowId: "Webcam", side: "after" });
-    speech.dropped();
+    narration.lifted();
+    narration.targeted({ rowId: "Webcam", side: "after" });
+    narration.dropped();
 
     expect(said).toEqual([
       "Mouse lifted, position 1 of 3",
@@ -67,27 +55,27 @@ describe("rowDragSpeech", () => {
 
   it("says a flat row dropped without a target at the place it was lifted from", () => {
     const rows = rowsFrom(0, ["Mouse", "Projector", "Webcam"]);
-    const { said, speech } = speak("flat", rows, rows[1] as Row<Item>);
+    const { said, narration } = narrate("flat", rows, rows[1] as Row<Item>);
 
-    speech.targeted({ rowId: "Webcam", side: "after" });
-    speech.targeted(null);
-    speech.dropped();
+    narration.targeted({ rowId: "Webcam", side: "after" });
+    narration.targeted(null);
+    narration.dropped();
 
     expect(said.at(-1)).toBe("Projector dropped at position 2 of 3");
   });
 
   it("says a tree row's move beside or inside the row it would land by", () => {
     const rows = rowsFrom(0, ["Medicine", "Cardiology", "Surgery"]);
-    const { said, speech } = speak("tree", rows, rows[1] as Row<Item>);
+    const { said, narration } = narrate("tree", rows, rows[1] as Row<Item>);
 
-    speech.lifted();
-    speech.targeted({ rowId: "Surgery", side: "inside" });
-    speech.targeted({ rowId: null, side: "inside" });
-    speech.targeted(null);
-    speech.cancelled();
+    narration.lifted();
+    narration.targeted({ rowId: "Surgery", side: "inside" });
+    narration.targeted({ rowId: null, side: "inside" });
+    narration.targeted(null);
+    narration.canceled();
 
     expect(said).toEqual([
-      defaultLabels.rowReorderLifted("Cardiology"),
+      "Cardiology lifted",
       "Inside Surgery",
       "Move to top level",
       "Reorder canceled"

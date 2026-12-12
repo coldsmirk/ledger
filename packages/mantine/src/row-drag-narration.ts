@@ -4,42 +4,26 @@
  */
 import type { RowData } from "@tanstack/react-table";
 
-import type { ResolvedDataTableLabels } from "./labels";
-import type { DataTableTreeDropPosition, Row } from "./types";
+import type { DataTableLabels } from "./labels";
+import type { RowReorderTarget } from "./row-order";
+import type { Row } from "./types";
 
-import { narrateReorder } from "./drag-announcements";
-
-/**
- * Where a row would drop: beside or inside the row of `rowId`, or at the top level (`null`).
- */
-export interface RowReorderTarget {
-  rowId: string | null;
-  side: DataTableTreeDropPosition;
-}
+import { landingIndex } from "./reorder-landing";
+import { narrateReorder } from "./reorder-narration";
 
 /**
- * The place an item taken from `fromIndex` lands at once dropped `side` of the item at
- * `targetIndex`, both counted in the list it was taken from (`arrayMove` semantics).
+ * One row drag, narrated: each step says what changed, and the drop says where the row settled.
  */
-export function landingIndex(fromIndex: number, targetIndex: number, side: "before" | "after"): number {
-  const raw = targetIndex + (side === "after" ? 1 : 0);
-
-  return raw > fromIndex ? raw - 1 : raw;
-}
-
-/**
- * One row drag, spoken: each step says what changed, and the drop says where the row settled.
- */
-export interface RowDragSpeech {
+export interface RowDragNarration {
   lifted: () => void;
   targeted: (target: RowReorderTarget | null) => void;
   dropped: () => void;
-  cancelled: () => void;
+  canceled: () => void;
 }
 
-export interface RowDragSpeechInput<TData extends RowData> {
+export interface RowDragNarrationInput<TData extends RowData> {
   mode: "flat" | "tree";
-  labels: ResolvedDataTableLabels;
+  labels: Required<DataTableLabels>;
   announce: (message: string) => void;
   row: Row<TData>;
   /**
@@ -49,17 +33,17 @@ export interface RowDragSpeechInput<TData extends RowData> {
   nameRow: (row: Row<TData>) => string;
 }
 
-export function rowDragSpeech<TData extends RowData>(input: RowDragSpeechInput<TData>): RowDragSpeech {
-  return input.mode === "tree" ? treeRowDragSpeech(input) : flatRowDragSpeech(input);
+export function narrateRowDrag<TData extends RowData>(input: RowDragNarrationInput<TData>): RowDragNarration {
+  return input.mode === "tree" ? narrateTreeRowDrag(input) : narrateFlatRowDrag(input);
 }
 
-function flatRowDragSpeech<TData extends RowData>({
+function narrateFlatRowDrag<TData extends RowData>({
   labels,
   announce,
   row,
   rows,
   nameRow
-}: RowDragSpeechInput<TData>): RowDragSpeech {
+}: RowDragNarrationInput<TData>): RowDragNarration {
   const fromIndex = rows.findIndex(candidate => candidate.id === row.id);
   const narration = narrateReorder({
     labels,
@@ -86,17 +70,17 @@ function flatRowDragSpeech<TData extends RowData>({
       narration.movedTo(landing);
     },
     dropped: () => narration.dropped(landing),
-    cancelled: narration.cancelled
+    canceled: narration.canceled
   };
 }
 
-function treeRowDragSpeech<TData extends RowData>({
+function narrateTreeRowDrag<TData extends RowData>({
   labels,
   announce,
   row,
   rows,
   nameRow
-}: RowDragSpeechInput<TData>): RowDragSpeech {
+}: RowDragNarrationInput<TData>): RowDragNarration {
   const name = nameRow(row);
 
   return {
@@ -119,6 +103,6 @@ function treeRowDragSpeech<TData extends RowData>({
       }
     },
     dropped: () => announce(labels.rowReorderDropped(name)),
-    cancelled: () => announce(labels.rowReorderCanceled)
+    canceled: () => announce(labels.rowReorderCanceled)
   };
 }

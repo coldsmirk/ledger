@@ -179,10 +179,11 @@ export interface DataTableLabels {
    */
   rowOrderingUnavailable: string;
   /**
-   * Announced when a drag lifts a row of a tree (`getSubRows`). A tree's move is said relative to
-   * the row it lands beside or inside, never as a place of how many, so a tree speaks these four
-   * keys where a flat table speaks `reorderLifted` / `reorderMoved` / `reorderDropped` /
-   * `reorderCanceled`.
+   * Announced when a drag lifts a row of a tree (`getSubRows`), naming the row alone: the keys
+   * that move it are `reorderInstructions`' to say, described onto the handle. A tree's move is
+   * said relative to the row it lands beside or inside, never as a place of how many, so a tree
+   * speaks these four keys where a flat table speaks `reorderLifted` / `reorderMoved` /
+   * `reorderDropped` / `reorderCanceled`.
    */
   rowReorderLifted: (row: string) => string;
   /**
@@ -201,11 +202,6 @@ export interface DataTableLabels {
   rowReorderDropped: (row: string) => string;
   rowReorderCanceled: string;
 }
-
-/**
- * The labels a component reads: every key present, the optional ones filled from `defaultLabels`.
- */
-export type ResolvedDataTableLabels = Required<DataTableLabels>;
 
 export const defaultLabels: Required<DataTableLabels> = {
   paginationSummary: (from, to, total) => `${from}–${to} of ${total}`,
@@ -283,7 +279,7 @@ export const defaultLabels: Required<DataTableLabels> = {
 
   reorderRow: "Drag to reorder row",
   rowOrderingUnavailable: "Clear sorting, filters, and grouping to reorder rows",
-  rowReorderLifted: row => `${row} lifted — use the arrow keys to move, space to drop, escape to cancel`,
+  rowReorderLifted: row => `${row} lifted`,
   rowReorderTarget: (row, side) => side === "before"
     ? `Before ${row}`
     : side === "inside"
@@ -294,6 +290,9 @@ export const defaultLabels: Required<DataTableLabels> = {
   rowReorderCanceled: "Reorder canceled"
 };
 
-export function resolveLabels(labels: Partial<DataTableLabels> | undefined): ResolvedDataTableLabels {
+/**
+ * The labels a component reads: every key present, the optional ones filled from `defaultLabels`.
+ */
+export function resolveLabels(labels: Partial<DataTableLabels> | undefined): Required<DataTableLabels> {
   return labels ? { ...defaultLabels, ...labels } : defaultLabels;
 }

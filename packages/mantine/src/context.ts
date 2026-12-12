@@ -5,7 +5,7 @@ import type { KeyboardEvent, MouseEvent } from "react";
 import type { DataTableFactory } from "./data-table";
 import type { DataTableElementProps } from "./element-props";
 import type { DataTableIcons } from "./icons";
-import type { ResolvedDataTableLabels } from "./labels";
+import type { DataTableLabels } from "./labels";
 import type { RowReorderKeyboard } from "./row-reorder";
 import type { HeaderGroup, Row } from "./types";
 import type { LedgerExpansionController, LedgerSelectionController } from "./use-row-commands";
@@ -32,7 +32,7 @@ export interface DataTableContextValue {
    */
   instanceId: string;
   getStyles: GetStylesApi<DataTableFactory>;
-  labels: ResolvedDataTableLabels;
+  labels: Required<DataTableLabels>;
   icons: DataTableIcons;
   /**
    * The table's `size` (docs/styling.md#size) — what every control drawn in the tree reads

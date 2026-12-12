@@ -62,7 +62,7 @@ import { isInternalColumn } from "./build-columns";
 import { isColumnOrderingEnabled } from "./column-order";
 import { DataTableColumnsPanel } from "./columns-panel";
 import { DataTableProvider } from "./context";
-import { DragInstructions, DragLiveRegion, useDragAnnouncer } from "./drag-announcements";
+import { DragInstructions, DragLiveRegion, useDragAnnouncer } from "./drag-announcer";
 import { mergeElementProps } from "./element-props";
 import { warnOnce } from "./env";
 import { resolveIcons } from "./icons";

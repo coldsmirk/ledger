@@ -1,7 +1,6 @@
-import { Accessibility, AutoScroller, Cursor, Feedback, PreventSelection } from "@dnd-kit/dom";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { holdPageForDrag, ROW_DRAG_PLUGINS, sortableDragPlugins } from "./drag";
+import { holdPageForDrag } from "./drag-page-hold";
 
 function selectText(): void {
   const text = document.createElement("p");
@@ -57,21 +56,5 @@ describe("holdPageForDrag", () => {
 
     expect(document.querySelectorAll("style")).toHaveLength(styles);
     release();
-  });
-});
-
-describe("dnd-kit's plugins beside a ledger drag", () => {
-  it("runs neither Cursor, PreventSelection nor Accessibility beside a sortable list", () => {
-    const plugins = sortableDragPlugins(undefined);
-
-    expect(plugins).toContain(Feedback);
-    expect(plugins).toContain(AutoScroller);
-    expect(plugins).not.toContain(Cursor);
-    expect(plugins).not.toContain(PreventSelection);
-    expect(plugins).not.toContain(Accessibility);
-  });
-
-  it("runs edge scrolling alone beside a row drag", () => {
-    expect(ROW_DRAG_PLUGINS).toEqual([AutoScroller]);
   });
 });

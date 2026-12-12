@@ -1,14 +1,7 @@
 import type { RowData } from "@tanstack/react-table";
 
+import type { RowReorderTarget } from "./row-order";
 import type { DataTableTreeDropPosition, DataTableTreeRowDrop, Row } from "./types";
-
-export interface TreeDropTarget {
-  /**
-   * Target row id, or `null` for the top-level root drop zone (`enableTreeRootDrop`).
-   */
-  rowId: string | null;
-  side: DataTableTreeDropPosition;
-}
 
 /**
  * True when `candidate` is nested strictly underneath the row with `ancestorId`.
@@ -143,8 +136,8 @@ function collectCandidateStops<TData extends RowData>(
   context: TreeStopContext<TData>,
   candidate: Row<TData>,
   skipRedundantAfter: boolean
-): TreeDropTarget[] {
-  const result: TreeDropTarget[] = [];
+): RowReorderTarget[] {
+  const result: RowReorderTarget[] = [];
 
   for (const side of context.sides) {
     if (side === "after" && skipRedundantAfter) {
@@ -165,7 +158,7 @@ function collectCandidateStops<TData extends RowData>(
  * below it (`anchorIndex ..< stops.length`).
  */
 export interface TreeKeyboardStops {
-  stops: TreeDropTarget[];
+  stops: RowReorderTarget[];
   anchorIndex: number;
 }
 
@@ -183,7 +176,7 @@ export function buildTreeKeyboardStops<TData extends RowData>(
     canDropTreeRow?: (drop: DataTableTreeRowDrop<TData>) => boolean;
   }
 ): TreeKeyboardStops {
-  const stops: TreeDropTarget[] = [];
+  const stops: RowReorderTarget[] = [];
 
   if (options.includeRoot && isTreeDropAllowed(source, null, "inside", rows, options.canDropTreeRow)) {
     stops.push({ rowId: null, side: "inside" });

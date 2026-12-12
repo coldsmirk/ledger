@@ -1,6 +1,6 @@
 import type { RowData } from "@tanstack/react-table";
 
-import type { TableInstance } from "./types";
+import type { Column, TableInstance } from "./types";
 
 import { isColumnOrderable, isInternalColumn } from "./build-columns";
 
@@ -61,7 +61,19 @@ export function getColumnZone<TData extends RowData>(table: TableInstance<TData>
  * a group is ambiguous.
  */
 export function isColumnOrderingEnabled<TData extends RowData>(table: TableInstance<TData>): boolean {
-  return table.options.meta?.ledger?.enableColumnOrdering === true && table.getHeaderGroups().length === 1;
+  return isColumnOrderingAsked(table) && table.getHeaderGroups().length === 1;
+}
+
+/**
+ * Whether `enableColumnOrdering` is asked of a table its header groups keep it off for — what the
+ * header drag warns of once in development.
+ */
+export function isColumnOrderingRefused<TData extends RowData>(table: TableInstance<TData>): boolean {
+  return isColumnOrderingAsked(table) && !isColumnOrderingEnabled(table);
+}
+
+function isColumnOrderingAsked<TData extends RowData>(table: TableInstance<TData>): boolean {
+  return table.options.meta?.ledger?.enableColumnOrdering === true;
 }
 
 export function isColumnIdOrderable<TData extends RowData>(table: TableInstance<TData>, columnId: string): boolean {
@@ -71,17 +83,28 @@ export function isColumnIdOrderable<TData extends RowData>(table: TableInstance<
 }
 
 /**
- * The ids of the columns of `zone` that can be dragged or dropped beside, in display order — the
- * list a header drag moves a column along, and says its place of how many in.
+ * The leaf columns of `zone` in display order, hidden ones included.
  */
-export function getOrderableZoneIds<TData extends RowData>(table: TableInstance<TData>, zone: ColumnZone): string[] {
-  const zoneColumns = zone === "start"
+export function getZoneLeafColumns<TData extends RowData>(
+  table: TableInstance<TData>,
+  zone: ColumnZone
+): Array<Column<TData, unknown>> {
+  return zone === "start"
     ? table.getStartLeafColumns()
     : zone === "end"
       ? table.getEndLeafColumns()
       : table.getCenterLeafColumns();
+}
 
-  return zoneColumns.filter(column => isColumnOrderable(column)).map(column => column.id);
+/**
+ * The columns of `zone` that can be dragged or dropped beside, in display order, hidden ones
+ * included: the list a reorder edits, and the one every drag of the zone moves along.
+ */
+export function getOrderableZoneColumns<TData extends RowData>(
+  table: TableInstance<TData>,
+  zone: ColumnZone
+): Array<Column<TData, unknown>> {
+  return getZoneLeafColumns(table, zone).filter(column => isColumnOrderable(column));
 }
 
 /**
@@ -133,25 +156,24 @@ export function reorderColumnWithinZone<TData extends RowData>(
     return false;
   }
 
-  if (zone === "center") {
-    const orderableCenterIds = getOrderableZoneIds(table, "center");
-    const nextOrderableCenterIds = moveColumnBeside(orderableCenterIds, columnId, target);
+  const orderableIds = getOrderableZoneColumns(table, zone).map(column => column.id);
+  const nextOrderableIds = moveColumnBeside(orderableIds, columnId, target);
 
-    table.setColumnOrder(applyCenterOrder(resolveColumnOrder(table), nextOrderableCenterIds));
+  if (zone === "center") {
+    table.setColumnOrder(applyCenterOrder(resolveColumnOrder(table), nextOrderableIds));
 
     return true;
   }
 
-  const startColumns = table.getStartLeafColumns().filter(column => !isInternalColumn(column.id));
-  const endColumns = table.getEndLeafColumns().filter(column => !isInternalColumn(column.id));
-  const zoneColumns = zone === "start" ? startColumns : endColumns;
-  const orderableZoneIds = zoneColumns.filter(column => isColumnOrderable(column)).map(column => column.id);
-  const nextOrderableZoneIds = moveColumnBeside(orderableZoneIds, columnId, target);
-  const nextZoneOrder = applyCenterOrder(zoneColumns.map(column => column.id), nextOrderableZoneIds);
+  // A pinned zone's order is its `columnPinning` array, which ledger's own columns are kept out of.
+  const pinnedIds = (pinned: "start" | "end") => getZoneLeafColumns(table, pinned)
+    .filter(column => !isInternalColumn(column.id))
+    .map(column => column.id);
+  const nextZoneOrder = applyCenterOrder(pinnedIds(zone), nextOrderableIds);
 
   table.setColumnPinning({
-    start: zone === "start" ? nextZoneOrder : startColumns.map(column => column.id),
-    end: zone === "end" ? nextZoneOrder : endColumns.map(column => column.id)
+    start: zone === "start" ? nextZoneOrder : pinnedIds("start"),
+    end: zone === "end" ? nextZoneOrder : pinnedIds("end")
   });
 
   return true;

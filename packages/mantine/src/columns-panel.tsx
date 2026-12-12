@@ -4,7 +4,7 @@ import type { CSSProperties, ReactElement } from "react";
 
 import type { ColumnZone } from "./column-order";
 import type { DataTableIcons } from "./icons";
-import type { DataTableLabels, ResolvedDataTableLabels } from "./labels";
+import type { DataTableLabels } from "./labels";
 import type { Column, TableInstance } from "./types";
 
 /**
@@ -41,12 +41,13 @@ import {
   VisuallyHidden
 } from "@mantine/core";
 import clsx from "clsx";
+import { useState } from "react";
 
-import { columnEnableResizing, columnHeaderText, isColumnOrderable, isInternalColumn, rawColumnSizing } from "./build-columns";
-import { isColumnOrderingEnabled } from "./column-order";
+import { columnEnableResizing, columnHeaderText, isInternalColumn, rawColumnSizing } from "./build-columns";
+import { getOrderableZoneColumns, getZoneLeafColumns, isColumnOrderingEnabled } from "./column-order";
 import { useColumnsPanelDrag } from "./columns-panel-drag";
-import { SORTABLE_TRANSITION } from "./drag";
-import { DragInstructions, DragLiveRegion } from "./drag-announcements";
+import { DragInstructions, DragLiveRegion } from "./drag-announcer";
+import { SORTABLE_TRANSITION } from "./drag-preset";
 import { resolveIcons } from "./icons";
 import { resolveLabels } from "./labels";
 import { MIN_TARGET_SIZE } from "./size";
@@ -72,7 +73,13 @@ export interface DataTableColumnsPanelProps<TData extends RowData> {
 interface ColumnsPanelZone<TData extends RowData> {
   id: ColumnZone;
   columns: Array<Column<TData, unknown>>;
+  /**
+   * The zone's listed columns a drag moves, in display order.
+   */
+  orderable: Array<Column<TData, unknown>>;
 }
+
+const COLUMN_ZONES: readonly ColumnZone[] = ["start", "center", "end"];
 
 /**
  * Leaf columns per zone — hidden ones included (bringing them back is what the panel is for) and
@@ -81,15 +88,15 @@ interface ColumnsPanelZone<TData extends RowData> {
  * `columnOrder`.
  */
 function resolveZones<TData extends RowData>(table: TableInstance<TData>): Array<ColumnsPanelZone<TData>> {
-  const listed = (columns: Array<Column<TData, unknown>>) => columns.filter(
-    column => !isInternalColumn(column.id) && column.columnDef.meta?.columnsPanel !== false
-  );
+  const listed = (column: Column<TData, unknown>) => !isInternalColumn(column.id) && column.columnDef.meta?.columnsPanel !== false;
 
-  return [
-    { id: "start", columns: listed(table.getStartLeafColumns()) },
-    { id: "center", columns: listed(table.getCenterLeafColumns()) },
-    { id: "end", columns: listed(table.getEndLeafColumns()) }
-  ];
+  return COLUMN_ZONES.map(zone => {
+    return {
+      id: zone,
+      columns: getZoneLeafColumns(table, zone).filter(column => listed(column)),
+      orderable: getOrderableZoneColumns(table, zone).filter(column => listed(column))
+    };
+  });
 }
 
 /**
@@ -109,7 +116,7 @@ const zoneCaptions = {
 
 interface ZoneCaptionProps {
   zone: keyof typeof zoneCaptions;
-  labels: ResolvedDataTableLabels;
+  labels: Required<DataTableLabels>;
   icons: DataTableIcons;
 }
 
@@ -180,6 +187,9 @@ export function DataTableColumnsPanel<TData extends RowData>(props: DataTableCol
     className,
     style
   } = useProps("DataTableColumnsPanel", columnsPanelDefaultProps, props);
+  // A drag's Escape gives the drag up and nothing more: a pointer drag's sensor takes the key only
+  // after the popover has seen it (a keyboard drag's goes no further than the document).
+  const [dragging, setDragging] = useState(false);
 
   const content = (
     <ColumnsPanelContent
@@ -188,6 +198,7 @@ export function DataTableColumnsPanel<TData extends RowData>(props: DataTableCol
       labels={resolveLabels(labels)}
       style={style}
       table={table}
+      onDraggingChange={setDragging}
     />
   );
 
@@ -199,7 +210,13 @@ export function DataTableColumnsPanel<TData extends RowData>(props: DataTableCol
   // the revealed toolbar — so the default never squeezes; `popoverProps` tunes it for column
   // sets that need less or titles that need more.
   return (
-    <Popover position="bottom-end" shadow="md" width={360} {...popoverProps}>
+    <Popover
+      position="bottom-end"
+      shadow="md"
+      width={360}
+      {...popoverProps}
+      closeOnEscape={!dragging && popoverProps?.closeOnEscape !== false}
+    >
       <Popover.Target>{children}</Popover.Target>
 
       {/* A dropdown grows without bound, so it gets a definite cap here and the panel's own list
@@ -213,10 +230,11 @@ export function DataTableColumnsPanel<TData extends RowData>(props: DataTableCol
 
 interface ColumnsPanelContentProps<TData extends RowData> {
   table: TableInstance<TData>;
-  labels: ResolvedDataTableLabels;
+  labels: Required<DataTableLabels>;
   icons: DataTableIcons;
   className?: string;
   style?: CSSProperties;
+  onDraggingChange: (dragging: boolean) => void;
 }
 
 /**
@@ -227,24 +245,18 @@ function renderZoneItems<TData extends RowData>(
   zone: ColumnsPanelZone<TData>,
   instructionsId: string | null,
   table: TableInstance<TData>,
-  labels: ResolvedDataTableLabels,
+  labels: Required<DataTableLabels>,
   icons: DataTableIcons
 ) {
-  const orderableCount = zone.columns.filter(column => isColumnOrderable(column)).length;
-  let sortableIndex = 0;
-
   return zone.columns.map(column => {
-    const itemOrderable = instructionsId !== null && isColumnOrderable(column);
+    const index = zone.orderable.findIndex(candidate => candidate.id === column.id);
 
-    if (itemOrderable) {
-      const index = sortableIndex;
-      sortableIndex += 1;
-
+    if (instructionsId !== null && index !== -1) {
       return (
         <SortableColumnsPanelItem
           key={column.id}
           column={column}
-          dragDisabled={orderableCount <= 1}
+          dragDisabled={zone.orderable.length <= 1}
           icons={icons}
           index={index}
           instructionsId={instructionsId}
@@ -272,15 +284,20 @@ function ColumnsPanelContent<TData extends RowData>({
   labels,
   icons,
   className,
-  style
+  style,
+  onDraggingChange
 }: ColumnsPanelContentProps<TData>) {
   const zones = resolveZones(table);
   // The header drag's own rule (`isColumnOrderingEnabled`); that hook carries the dev warning.
   const orderable = isColumnOrderingEnabled(table);
-  const orderableZones = zones.map(zone => {
-    return { zone: zone.id, columns: zone.columns.filter(column => isColumnOrderable(column)) };
-  });
-  const drag = useColumnsPanelDrag(table, labels, orderableZones);
+  const drag = useColumnsPanelDrag(
+    table,
+    labels,
+    zones.map(zone => {
+      return { zone: zone.id, columns: zone.orderable };
+    }),
+    onDraggingChange
+  );
 
   const handleReset = () => {
     // Exactly the layout set `persistState` persists by default (docs/state.md). Each reset
@@ -337,7 +354,7 @@ function ColumnsPanelContent<TData extends RowData>({
 interface SortableColumnsPanelItemProps<TData extends RowData> {
   column: Column<TData, unknown>;
   table: TableInstance<TData>;
-  labels: ResolvedDataTableLabels;
+  labels: Required<DataTableLabels>;
   icons: DataTableIcons;
   index: number;
   zone: ColumnZone;
@@ -377,7 +394,7 @@ function SortableColumnsPanelItem<TData extends RowData>({
       icons={icons}
       labels={labels}
       table={table}
-      dragging={{
+      sortable={{
         itemRef: ref,
         handleRef,
         isDragging,
@@ -392,7 +409,7 @@ function SortableColumnsPanelItem<TData extends RowData>({
  * What a row that sorts hands its content: its own element's ref, its grip's, and how the grip
  * drags.
  */
-interface ColumnsPanelItemDragging {
+interface ColumnsPanelItemSortable {
   itemRef: (element: HTMLElement | null) => void;
   handleRef: (element: HTMLElement | null) => void;
   isDragging: boolean;
@@ -406,12 +423,12 @@ interface ColumnsPanelItemDragging {
 interface ColumnsPanelItemContentProps<TData extends RowData> {
   column: Column<TData, unknown>;
   table: TableInstance<TData>;
-  labels: ResolvedDataTableLabels;
+  labels: Required<DataTableLabels>;
   icons: DataTableIcons;
   /**
    * Absent for a column that keeps its slot: it has no grip.
    */
-  dragging?: ColumnsPanelItemDragging;
+  sortable?: ColumnsPanelItemSortable;
 }
 
 function ColumnsPanelItemContent<TData extends RowData>({
@@ -419,7 +436,7 @@ function ColumnsPanelItemContent<TData extends RowData>({
   table,
   labels,
   icons,
-  dragging
+  sortable
 }: ColumnsPanelItemContentProps<TData>) {
   const title = columnHeaderText(column);
   const pinned = column.getIsPinned();
@@ -463,27 +480,30 @@ function ColumnsPanelItemContent<TData extends RowData>({
 
   return (
     <Group
-      ref={dragging?.itemRef}
+      ref={sortable?.itemRef}
       className="ledger-columns-panel-item"
-      data-dragging={dragging?.isDragging === true || undefined}
+      data-dragging={sortable?.isDragging === true || undefined}
       data-hidden={!column.getIsVisible() || undefined}
       gap="xs"
       wrap="nowrap"
     >
-      {dragging !== undefined && (
+      {sortable !== undefined && (
         <ActionIcon
-          ref={dragging.handleRef}
-          aria-describedby={dragging.disabled ? undefined : dragging.instructionsId}
-          aria-disabled={dragging.disabled || undefined}
+          ref={sortable.handleRef}
+          aria-describedby={sortable.disabled ? undefined : sortable.instructionsId}
+          aria-disabled={sortable.disabled || undefined}
           aria-label={labels.reorderColumn}
-          aria-pressed={dragging.isDragging || undefined}
+          aria-pressed={sortable.isDragging || undefined}
           aria-roledescription={labels.dragRoleDescription}
           className="ledger-columns-panel-handle"
           color="gray"
+          // Mantine's own mark (its Combobox target bears it while its list is open): a modal or a
+          // drawer the panel stands in leaves the Escape that gives a drag up to the drag.
+          data-mantine-stop-propagation={sortable.isDragging || undefined}
           size={MIN_TARGET_SIZE}
           // Inline: Mantine's button ships an unlayered `cursor: pointer`, which beats any
           // cursor the stylesheet's layer could give the grip (docs/styling.md).
-          style={{ cursor: dragging.disabled ? "default" : dragging.isDragging ? "grabbing" : "grab" }}
+          style={{ cursor: sortable.disabled ? "default" : sortable.isDragging ? "grabbing" : "grab" }}
           variant="subtle"
         >
           <icons.reorderColumn size={14} />

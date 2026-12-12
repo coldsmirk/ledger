@@ -85,13 +85,13 @@ export const zhCN: Required<DataTableLabels> = {
 
   reorderRow: "拖拽调整行顺序",
   rowOrderingUnavailable: "清除排序、筛选和分组后才能调整行顺序",
-  rowReorderLifted: row => `已拿起 ${row} —— 方向键移动，空格放下，Esc 取消`,
+  rowReorderLifted: row => `已拿起“${row}”`,
   rowReorderTarget: (row, side) => side === "before"
-    ? `${row} 之前`
+    ? `“${row}”之前`
     : side === "inside"
-      ? `移入 ${row}`
-      : `${row} 之后`,
+      ? `移入“${row}”`
+      : `“${row}”之后`,
   rowReorderToRoot: "移至顶层",
-  rowReorderDropped: row => `已放下 ${row}`,
-  rowReorderCanceled: "已取消调整"
+  rowReorderDropped: row => `已放下“${row}”`,
+  rowReorderCanceled: "已取消移动"
 };
