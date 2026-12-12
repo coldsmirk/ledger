@@ -9,7 +9,7 @@
  */
 import type { DataTableLabels } from "./labels";
 
-export const zhCN: DataTableLabels = {
+export const zhCN: Required<DataTableLabels> = {
   paginationSummary: (from, to, total) => `第 ${from}–${to} 条，共 ${total} 条`,
   rowsPerPage: "每页行数",
   firstPage: "第一页",
@@ -50,6 +50,13 @@ export const zhCN: DataTableLabels = {
 
   resizeColumn: "拖动调整列宽；双击自适应内容",
   reorderColumn: "拖拽调整列顺序",
+
+  dragRoleDescription: "可拖动项",
+  reorderInstructions: "按空格键或回车键拿起，按方向键移动，再按空格键或回车键放下，按 Esc 键取消",
+  reorderLifted: (item, position, count) => `已拿起“${item}”，位于第 ${position} 位，共 ${count} 项`,
+  reorderMoved: (item, position, count) => `已将“${item}”移至第 ${position} 位，共 ${count} 项`,
+  reorderDropped: (item, position, count) => `已放下“${item}”，现位于第 ${position} 位，共 ${count} 项`,
+  reorderCanceled: (item, position) => `已取消移动，“${item}”已回到第 ${position} 位`,
 
   filterColumn: column => `筛选${column}`,
   clearFilter: "清除筛选",

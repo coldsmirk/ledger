@@ -41,6 +41,12 @@ export interface ColumnDropTarget {
   side: "before" | "after";
 }
 
+/**
+ * The three runs of leaf columns in table display order: the lists the columns panel renders,
+ * and the one a drag moves a column along. `start` / `center` / `end` are TanStack's own words
+ * (`getStartLeafColumns` / `getCenterLeafColumns` / `getEndLeafColumns`); "zone" is ledger's
+ * collective noun for them, because TanStack names the accessors but never the set.
+ */
 export type ColumnZone = "start" | "center" | "end";
 
 export function getColumnZone<TData extends RowData>(table: TableInstance<TData>, columnId: string): ColumnZone | null {
@@ -49,10 +55,33 @@ export function getColumnZone<TData extends RowData>(table: TableInstance<TData>
   return pinned === "start" || pinned === "end" ? pinned : pinned === false ? "center" : null;
 }
 
+/**
+ * Whether columns are dragged into a new order — in the header and in the columns panel alike:
+ * `enableColumnOrdering` over a single-row header, since with column groups sibling order inside
+ * a group is ambiguous.
+ */
+export function isColumnOrderingEnabled<TData extends RowData>(table: TableInstance<TData>): boolean {
+  return table.options.meta?.ledger?.enableColumnOrdering === true && table.getHeaderGroups().length === 1;
+}
+
 export function isColumnIdOrderable<TData extends RowData>(table: TableInstance<TData>, columnId: string): boolean {
   const column = table.getColumn(columnId);
 
   return column !== undefined && isColumnOrderable(column);
+}
+
+/**
+ * The ids of the columns of `zone` that can be dragged or dropped beside, in display order — the
+ * list a header drag moves a column along, and says its place of how many in.
+ */
+export function getOrderableZoneIds<TData extends RowData>(table: TableInstance<TData>, zone: ColumnZone): string[] {
+  const zoneColumns = zone === "start"
+    ? table.getStartLeafColumns()
+    : zone === "end"
+      ? table.getEndLeafColumns()
+      : table.getCenterLeafColumns();
+
+  return zoneColumns.filter(column => isColumnOrderable(column)).map(column => column.id);
 }
 
 /**
@@ -105,9 +134,7 @@ export function reorderColumnWithinZone<TData extends RowData>(
   }
 
   if (zone === "center") {
-    const orderableCenterIds = table.getCenterLeafColumns()
-      .filter(column => isColumnOrderable(column))
-      .map(column => column.id);
+    const orderableCenterIds = getOrderableZoneIds(table, "center");
     const nextOrderableCenterIds = moveColumnBeside(orderableCenterIds, columnId, target);
 
     table.setColumnOrder(applyCenterOrder(resolveColumnOrder(table), nextOrderableCenterIds));

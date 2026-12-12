@@ -1,5 +1,5 @@
 import type { ColumnSizingState, RowData } from "@tanstack/react-table";
-import type { MouseEvent } from "react";
+import type { MouseEvent, RefObject } from "react";
 
 import type { SortToggleSpec } from "./toggle-fns";
 import type { Header, TableInstance } from "./types";
@@ -41,7 +41,8 @@ export function TableHeader<TData extends RowData>({
   columnWidths,
   columnSizing,
   columnWindow,
-  filler
+  filler,
+  scrollViewportRef
 }: {
   table: TableInstance<TData>;
   columnWidths: Record<string, number>;
@@ -52,13 +53,23 @@ export function TableHeader<TData extends RowData>({
    * (docs/sizing.md#the-filler).
    */
   filler: boolean;
+  /**
+   * The body's scroll viewport, which a column drag along the center zone scrolls near its edges.
+   */
+  scrollViewportRef: RefObject<HTMLElement | null>;
 }) {
   const {
     getStyles,
+    labels,
+    announceReorder,
     virtualizedRows,
     headerRowProps
   } = useDataTableContext();
-  const reorder = useColumnReorder(table);
+  const reorder = useColumnReorder(table, {
+    labels,
+    announce: announceReorder,
+    scrollViewportRef
+  });
   const resize = useColumnResize(table.setColumnSizing);
 
   const renderCell = (

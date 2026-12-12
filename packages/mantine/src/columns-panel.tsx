@@ -1,10 +1,10 @@
-import type { DragEndEvent } from "@dnd-kit/react";
 import type { PopoverProps } from "@mantine/core";
 import type { ColumnPinningPosition, RowData } from "@tanstack/react-table";
 import type { CSSProperties, ReactElement } from "react";
 
+import type { ColumnZone } from "./column-order";
 import type { DataTableIcons } from "./icons";
-import type { DataTableLabels } from "./labels";
+import type { DataTableLabels, ResolvedDataTableLabels } from "./labels";
 import type { Column, TableInstance } from "./types";
 
 /**
@@ -24,8 +24,6 @@ import type { Column, TableInstance } from "./types";
  * inline where hover does not exist. The reveal is stylesheet-only: every control is always in
  * the DOM and the accessibility tree.
  */
-import { defaultPreset, StyleInjector } from "@dnd-kit/dom";
-import { move } from "@dnd-kit/helpers";
 import { DragDropProvider } from "@dnd-kit/react";
 import { useSortable } from "@dnd-kit/react/sortable";
 import {
@@ -39,15 +37,16 @@ import {
   SegmentedControl,
   Text,
   Tooltip,
-  useMantineStyleNonce,
   useProps,
   VisuallyHidden
 } from "@mantine/core";
 import clsx from "clsx";
-import { useMemo } from "react";
 
 import { columnEnableResizing, columnHeaderText, isColumnOrderable, isInternalColumn, rawColumnSizing } from "./build-columns";
-import { applyCenterOrder, resolveColumnOrder } from "./column-order";
+import { isColumnOrderingEnabled } from "./column-order";
+import { useColumnsPanelDrag } from "./columns-panel-drag";
+import { SORTABLE_TRANSITION } from "./drag";
+import { DragInstructions, DragLiveRegion } from "./drag-announcements";
 import { resolveIcons } from "./icons";
 import { resolveLabels } from "./labels";
 import { MIN_TARGET_SIZE } from "./size";
@@ -69,14 +68,6 @@ export interface DataTableColumnsPanelProps<TData extends RowData> {
   className?: string;
   style?: CSSProperties;
 }
-
-/**
- * The three lists the panel renders, in table display order. `start` / `center` / `end` are
- * TanStack's own words (`getStartLeafColumns` / `getCenterLeafColumns` / `getEndLeafColumns`);
- * "zone" is ledger's collective noun for them, because TanStack names the accessors but never
- * the set.
- */
-type ColumnZone = "start" | "center" | "end";
 
 interface ColumnsPanelZone<TData extends RowData> {
   id: ColumnZone;
@@ -118,7 +109,7 @@ const zoneCaptions = {
 
 interface ZoneCaptionProps {
   zone: keyof typeof zoneCaptions;
-  labels: DataTableLabels;
+  labels: ResolvedDataTableLabels;
   icons: DataTableIcons;
 }
 
@@ -222,23 +213,28 @@ export function DataTableColumnsPanel<TData extends RowData>(props: DataTableCol
 
 interface ColumnsPanelContentProps<TData extends RowData> {
   table: TableInstance<TData>;
-  labels: DataTableLabels;
+  labels: ResolvedDataTableLabels;
   icons: DataTableIcons;
   className?: string;
   style?: CSSProperties;
 }
 
+/**
+ * A zone's rows. `instructionsId` names the grips' keyboard model where columns are ordered here,
+ * and is `null` where they are not.
+ */
 function renderZoneItems<TData extends RowData>(
   zone: ColumnsPanelZone<TData>,
-  orderable: boolean,
+  instructionsId: string | null,
   table: TableInstance<TData>,
-  labels: DataTableLabels,
+  labels: ResolvedDataTableLabels,
   icons: DataTableIcons
 ) {
+  const orderableCount = zone.columns.filter(column => isColumnOrderable(column)).length;
   let sortableIndex = 0;
 
   return zone.columns.map(column => {
-    const itemOrderable = orderable && isColumnOrderable(column);
+    const itemOrderable = instructionsId !== null && isColumnOrderable(column);
 
     if (itemOrderable) {
       const index = sortableIndex;
@@ -248,8 +244,10 @@ function renderZoneItems<TData extends RowData>(
         <SortableColumnsPanelItem
           key={column.id}
           column={column}
+          dragDisabled={orderableCount <= 1}
           icons={icons}
           index={index}
+          instructionsId={instructionsId}
           labels={labels}
           table={table}
           zone={zone.id}
@@ -262,7 +260,6 @@ function renderZoneItems<TData extends RowData>(
         key={column.id}
         column={column}
         icons={icons}
-        isDragging={false}
         labels={labels}
         table={table}
       />
@@ -278,59 +275,12 @@ function ColumnsPanelContent<TData extends RowData>({
   style
 }: ColumnsPanelContentProps<TData>) {
   const zones = resolveZones(table);
-
-  // The same rule the header drag applies (use-column-reorder.ts): with column groups, sibling
-  // order inside a group is ambiguous — that hook already carries the dev warning.
-  const orderable
-    = table.options.meta?.ledger?.enableColumnOrdering === true
-      && table.getHeaderGroups().length === 1;
-
-  const pinnedZoneIds = (id: "start" | "end") => (id === "start" ? table.getStartLeafColumns() : table.getEndLeafColumns())
-    .filter(column => !isInternalColumn(column.id))
-    .map(column => column.id);
-
-  const handleDragEnd = (event: DragEndEvent) => {
-    const { source } = event.operation;
-
-    if (event.canceled || !source) {
-      return;
-    }
-
-    const zone = zones.find(candidate => candidate.columns.some(column => column.id === source.id));
-
-    if (!zone) {
-      return;
-    }
-
-    const orderableIds = zone.columns.filter(column => isColumnOrderable(column)).map(column => column.id);
-
-    if (!orderableIds.includes(String(source.id))) {
-      return;
-    }
-
-    const next = move(orderableIds, event);
-
-    if (next === orderableIds) {
-      return;
-    }
-
-    if (zone.id === "center") {
-      table.setColumnOrder(applyCenterOrder(resolveColumnOrder(table), next));
-
-      return;
-    }
-
-    // Assembled from the full pinned zone lists (excluding only ledger's injected columns), never
-    // from the columnPinning slice (which carries `ledger:*` ids) or the panel's filtered list
-    // (which omits `meta.columnsPanel: false` columns), so fixed/hidden columns keep their slots.
-    const startIds = pinnedZoneIds("start");
-    const endIds = pinnedZoneIds("end");
-
-    table.setColumnPinning({
-      start: zone.id === "start" ? applyCenterOrder(startIds, next) : startIds,
-      end: zone.id === "end" ? applyCenterOrder(endIds, next) : endIds
-    });
-  };
+  // The header drag's own rule (`isColumnOrderingEnabled`); that hook carries the dev warning.
+  const orderable = isColumnOrderingEnabled(table);
+  const orderableZones = zones.map(zone => {
+    return { zone: zone.id, columns: zone.columns.filter(column => isColumnOrderable(column)) };
+  });
+  const drag = useColumnsPanelDrag(table, labels, orderableZones);
 
   const handleReset = () => {
     // Exactly the layout set `persistState` persists by default (docs/state.md). Each reset
@@ -342,15 +292,16 @@ function ColumnsPanelContent<TData extends RowData>({
     table.resetColumnSizing();
   };
 
-  const nonce = useMantineStyleNonce()?.();
-  const plugins = useMemo(
-    () => [...defaultPreset.plugins, StyleInjector.configure({ nonce })],
-    [nonce]
-  );
-
   return (
-    <DragDropProvider plugins={plugins} onDragEnd={handleDragEnd}>
+    <DragDropProvider {...drag.providerProps}>
       <div className={clsx("ledger-columns-panel", className)} style={style}>
+        {orderable && (
+          <>
+            <DragLiveRegion announcer={drag.announcer} />
+            <DragInstructions id={drag.instructionsId} labels={labels} />
+          </>
+        )}
+
         <Group className="ledger-columns-panel-header" gap="xs" justify="space-between" wrap="nowrap">
           <Text fw={600} size="sm">
             {labels.columnsPanel}
@@ -374,7 +325,7 @@ function ColumnsPanelContent<TData extends RowData>({
             .map(zone => (
               <div key={zone.id} className="ledger-columns-panel-zone" data-pinned={zone.id !== "center" || undefined}>
                 {zone.id !== "center" && <ZoneCaption icons={icons} labels={labels} zone={zone.id} />}
-                {renderZoneItems(zone, orderable, table, labels, icons)}
+                {renderZoneItems(zone, orderable ? drag.instructionsId : null, table, labels, icons)}
               </div>
             ))}
         </div>
@@ -386,10 +337,12 @@ function ColumnsPanelContent<TData extends RowData>({
 interface SortableColumnsPanelItemProps<TData extends RowData> {
   column: Column<TData, unknown>;
   table: TableInstance<TData>;
-  labels: DataTableLabels;
+  labels: ResolvedDataTableLabels;
   icons: DataTableIcons;
   index: number;
   zone: ColumnZone;
+  dragDisabled: boolean;
+  instructionsId: string;
 }
 
 function SortableColumnsPanelItem<TData extends RowData>({
@@ -398,7 +351,9 @@ function SortableColumnsPanelItem<TData extends RowData>({
   labels,
   icons,
   index,
-  zone
+  zone,
+  dragDisabled,
+  instructionsId
 }: SortableColumnsPanelItemProps<TData>) {
   // `type`/`accept` both carry the zone, so a column only ever sorts among its own kind: moving
   // between zones is what the pin controls are for, and an empty zone has no drop target anyway.
@@ -411,30 +366,52 @@ function SortableColumnsPanelItem<TData extends RowData>({
     index,
     group: zone,
     type: zone,
-    accept: zone
+    accept: zone,
+    disabled: dragDisabled,
+    transition: SORTABLE_TRANSITION
   });
 
   return (
     <ColumnsPanelItemContent
       column={column}
-      handleRef={handleRef}
       icons={icons}
-      isDragging={isDragging}
-      itemRef={ref}
       labels={labels}
       table={table}
+      dragging={{
+        itemRef: ref,
+        handleRef,
+        isDragging,
+        disabled: dragDisabled,
+        instructionsId
+      }}
     />
   );
+}
+
+/**
+ * What a row that sorts hands its content: its own element's ref, its grip's, and how the grip
+ * drags.
+ */
+interface ColumnsPanelItemDragging {
+  itemRef: (element: HTMLElement | null) => void;
+  handleRef: (element: HTMLElement | null) => void;
+  isDragging: boolean;
+  /**
+   * A lone column's grip: held, but dragging nowhere.
+   */
+  disabled: boolean;
+  instructionsId: string;
 }
 
 interface ColumnsPanelItemContentProps<TData extends RowData> {
   column: Column<TData, unknown>;
   table: TableInstance<TData>;
-  labels: DataTableLabels;
+  labels: ResolvedDataTableLabels;
   icons: DataTableIcons;
-  isDragging: boolean;
-  itemRef?: (element: HTMLElement | null) => void;
-  handleRef?: (element: HTMLElement | null) => void;
+  /**
+   * Absent for a column that keeps its slot: it has no grip.
+   */
+  dragging?: ColumnsPanelItemDragging;
 }
 
 function ColumnsPanelItemContent<TData extends RowData>({
@@ -442,9 +419,7 @@ function ColumnsPanelItemContent<TData extends RowData>({
   table,
   labels,
   icons,
-  isDragging,
-  itemRef,
-  handleRef
+  dragging
 }: ColumnsPanelItemContentProps<TData>) {
   const title = columnHeaderText(column);
   const pinned = column.getIsPinned();
@@ -488,29 +463,31 @@ function ColumnsPanelItemContent<TData extends RowData>({
 
   return (
     <Group
-      ref={itemRef}
+      ref={dragging?.itemRef}
       className="ledger-columns-panel-item"
-      data-dragging={isDragging || undefined}
+      data-dragging={dragging?.isDragging === true || undefined}
       data-hidden={!column.getIsVisible() || undefined}
       gap="xs"
       wrap="nowrap"
     >
-      {handleRef !== undefined && (
-        <Tooltip label={labels.reorderColumn} openDelay={500}>
-          <ActionIcon
-            ref={handleRef}
-            aria-label={labels.reorderColumn}
-            className="ledger-columns-panel-handle"
-            color="gray"
-            size={MIN_TARGET_SIZE}
-            // Inline: Mantine's button ships an unlayered `cursor: pointer`, which beats any
-            // cursor the stylesheet's layer could give the grip (docs/styling.md).
-            style={{ cursor: isDragging ? "grabbing" : "grab" }}
-            variant="subtle"
-          >
-            <icons.reorderColumn size={14} />
-          </ActionIcon>
-        </Tooltip>
+      {dragging !== undefined && (
+        <ActionIcon
+          ref={dragging.handleRef}
+          aria-describedby={dragging.disabled ? undefined : dragging.instructionsId}
+          aria-disabled={dragging.disabled || undefined}
+          aria-label={labels.reorderColumn}
+          aria-pressed={dragging.isDragging || undefined}
+          aria-roledescription={labels.dragRoleDescription}
+          className="ledger-columns-panel-handle"
+          color="gray"
+          size={MIN_TARGET_SIZE}
+          // Inline: Mantine's button ships an unlayered `cursor: pointer`, which beats any
+          // cursor the stylesheet's layer could give the grip (docs/styling.md).
+          style={{ cursor: dragging.disabled ? "default" : dragging.isDragging ? "grabbing" : "grab" }}
+          variant="subtle"
+        >
+          <icons.reorderColumn size={14} />
+        </ActionIcon>
       )}
 
       {/* miw={0} is load-bearing: a flex item defaults to `min-width: auto`, so the nowrap title

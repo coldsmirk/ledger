@@ -3,7 +3,8 @@ import type { Virtualizer } from "@tanstack/react-virtual";
 import type { MouseEvent, ReactNode, RefObject } from "react";
 
 import type { LoadMoreRow } from "./load-more-retry";
-import type { RowReorderChannel, RowReorderSource, RowReorderTarget } from "./row-reorder";
+import type { RowReorderTarget } from "./row-drag-speech";
+import type { RowReorderChannel, RowReorderSource } from "./row-reorder";
 import type { ScrollSnapshotData } from "./scroll-snapshot";
 import type {
   Cell,

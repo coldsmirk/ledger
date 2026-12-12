@@ -59,8 +59,10 @@ import {
 import { useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { isInternalColumn } from "./build-columns";
+import { isColumnOrderingEnabled } from "./column-order";
 import { DataTableColumnsPanel } from "./columns-panel";
 import { DataTableProvider } from "./context";
+import { DragInstructions, DragLiveRegion, useDragAnnouncer } from "./drag-announcements";
 import { mergeElementProps } from "./element-props";
 import { warnOnce } from "./env";
 import { resolveIcons } from "./icons";
@@ -1790,8 +1792,11 @@ function DataTableCore<TData extends RowData>({
     }
   });
 
-  /* ---- row reordering session (docs/rows.md#row-ordering) ---- */
+  /* ---- row and column reordering (docs/rows.md#row-ordering, docs/columns.md) ---- */
   const rowOrderingEnabled = ledger?.rowOrdering.enabled === true;
+  // One live region for both drags the table owns, the rows' and the header's.
+  const reorderAnnouncer = useDragAnnouncer();
+  const rowReorderInstructionsId = `${instanceId}-row-reorder-instructions`;
 
   // The same naming the active-row announcement uses: `getRowLabel`, else a scalar leading cell,
   // else `labels.rowLabel(displayIndex + 1)` — never `[object Object]` or an opaque `row.id`.
@@ -1826,6 +1831,7 @@ function DataTableCore<TData extends RowData>({
     enableTreeSiblingOrdering: rowOrdering?.enableTreeSiblingOrdering ?? true,
     enableTreeRootDrop: rowOrdering?.enableTreeRootDrop ?? false,
     labels,
+    announce: reorderAnnouncer.announce,
     viewportRef,
     rootDropZoneRef,
     getCenterRows: centerRowsForReorder,
@@ -1846,6 +1852,8 @@ function DataTableCore<TData extends RowData>({
         activeRowEnabled,
         setActiveRow,
         rowReorderKeyboard: rowOrderingEnabled ? rowReorder.keyboard : undefined,
+        announceReorder: reorderAnnouncer.announce,
+        rowReorderInstructionsId: rowOrderingEnabled ? rowReorderInstructionsId : undefined,
         selection: selectionCommands,
         expansion: expansionCommands,
         subscribeColumnFilters,
@@ -1873,6 +1881,8 @@ function DataTableCore<TData extends RowData>({
       setActiveRow,
       rowOrderingEnabled,
       rowReorder.keyboard,
+      reorderAnnouncer.announce,
+      rowReorderInstructionsId,
       selectionCommands,
       expansionCommands,
       subscribeColumnFilters,
@@ -2052,6 +2062,11 @@ function DataTableCore<TData extends RowData>({
             </>
           )}
 
+          {/* Outside `role="table"` too, for the same reasons: the drags' words, and the row
+            handles' keyboard model their `aria-describedby` points at. */}
+          {(rowOrderingEnabled || isColumnOrderingEnabled(table)) && <DragLiveRegion announcer={reorderAnnouncer} />}
+          {rowOrderingEnabled && <DragInstructions id={rowReorderInstructionsId} labels={labels} />}
+
           <div
           // On the element that is the table: `aria-busy` is defined for the widget whose
           // content is being updated, and the root carries no role for it to qualify.
@@ -2086,6 +2101,7 @@ function DataTableCore<TData extends RowData>({
                     columnWidths={columnWidths.byId}
                     columnWindow={columnWindow}
                     filler={filler}
+                    scrollViewportRef={viewportRef}
                     table={erasedTable}
                   />
                 </MantineTable>

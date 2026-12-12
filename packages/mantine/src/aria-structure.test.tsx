@@ -90,7 +90,9 @@ describe("the ARIA table", () => {
     ["failed over virtualized rows", { error: true, virtualizedRows: true }],
     ["loading", { data: [], loading: true }],
     ["loading over rows", { loading: true }],
-    ["failing to load more", { loadMoreError: true, onEndReached: vi.fn() }]
+    ["failing to load more", { loadMoreError: true, onEndReached: vi.fn() }],
+    ["with column ordering", { enableColumnOrdering: true }],
+    ["with row ordering", { enableRowOrdering: true, onRowReorder: vi.fn() }]
   ])("owns only rows and row groups %s", async (_state, props) => {
     expect(await violations(props)).toEqual([]);
   });

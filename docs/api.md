@@ -383,7 +383,7 @@ Per-column control rides `meta.export`: `false` excludes the column entirely; `{
 
 ## Labels
 
-`DataTableLabels` (all keys and defaults in [i18n.md](i18n.md)); `defaultLabels` is the English set; `zhCN` ships from `@coldsmirk/ledger-mantine/locales`; `labels` props take partials.
+`DataTableLabels` (all keys and defaults in [i18n.md](i18n.md); the six drag keys are optional, so a set written before them still holds); `defaultLabels` is the English set; `zhCN` ships from `@coldsmirk/ledger-mantine/locales`; `labels` props take partials.
 
 ## Icons
 

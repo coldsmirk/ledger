@@ -94,6 +94,35 @@ export interface DataTableLabels {
   resizeColumn: string;
   reorderColumn: string;
 
+  // Drag reordering: the columns panel, the header, and rows moved along one list. Optional, so a
+  // label set written before they existed still holds; one left out speaks `defaultLabels`' words.
+  /**
+   * The `aria-roledescription` of every grip that can be dragged.
+   */
+  dragRoleDescription?: string;
+  /**
+   * The keyboard's drag model, described onto every grip that can be dragged by the keys
+   * (`aria-describedby`).
+   */
+  reorderInstructions?: string;
+  /**
+   * Announced as a drag lifts a column or a row: `item` names it as a person reads it (a column's
+   * header, a row's label), at its 1-based `position` of the `count` it can move among.
+   */
+  reorderLifted?: (item: string, position: number, count: number) => string;
+  /**
+   * Announced as the place a lifted item would drop at changes.
+   */
+  reorderMoved?: (item: string, position: number, count: number) => string;
+  /**
+   * Announced as a lifted item is dropped, at the place it settled.
+   */
+  reorderDropped?: (item: string, position: number, count: number) => string;
+  /**
+   * Announced as a drag is given up, with the place the item went back to.
+   */
+  reorderCanceled?: (item: string, position: number) => string;
+
   /* Filters */
   /**
    * Names the funnel trigger and the control inside it — an unnamed control in a table of them
@@ -150,13 +179,15 @@ export interface DataTableLabels {
    */
   rowOrderingUnavailable: string;
   /**
-   * Announced when a drag lifts a row. The one place the keyboard drag model is spoken, so say
-   * what the keys do.
+   * Announced when a drag lifts a row of a tree (`getSubRows`). A tree's move is said relative to
+   * the row it lands beside or inside, never as a place of how many, so a tree speaks these four
+   * keys where a flat table speaks `reorderLifted` / `reorderMoved` / `reorderDropped` /
+   * `reorderCanceled`.
    */
   rowReorderLifted: (row: string) => string;
   /**
-   * Announced as the drop target changes; `row` names the target the same way `currentRow`
-   * names rows (leading visible cell).
+   * Announced as a tree drag's drop target changes; `row` names the target the same way
+   * `currentRow` names rows (leading visible cell).
    */
   rowReorderTarget: (row: string, side: "before" | "inside" | "after") => string;
   /**
@@ -164,11 +195,19 @@ export interface DataTableLabels {
    * `enableTreeRootDrop`.
    */
   rowReorderToRoot: string;
+  /**
+   * Announced as a tree drag drops, and as one is given up.
+   */
   rowReorderDropped: (row: string) => string;
   rowReorderCanceled: string;
 }
 
-export const defaultLabels: DataTableLabels = {
+/**
+ * The labels a component reads: every key present, the optional ones filled from `defaultLabels`.
+ */
+export type ResolvedDataTableLabels = Required<DataTableLabels>;
+
+export const defaultLabels: Required<DataTableLabels> = {
   paginationSummary: (from, to, total) => `${from}–${to} of ${total}`,
   rowsPerPage: "Rows per page",
   firstPage: "First page",
@@ -210,6 +249,13 @@ export const defaultLabels: DataTableLabels = {
   resizeColumn: "Drag to resize; double-click to fit content",
   reorderColumn: "Drag to reorder column",
 
+  dragRoleDescription: "draggable",
+  reorderInstructions: "Press Space or Enter to lift, use the arrow keys to move, press Space or Enter again to drop, or press Escape to cancel",
+  reorderLifted: (item, position, count) => `${item} lifted, position ${position} of ${count}`,
+  reorderMoved: (item, position, count) => `Moved ${item} to position ${position} of ${count}`,
+  reorderDropped: (item, position, count) => `${item} dropped at position ${position} of ${count}`,
+  reorderCanceled: (item, position) => `Reorder canceled, ${item} returned to position ${position}`,
+
   filterColumn: column => `Filter ${column}`,
   clearFilter: "Clear filter",
   filterPlaceholder: "Filter…",
@@ -248,6 +294,6 @@ export const defaultLabels: DataTableLabels = {
   rowReorderCanceled: "Reorder canceled"
 };
 
-export function resolveLabels(labels: Partial<DataTableLabels> | undefined): DataTableLabels {
+export function resolveLabels(labels: Partial<DataTableLabels> | undefined): ResolvedDataTableLabels {
   return labels ? { ...defaultLabels, ...labels } : defaultLabels;
 }

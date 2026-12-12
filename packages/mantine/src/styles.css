@@ -13,6 +13,20 @@
  */
 
 @layer ledger {
+  /* The page held while any ledger drag runs — the columns panel's, a row's, the header's
+     (`holdPageForDrag`, drag.ts): the grabbing cursor everywhere and no text selected, said by an
+     attribute on `body`, so no `\3c style>` comes or goes with a drag. Important, as dnd-kit's own
+     `Cursor` and `PreventSelection` sheets are: the drag must outrank Mantine's unlayered button
+     cursor and the grips' inline one. Safari's prefixed `user-select` is left to the
+     `selectionchange` clearing the hold runs beside it. */
+  /* stylelint-disable declaration-no-important -- outranks unlayered and inline cursors for a drag's length */
+  body[data-ledger-dragging],
+  body[data-ledger-dragging] * {
+    cursor: grabbing !important;
+    user-select: none !important;
+  }
+  /* stylelint-enable declaration-no-important */
+
   /* ------------------------------------------------------------------------------------------
    * Adaptive sizing (docs/sizing.md): the root fills whatever the parent gives it and
    * degrades to content height when the parent is indefinite. min-width/min-height: 0
@@ -990,9 +1004,12 @@
     background-color: var(--mantine-color-default-hover);
   }
 
-  /* The row keeps its seat, greyed, while dnd-kit's clone follows the pointer. */
+  /* The lifted row rides the pointer on its own plane — the row ghost's (`.ledger-row-drag-overlay`)
+     surface, line and shadow, from Mantine's theme variables, so light and dark follow the host —
+     and keeps its ink while its siblings slide beneath it. */
   .ledger-columns-panel-item[data-dragging] {
-    opacity: 0.4;
+    background-color: var(--mantine-color-body);
+    box-shadow: var(--mantine-shadow-md), 0 0 0 1px var(--ledger-border-color, var(--mantine-color-default-border));
   }
 
   /* A translucent grip is enough of a "this list reorders" hint; the hovered row sharpens it.
@@ -1002,8 +1019,9 @@
     transition: opacity 120ms ease;
   }
 
-  .ledger-columns-panel-item:hover .ledger-columns-panel-handle,
-  .ledger-columns-panel-item:focus-within .ledger-columns-panel-handle {
+  .ledger-columns-panel-item[data-dragging] .ledger-columns-panel-handle,
+  .ledger-columns-panel-item:hover .ledger-columns-panel-handle:not([aria-disabled]),
+  .ledger-columns-panel-item:focus-within .ledger-columns-panel-handle:not([aria-disabled]) {
     opacity: 1;
   }
 
@@ -1076,6 +1094,11 @@
   .ledger-columns-panel-item:focus-within .ledger-columns-panel-controls {
     pointer-events: auto;
     opacity: 1;
+  }
+
+  .ledger-columns-panel-item[data-dragging] .ledger-columns-panel-controls {
+    pointer-events: none;
+    opacity: 0;
   }
 
   /* A width is entered where every field of the host is entered, at the start: the field stands

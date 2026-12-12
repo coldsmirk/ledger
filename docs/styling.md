@@ -252,9 +252,9 @@ Those rendered outside the table's tree sit outside its Styles API and carry sta
 - The table looks the same whether Mantine's stylesheet is layered (`styles.layer.css`) or not (`styles.css`, the default). Unlayered, Mantine's rules beat anything in a layer, so ledger never sets a property Mantine sets on the same element: it writes the variable Mantine's rule reads (a cell's padding through `--table-vertical-spacing` / `--table-horizontal-spacing`, an input's text alignment through `--input-text-align`), aligns header content in its own label box, and sets the rest inline (the tables' type and border model, the drag handles' cursor).
 - The root is its own stacking context (`isolation: isolate`): the table's layers — pinned cells and rows, its scrollbars, the loading overlay — stack inside it, so nothing of the table paints over the page's own positioned elements, however low their `z-index`.
 - Colors and metrics are Mantine variables only → dark mode is automatic.
-- **Strict Content Security Policy**: Mantine's `getStyleNonce` is forwarded to drag-and-drop style injection (row reordering and `DataTable.ColumnsPanel`), so temporary `<style>` elements injected during a drag carry the host's CSP nonce under `style-src 'nonce-…'`.
+- **Strict Content Security Policy**: a drag holds the page — the grabbing cursor, no text selected — through `body[data-ledger-dragging]` in `styles.css`, never through dnd-kit's `Cursor` and `PreventSelection` sheets, so a row drag and a header drag add no `<style>` at all. The columns panel's drag adds one, `Feedback`'s, which carries the lifted row under the pointer; Mantine's `getStyleNonce` is forwarded to dnd-kit's `StyleInjector`, so it carries the host's nonce under `style-src 'nonce-…'`.
 - Offsets and gradients use logical properties with explicit `[dir="rtl"]` mirrors for the pinned-edge shades → RTL is automatic.
-- Chevron rotations and columns-panel reveals respect `prefers-reduced-motion: reduce`; on devices
+- Chevron rotations, columns-panel reveals, and drag sibling/drop animations respect `prefers-reduced-motion: reduce`; on devices
   without hover, columns-panel controls stay inline and clickable instead of relying on a reveal.
 
 The kebab-case class contract is enforced mechanically by `@coldsmirk/stylelint-config` in CI — it does not rely on discipline.

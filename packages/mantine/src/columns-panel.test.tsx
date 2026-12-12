@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 
+import type { DataTableLabels } from "./labels";
 import type { ColumnDef, UseDataTableOptions } from "./types";
 
 import { MantineProvider } from "@mantine/core";
@@ -9,6 +10,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { SELECTION_COLUMN_ID } from "./build-columns";
 import { DataTableColumnsPanel } from "./columns-panel";
+import { zhCN } from "./locales";
 import { useDataTable } from "./use-data-table";
 
 interface Person {
@@ -55,7 +57,10 @@ function wrapper({ children }: { children: ReactNode }) {
  * The panel with no trigger — its primary shape, and the reason a test never has to open a
  * popover first.
  */
-function Panel(options: Partial<UseDataTableOptions<Person>>) {
+function Panel({
+  panelLabels,
+  ...options
+}: Partial<UseDataTableOptions<Person>> & { panelLabels?: Partial<DataTableLabels> }) {
   const table = useDataTable({
     data: people,
     columns,
@@ -63,7 +68,7 @@ function Panel(options: Partial<UseDataTableOptions<Person>>) {
     ...options
   } as UseDataTableOptions<Person>);
 
-  return <DataTableColumnsPanel table={table} />;
+  return <DataTableColumnsPanel labels={panelLabels} table={table} />;
 }
 
 const rows = () => [...document.querySelectorAll<HTMLElement>(".ledger-columns-panel-item")];
@@ -82,16 +87,39 @@ const visibilityBox = (title: string) => within(rowFor(title)).getByRole<HTMLInp
 
 const widthInput = (title: string) => within(rowFor(title)).getByLabelText<HTMLInputElement>("Width");
 
-const noAnimations = () => [];
+const grip = (title: string, name = "Drag to reorder column") => within(rowFor(title)).getByLabelText(name);
 
-class StubIntersectionObserver {
-  disconnect = vi.fn();
-  observe = vi.fn();
-  unobserve = vi.fn();
+const status = () => document.querySelector(".ledger-columns-panel [role=\"status\"]")?.textContent;
 
-  takeRecords(): IntersectionObserverEntry[] {
-    return [];
-  }
+/**
+ * A mouse press on `handle` carried past the drag threshold, and its release.
+ */
+function pressAndMove(handle: HTMLElement): void {
+  fireEvent.pointerDown(handle, {
+    button: 0,
+    clientX: 10,
+    clientY: 10,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: "mouse"
+  });
+  fireEvent.pointerMove(document, {
+    clientX: 10,
+    clientY: 30,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: "mouse"
+  });
+}
+
+function release(): void {
+  fireEvent.pointerUp(document, {
+    clientX: 10,
+    clientY: 30,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: "mouse"
+  });
 }
 
 describe("DataTable.ColumnsPanel", () => {
@@ -310,74 +338,168 @@ describe("DataTable.ColumnsPanel", () => {
     expect(document.querySelectorAll(".ledger-columns-panel-handle")).toHaveLength(2);
   });
 
-  it("stamps Mantine's style nonce on temporary style tags injected while dragging a column row", async () => {
-    const previousDocumentGetAnimations = Object.getOwnPropertyDescriptor(document, "getAnimations");
-    const previousElementGetAnimations = Object.getOwnPropertyDescriptor(Element.prototype, "getAnimations");
-    Object.defineProperty(document, "getAnimations", { configurable: true, value: noAnimations });
-    Object.defineProperty(Element.prototype, "getAnimations", { configurable: true, value: noAnimations });
-    vi.stubGlobal("IntersectionObserver", StubIntersectionObserver);
+  it("names a grip that can be dragged for assistive technology, with no tooltip to stand under the pointer", () => {
+    render(<Panel enableColumnOrdering />, { wrapper });
+
+    const handle = grip("Name");
+    const instructions = document.querySelector(`#${CSS.escape(handle.getAttribute("aria-describedby") ?? "")}`);
+
+    expect(handle.getAttribute("aria-roledescription")).toBe("draggable");
+    expect(instructions?.textContent).toContain("Press Space or Enter to lift");
+    expect(handle.hasAttribute("title")).toBe(false);
+
+    fireEvent.mouseEnter(handle);
+    fireEvent.focus(handle);
+
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("holds a lone column's grip without letting it drag", () => {
+    render(<Panel enableColumnOrdering defaultColumnPinning={{ start: ["name"], end: [] }} />, { wrapper });
+
+    expect(grip("Name").getAttribute("aria-disabled")).toBe("true");
+    expect((grip("Name") as HTMLButtonElement).disabled).toBe(false);
+    expect(grip("Name").hasAttribute("aria-describedby")).toBe(false);
+  });
+
+  it.each([
+    {
+      locale: "en",
+      labels: undefined,
+      gripName: "Drag to reorder column",
+      title: "Full name",
+      lifted: "Full name lifted, position 1 of 3",
+      dropped: "Full name dropped at position 1 of 3"
+    },
+    {
+      locale: "zh-CN",
+      labels: zhCN,
+      gripName: zhCN.reorderColumn,
+      title: "姓名",
+      lifted: "已拿起“姓名”，位于第 1 位，共 3 项",
+      dropped: "已放下“姓名”，现位于第 1 位，共 3 项"
+    }
+  ])("says a drag in $locale, naming the column by its header", async ({
+    labels,
+    gripName,
+    title,
+    lifted,
+    dropped
+  }) => {
+    const named: Array<ColumnDef<Person, any>> = [
+      {
+        id: "col_full_name",
+        accessorKey: "name",
+        header: () => <span>{title}</span>,
+        meta: { label: title }
+      },
+      { accessorKey: "email", header: "Email" },
+      { accessorKey: "age", header: "Age" }
+    ];
+    render(<Panel enableColumnOrdering columns={named} panelLabels={labels} />, { wrapper });
+
+    pressAndMove(grip(title, gripName));
+    await waitFor(() => expect(status()).toBe(lifted));
+
+    release();
+    await waitFor(() => expect(status()).toBe(dropped));
+  });
+
+  it("says a drag given up on Escape put the column back at its place", async () => {
+    render(<Panel enableColumnOrdering />, { wrapper });
+
+    pressAndMove(grip("Email"));
+    await waitFor(() => expect(document.body.dataset.ledgerDragging).toBe(""));
+    fireEvent.keyDown(document.body, { key: "Escape" });
+
+    await waitFor(() => expect(status()).toBe("Reorder canceled, Email returned to position 2"));
+  });
+
+  it("holds the page while a drag runs, and adds no cursor or selection sheet", async () => {
+    render(<Panel enableColumnOrdering />, { wrapper });
+    const existing = new Set(document.head.querySelectorAll("style"));
+
+    pressAndMove(grip("Name"));
+    await waitFor(() => expect(document.body.dataset.ledgerDragging).toBe(""));
+
+    const added = [...document.head.querySelectorAll("style")].filter(style => !existing.has(style));
+
+    expect(added.map(style => style.textContent).join("")).not.toMatch(/cursor|user-select/u);
+
+    release();
+    await waitFor(() => expect(document.body.dataset.ledgerDragging).toBeUndefined());
+  });
+
+  it("stamps Mantine's style nonce on the one sheet Feedback adds for a drag", async () => {
+    const nonce = "ledger-columns-panel-nonce";
+    render(
+      <StrictMode>
+        <MantineProvider getStyleNonce={() => nonce}>
+          <Panel enableColumnOrdering />
+        </MantineProvider>
+      </StrictMode>
+    );
+    const existing = new Set(document.head.querySelectorAll("style"));
+
+    pressAndMove(grip("Name"));
+
+    const added = [...document.head.querySelectorAll("style")].filter(style => !existing.has(style));
+
+    expect(added).toHaveLength(1);
+    expect(added[0]?.getAttribute("nonce")).toBe(nonce);
+
+    release();
+    await waitFor(() => expect(document.head.querySelectorAll("style")).toHaveLength(existing.size));
+  });
+
+  it("slides and settles with no motion where the reader asked for reduced motion", async () => {
+    const durations: number[] = [];
+    vi.spyOn(globalThis, "matchMedia").mockImplementation(query => {
+      return {
+        matches: query.includes("prefers-reduced-motion"),
+        media: query,
+        onchange: null,
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        dispatchEvent: vi.fn(() => false)
+      };
+    });
+    Element.prototype.animate = vi.fn((_keyframes, options) => {
+      durations.push(typeof options === "number" ? options : Number(options?.duration));
+
+      return {
+        finished: Promise.resolve(),
+        finish: vi.fn(),
+        cancel: vi.fn()
+      } as unknown as Animation;
+    });
 
     try {
-      const nonce = "ledger-columns-panel-nonce";
-      const { unmount } = render(
-        <StrictMode>
-          <MantineProvider getStyleNonce={() => nonce}>
-            <Panel enableColumnOrdering />
-          </MantineProvider>
-        </StrictMode>
-      );
-
-      const existingStyles = new Set(document.head.querySelectorAll("style"));
-      const firstHandle = within(rowFor("Name")).getByLabelText("Drag to reorder column");
-
-      fireEvent.pointerDown(firstHandle, {
-        button: 0,
-        clientX: 10,
-        clientY: 10,
-        isPrimary: true,
-        pointerId: 1,
-        pointerType: "mouse"
-      });
+      render(<Panel enableColumnOrdering />, { wrapper });
+      pressAndMove(grip("Name"));
+      await waitFor(() => expect(document.body.dataset.ledgerDragging).toBe(""));
+      // A drag that has moved since it lifted is one Feedback animates back into place.
       fireEvent.pointerMove(document, {
         clientX: 10,
-        clientY: 30,
+        clientY: 50,
         isPrimary: true,
         pointerId: 1,
         pointerType: "mouse"
       });
-
-      try {
-        const injected = [...document.head.querySelectorAll("style")].filter(style => !existingStyles.has(style));
-        expect(injected.length).toBeGreaterThan(0);
-
-        for (const style of injected) {
-          expect(style.getAttribute("nonce")).toBe(nonce);
-        }
-      } finally {
-        fireEvent.pointerUp(document, {
-          clientX: 10,
-          clientY: 30,
-          isPrimary: true,
-          pointerId: 1,
-          pointerType: "mouse"
+      await new Promise<void>(resolve => {
+        requestAnimationFrame(() => {
+          resolve();
         });
-        await waitFor(() => expect(document.head.querySelectorAll("style")).toHaveLength(existingStyles.size));
-        unmount();
-      }
+      });
+      release();
+
+      await waitFor(() => expect(durations.length).toBeGreaterThan(0));
+      expect(durations.every(duration => duration === 0)).toBe(true);
     } finally {
-      vi.unstubAllGlobals();
-
-      if (previousDocumentGetAnimations === undefined) {
-        delete (document as { getAnimations?: unknown }).getAnimations;
-      } else {
-        Object.defineProperty(document, "getAnimations", previousDocumentGetAnimations);
-      }
-
-      if (previousElementGetAnimations === undefined) {
-        delete (Element.prototype as { getAnimations?: unknown }).getAnimations;
-      } else {
-        Object.defineProperty(Element.prototype, "getAnimations", previousElementGetAnimations);
-      }
+      Reflect.deleteProperty(Element.prototype, "animate");
+      vi.restoreAllMocks();
     }
   });
 });

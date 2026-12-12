@@ -1,11 +1,12 @@
 import type { ColumnDef, DataTableRowReorder } from "./types";
 
 import { MantineProvider } from "@mantine/core";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { DataTable } from "./data-table";
+import { zhCN } from "./locales";
 import { pointerDropEdge } from "./row-reorder";
 
 interface Item {
@@ -136,14 +137,14 @@ describe("keyboard reordering", () => {
     fireEvent.keyDown(first, { key: " " });
 
     expect(first.getAttribute("aria-pressed")).toBe("true");
-    expect(announcer().textContent).toContain("Wireless Mouse lifted");
+    expect(announcer().textContent).toBe("Wireless Mouse lifted, position 1 of 3");
 
     fireEvent.keyDown(first, { key: "ArrowDown" });
 
     // From rest the first step skips the no-op position: the row would land at index 1, shown
     // as "after Projector".
     expect(rowOf(handle(1)).dataset.dropSide).toBe("after");
-    expect(announcer().textContent).toBe("After Projector");
+    expect(announcer().textContent).toBe("Moved Wireless Mouse to position 2 of 3");
 
     fireEvent.keyDown(first, { key: " " });
 
@@ -153,7 +154,7 @@ describe("keyboard reordering", () => {
     expect(reorder.toIndex).toBe(1);
     expect(reorder.row.id).toBe("1");
     expect(first.hasAttribute("aria-pressed")).toBe(false);
-    expect(announcer().textContent).toBe("Wireless Mouse dropped");
+    expect(announcer().textContent).toBe("Wireless Mouse dropped at position 2 of 3");
   });
 
   it("jumps to the edges with Home and End", () => {
@@ -165,12 +166,12 @@ describe("keyboard reordering", () => {
     fireEvent.keyDown(middle, { key: "End" });
 
     expect(rowOf(handle(2)).dataset.dropSide).toBe("after");
-    expect(announcer().textContent).toBe("After Webcam");
+    expect(announcer().textContent).toBe("Moved Projector to position 3 of 3");
 
     fireEvent.keyDown(middle, { key: "Home" });
 
     expect(rowOf(handle(0)).dataset.dropSide).toBe("before");
-    expect(announcer().textContent).toBe("Before Wireless Mouse");
+    expect(announcer().textContent).toBe("Moved Projector to position 1 of 3");
 
     fireEvent.keyDown(middle, { key: " " });
 
@@ -192,7 +193,7 @@ describe("keyboard reordering", () => {
     // Dropping without a target is a drop back in place — announced, never committed.
     fireEvent.keyDown(first, { key: " " });
     expect(onRowReorder).not.toHaveBeenCalled();
-    expect(announcer().textContent).toBe("Wireless Mouse dropped");
+    expect(announcer().textContent).toBe("Wireless Mouse dropped at position 1 of 3");
   });
 
   it("Escape cancels the lift without committing", () => {
@@ -207,7 +208,7 @@ describe("keyboard reordering", () => {
     expect(onRowReorder).not.toHaveBeenCalled();
     expect(document.querySelector("[data-drop-side]")).toBeNull();
     expect(first.hasAttribute("aria-pressed")).toBe(false);
-    expect(announcer().textContent).toBe("Reorder canceled");
+    expect(announcer().textContent).toBe("Reorder canceled, Wireless Mouse returned to position 1");
   });
 
   it("focus leaving the handle abandons the lift", () => {
@@ -220,7 +221,7 @@ describe("keyboard reordering", () => {
 
     expect(onRowReorder).not.toHaveBeenCalled();
     expect(first.hasAttribute("aria-pressed")).toBe(false);
-    expect(announcer().textContent).toBe("Reorder canceled");
+    expect(announcer().textContent).toBe("Reorder canceled, Wireless Mouse returned to position 1");
   });
 
   it("marks the row the keyboard lifted with its channel through data-dragging", () => {
@@ -255,13 +256,95 @@ describe("keyboard reordering", () => {
 
     const first = handle(0);
     fireEvent.keyDown(first, { key: " " });
-    expect(announcer().textContent).toContain("Line 1 lifted");
+    expect(announcer().textContent).toBe("Line 1 lifted, position 1 of 3");
 
     fireEvent.keyDown(first, { key: "ArrowDown" });
-    expect(announcer().textContent).toBe("After Line 2");
+    expect(announcer().textContent).toBe("Moved Line 1 to position 2 of 3");
 
     fireEvent.keyDown(first, { key: " " });
-    expect(announcer().textContent).toBe("Line 1 dropped");
+    expect(announcer().textContent).toBe("Line 1 dropped at position 2 of 3");
+  });
+
+  it("announces flat row reordering in zhCN without English defaults or raw IDs", () => {
+    render(
+      <StrictMode>
+        <MantineProvider>
+          <DataTable
+            enableRowOrdering
+            columns={columns}
+            data={items}
+            getRowId={getRowId}
+            labels={zhCN}
+            onRowReorder={vi.fn()}
+          />
+        </MantineProvider>
+      </StrictMode>
+    );
+
+    const first = screen.getAllByLabelText(zhCN.reorderRow)[0] as HTMLButtonElement;
+    expect(first.getAttribute("aria-roledescription")).toBe(zhCN.dragRoleDescription);
+
+    fireEvent.keyDown(first, { key: " " });
+    expect(announcer().textContent).toBe("已拿起“Wireless Mouse”，位于第 1 位，共 3 项");
+
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    expect(announcer().textContent).toBe("已将“Wireless Mouse”移至第 2 位，共 3 项");
+
+    fireEvent.keyDown(first, { key: "Escape" });
+    expect(announcer().textContent).toBe("已取消移动，“Wireless Mouse”已回到第 1 位");
+
+    fireEvent.keyDown(first, { key: " " });
+    fireEvent.keyDown(first, { key: "ArrowDown" });
+    fireEvent.keyDown(first, { key: " " });
+    expect(announcer().textContent).toBe("已放下“Wireless Mouse”，现位于第 2 位，共 3 项");
+  });
+
+  it("announces tree row reordering in zhCN with relational placements through the shared table live region", () => {
+    interface Node {
+      id: string;
+      name: string;
+      children?: Node[];
+    }
+
+    const treeData: Node[] = [
+      {
+        id: "a",
+        name: "内科",
+        children: [{ id: "a1", name: "心内科" }]
+      },
+      { id: "b", name: "外科" }
+    ];
+    const treeColumns: Array<ColumnDef<Node, any>> = [{ accessorKey: "name", header: "科室" }];
+
+    render(
+      <StrictMode>
+        <MantineProvider>
+          <DataTable
+            enableRowOrdering
+            enableTreeRootDrop
+            columns={treeColumns}
+            data={treeData}
+            defaultExpanded={{ a: true }}
+            getRowId={node => node.id}
+            getSubRows={node => node.children}
+            labels={zhCN}
+            onTreeRowDrop={vi.fn()}
+          />
+        </MantineProvider>
+      </StrictMode>
+    );
+
+    const handlesZh = screen.getAllByLabelText(zhCN.reorderRow) as HTMLButtonElement[];
+    const childHandle = handlesZh[1] as HTMLButtonElement;
+
+    fireEvent.keyDown(childHandle, { key: " " });
+    expect(announcer().textContent).toBe(zhCN.rowReorderLifted("心内科"));
+
+    fireEvent.keyDown(childHandle, { key: "Home" });
+    expect(announcer().textContent).toBe(zhCN.rowReorderToRoot);
+
+    fireEvent.keyDown(childHandle, { key: "Escape" });
+    expect(announcer().textContent).toBe(zhCN.rowReorderCanceled);
   });
 
   it("never speaks [object Object] or row.id when the leading cell is an object or empty", () => {
@@ -298,15 +381,61 @@ describe("keyboard reordering", () => {
 
     const first = handle(0);
     fireEvent.keyDown(first, { key: " " });
-    expect(announcer().textContent).toContain("Row 1 lifted");
+    expect(announcer().textContent).toBe("Row 1 lifted, position 1 of 2");
     expect(announcer().textContent).not.toContain("[object Object]");
     expect(announcer().textContent).not.toContain("opaque-row-key");
 
     fireEvent.keyDown(first, { key: "ArrowDown" });
-    expect(announcer().textContent).toBe("After Row 2");
+    expect(announcer().textContent).toBe("Moved Row 1 to position 2 of 2");
 
     fireEvent.keyDown(first, { key: " " });
-    expect(announcer().textContent).toBe("Row 1 dropped");
+    expect(announcer().textContent).toBe("Row 1 dropped at position 2 of 2");
+  });
+
+  it("steps among the rows shown when a pinned row stands apart, handing on indexes into data", () => {
+    const onRowReorder = vi.fn<(reorder: DataTableRowReorder<Item>) => void>();
+    render(view({
+      defaultRowPinning: { bottom: [], top: ["1"] },
+      enableRowPinning: true,
+      onRowReorder
+    }));
+
+    // Projector and Webcam are the rows that move; Webcam lifts from the second place of two.
+    const webcam = handle(1);
+    fireEvent.keyDown(webcam, { key: " " });
+    expect(announcer().textContent).toBe("Webcam lifted, position 2 of 2");
+
+    fireEvent.keyDown(webcam, { key: "ArrowUp" });
+    expect(announcer().textContent).toBe("Moved Webcam to position 1 of 2");
+
+    fireEvent.keyDown(webcam, { key: " " });
+    expect(onRowReorder).toHaveBeenCalledWith(expect.objectContaining({ fromIndex: 2, toIndex: 1 }));
+  });
+});
+
+describe("the handle", () => {
+  it("names a handle that can be dragged for assistive technology, with no tooltip to stand under the pointer", () => {
+    render(view({ onRowReorder: vi.fn() }));
+
+    const first = handle(0);
+    const instructions = document.querySelector(`#${CSS.escape(first.getAttribute("aria-describedby") ?? "")}`);
+
+    expect(first.getAttribute("aria-roledescription")).toBe("draggable");
+    expect(instructions?.textContent).toContain("Press Space or Enter to lift");
+    expect(first.hasAttribute("title")).toBe(false);
+
+    fireEvent.mouseEnter(first);
+    fireEvent.focus(first);
+
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("says on a handle that cannot be dragged why, as its tooltip", async () => {
+    render(view({ defaultSorting: [{ desc: false, id: "name" }], onRowReorder: vi.fn() }));
+
+    fireEvent.mouseEnter(handle(0));
+
+    expect(await screen.findByText("Clear sorting, filters, and grouping to reorder rows")).toBeTruthy();
   });
 });
 
@@ -382,57 +511,40 @@ describe("pointerDropEdge", () => {
   });
 });
 
-describe("style nonce forwarding", () => {
-  it("stamps Mantine's style nonce on temporary style tags injected during pointer row drags", () => {
-    const nonce = "ledger-row-drag-nonce";
-    render(
-      <StrictMode>
-        <MantineProvider getStyleNonce={() => nonce}>
-          <DataTable
-            enableRowOrdering
-            columns={columns}
-            data={items}
-            getRowId={getRowId}
-            onRowReorder={vi.fn()}
-          />
-        </MantineProvider>
-      </StrictMode>
-    );
+describe("pointer reordering", () => {
+  const pointer = {
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: "mouse"
+  };
 
-    const existingStyles = new Set(document.head.querySelectorAll("style"));
-    const first = handle(0);
+  it("holds the page while a row drag runs, adding no style element, and says the lift and the drop", async () => {
+    render(view({ onRowReorder: vi.fn() }));
+    const styles = document.querySelectorAll("style").length;
 
-    fireEvent.pointerDown(first, {
+    fireEvent.pointerDown(handle(0), {
+      ...pointer,
       button: 0,
       clientX: 10,
-      clientY: 10,
-      isPrimary: true,
-      pointerId: 1,
-      pointerType: "mouse"
+      clientY: 10
     });
     fireEvent.pointerMove(document, {
+      ...pointer,
       clientX: 10,
-      clientY: 30,
-      isPrimary: true,
-      pointerId: 1,
-      pointerType: "mouse"
+      clientY: 30
     });
 
-    try {
-      const injected = [...document.head.querySelectorAll("style")].filter(style => !existingStyles.has(style));
-      expect(injected.length).toBeGreaterThan(0);
+    await waitFor(() => expect(document.body.dataset.ledgerDragging).toBe(""));
+    expect(document.querySelectorAll("style")).toHaveLength(styles);
+    expect(announcer().textContent).toBe("Wireless Mouse lifted, position 1 of 3");
 
-      for (const style of injected) {
-        expect(style.getAttribute("nonce")).toBe(nonce);
-      }
-    } finally {
-      fireEvent.pointerUp(document, {
-        clientX: 10,
-        clientY: 30,
-        isPrimary: true,
-        pointerId: 1,
-        pointerType: "mouse"
-      });
-    }
+    fireEvent.pointerUp(document, {
+      ...pointer,
+      clientX: 10,
+      clientY: 30
+    });
+
+    await waitFor(() => expect(document.body.dataset.ledgerDragging).toBeUndefined());
+    expect(announcer().textContent).toBe("Wireless Mouse dropped at position 1 of 3");
   });
 });

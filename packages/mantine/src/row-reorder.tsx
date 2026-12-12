@@ -1,4 +1,3 @@
-import type { PointerSensorOptions } from "@dnd-kit/dom";
 import type { DragEndEvent, DragMoveEvent, DragStartEvent } from "@dnd-kit/react";
 /**
  * Row drag reordering (docs/rows.md#row-ordering). Row order IS data order — there is no order
@@ -9,13 +8,14 @@ import type { DragEndEvent, DragMoveEvent, DragStartEvent } from "@dnd-kit/react
  * Two input channels feed one session:
  *
  * - Pointer drags ride dnd-kit — the columns panel's dependency — for what is expensive to
- * hand-roll: activation constraints, edge auto-scrolling, cursor and selection suppression.
- * The drop target is ledger's own math over the rendered rows, not droppables: per-row
- * droppables would re-register on every virtualizer round-trip, and the sortable plugin's
- * optimistic DOM moves would break the one-`<tr>`-per-virtual-item invariant. The Feedback
- * and Accessibility plugins stay out for the same reason — the row ghost and the live
- * region are ledger's, fed from `labels`.
- * - The keyboard steps the insertion index directly (Space lifts, ↑/↓ move, Home/End jump,
+ * hand-roll: activation constraints and edge auto-scrolling (`drag.ts`). The drop target is
+ * ledger's own math over the rendered rows, not droppables: per-row droppables would
+ * re-register on every virtualizer round-trip, and the sortable plugin's optimistic DOM moves
+ * would break the one-`<tr>`-per-virtual-item invariant. The Feedback and Accessibility plugins
+ * stay out for the same reason — the row ghost and the live region are ledger's, fed from
+ * `labels` — and so do Cursor and PreventSelection: the page is held through
+ * `body[data-ledger-dragging]`, so no `<style>` comes or goes while a row drag runs.
+ * - The keyboard steps the insertion point directly (Space lifts, ↑/↓ move, Home/End jump,
  * Space drops, Escape cancels; blur abandons) — exact positions, not synthetic pixels.
  *
  * Session state lives up in `DataTable`, so the affected rows re-render through their own
@@ -25,48 +25,25 @@ import type { DragEndEvent, DragMoveEvent, DragStartEvent } from "@dnd-kit/react
 import type { RowData } from "@tanstack/react-table";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 
+import type { ResolvedDataTableLabels } from "./labels";
+import type { RowDragSpeech, RowReorderTarget } from "./row-drag-speech";
 import type {
   DataTableRowReorder,
-  DataTableTreeDropPosition,
   DataTableTreeRowDrop,
   Row,
   TableInstance
 } from "./types";
 
-import { AutoScroller, Cursor, PointerActivationConstraints, PreventSelection, StyleInjector } from "@dnd-kit/dom";
-import {
-  DragDropProvider,
-  PointerSensor,
-  useDraggable
-
-} from "@dnd-kit/react";
-import { ActionIcon, Portal, Tooltip, useMantineStyleNonce, VisuallyHidden } from "@mantine/core";
-import { useMemo, useRef, useState } from "react";
+import { DragDropProvider, useDraggable } from "@dnd-kit/react";
+import { ActionIcon, Portal, Tooltip } from "@mantine/core";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useDataTableContext } from "./context";
+import { holdPageForDrag, POINTER_DRAG_SENSORS, ROW_DRAG_PLUGINS } from "./drag";
+import { landingIndex, rowDragSpeech } from "./row-drag-speech";
 import { SIZES } from "./size";
 import { buildTreeKeyboardStops, isTreeDropAllowed, pointerTreeDropTarget } from "./tree-reorder";
 import { useEventCallback } from "./utils";
-
-/**
- * The 5px house threshold (use-column-reorder.ts) keeps a plain click from lifting the row —
- * a lift is announced, and a click should say nothing. Touch keeps the press-and-hold delay
- * that separates dragging from scrolling.
- */
-const activationConstraints: PointerSensorOptions["activationConstraints"] = event => event.pointerType === "touch"
-  ? [new PointerActivationConstraints.Delay({ value: 250, tolerance: 5 })]
-  : [new PointerActivationConstraints.Distance({ value: 5 })];
-
-const ROW_REORDER_SENSORS = [PointerSensor.configure({ activationConstraints })];
-const ROW_REORDER_PLUGINS = [AutoScroller, Cursor, PreventSelection];
-
-export interface RowReorderTarget {
-  /**
-   * Target row id, or `null` for the top-level root drop zone (`enableTreeRootDrop`).
-   */
-  rowId: string | null;
-  side: DataTableTreeDropPosition;
-}
 
 /**
  * The keyboard half of the session, handed to the handle cells through the render context. The
@@ -120,12 +97,10 @@ export interface RowReorderSession {
   };
   keyboard: RowReorderKeyboard;
   /**
-   * True once a pointer drag has actually moved — the overlay mounts the ghost from it, and
-   * its late start is also what keeps a bare click silent.
+   * True once a pointer drag has activated — the overlay mounts the ghost from it.
    */
   ghostActive: boolean;
   attachGhost: (element: HTMLDivElement | null) => void;
-  announcerRef: RefObject<HTMLSpanElement | null>;
 }
 
 export interface RowReorderInput<TData extends RowData> {
@@ -135,13 +110,11 @@ export interface RowReorderInput<TData extends RowData> {
   canDropTreeRow: ((drop: DataTableTreeRowDrop<TData>) => boolean) | undefined;
   enableTreeSiblingOrdering: boolean;
   enableTreeRootDrop: boolean;
-  labels: {
-    rowReorderLifted: (row: string) => string;
-    rowReorderTarget: (row: string, side: DataTableTreeDropPosition) => string;
-    rowReorderToRoot: string;
-    rowReorderDropped: (row: string) => string;
-    rowReorderCanceled: string;
-  };
+  labels: ResolvedDataTableLabels;
+  /**
+   * Writes the table's polite live region, shared with the header drag.
+   */
+  announce: (message: string) => void;
   /**
    * The body scroll viewport — the element whose rendered `<tr>`s the pointer math reads.
    */
@@ -169,12 +142,18 @@ interface DragSnapshot<TData extends RowData> {
   via: RowReorderChannel;
   mode: "flat" | "tree";
   sourceId: string;
-  sourceName: string;
+  /**
+   * The lifted row's index in `data` — what `onRowReorder` is handed.
+   */
   fromIndex: number;
   /**
-   * Keyboard stepping position in `toIndex` space (flat mode); `fromIndex` means "at rest".
+   * The lifted row's place among `rows`, and where the keyboard has stepped it to (flat mode);
+   * `fromPosition` means "at rest". Counted in display order, which the data indexes are not
+   * where pinned rows stand apart or a page starts past the first row.
    */
-  toIndex: number;
+  fromPosition: number;
+  toPosition: number;
+  speech: RowDragSpeech;
   /**
    * Ordered legal drop targets for keyboard stepping in tree mode, with the boundary separating
    * stops visually above (`0 ..< treeAnchorIndex`) and below (`treeAnchorIndex ..< length`) the
@@ -195,6 +174,7 @@ export function useRowReorder<TData extends RowData>({
   enableTreeSiblingOrdering,
   enableTreeRootDrop,
   labels,
+  announce,
   viewportRef,
   rootDropZoneRef,
   getCenterRows,
@@ -210,17 +190,16 @@ export function useRowReorder<TData extends RowData>({
   const ghostRef = useRef<HTMLDivElement | null>(null);
   const ghostPosition = useRef({ x: 0, y: 0 });
   const ghostOrigin = useRef({ x: 0, y: 0 });
-  const announcerRef = useRef<HTMLSpanElement | null>(null);
+  const releasePageHold = useRef<(() => void) | null>(null);
 
-  const announce = useEventCallback((message: string) => {
-    if (announcerRef.current) {
-      announcerRef.current.textContent = message;
-    }
-  });
+  useEffect(() => () => {
+    releasePageHold.current?.();
+    releasePageHold.current = null;
+  }, []);
 
   /**
-   * `arrayMove` semantics: the final index of the moved row once the drop lands `side` of the
-   * target. `null` when the move would change nothing.
+   * The index in `data` the moved row lands at once dropped `side` of the target. `null` when the
+   * move would change nothing.
    */
   const resolveToIndex = (targetRow: Row<TData>, side: "before" | "after"): number | null => {
     const session = snapshot.current;
@@ -229,8 +208,7 @@ export function useRowReorder<TData extends RowData>({
       return null;
     }
 
-    const raw = targetRow.index + (side === "after" ? 1 : 0);
-    const toIndex = raw > session.fromIndex ? raw - 1 : raw;
+    const toIndex = landingIndex(session.fromIndex, targetRow.index, side);
 
     return toIndex === session.fromIndex ? null : toIndex;
   };
@@ -244,18 +222,7 @@ export function useRowReorder<TData extends RowData>({
 
     targetRef.current = next;
     setTargetState(next);
-
-    if (next) {
-      if (next.rowId === null) {
-        announce(labels.rowReorderToRoot);
-      } else {
-        const row = snapshot.current?.rowsById.get(next.rowId);
-
-        if (row) {
-          announce(labels.rowReorderTarget(nameRow(row), next.side));
-        }
-      }
-    }
+    snapshot.current?.speech.targeted(next);
   };
 
   const begin = (via: RowReorderChannel, rowId: string): DragSnapshot<TData> | null => {
@@ -274,13 +241,22 @@ export function useRowReorder<TData extends RowData>({
         })
       : { stops: [], anchorIndex: 0 };
 
+    const fromPosition = rows.indexOf(row);
     const session: DragSnapshot<TData> = {
       via,
       mode,
       sourceId: rowId,
-      sourceName: nameRow(row),
       fromIndex: row.index,
-      toIndex: row.index,
+      fromPosition,
+      toPosition: fromPosition,
+      speech: rowDragSpeech({
+        mode,
+        labels,
+        announce,
+        row,
+        rows,
+        nameRow
+      }),
       treeStops: treeKeyboard.stops,
       treeAnchorIndex: treeKeyboard.anchorIndex,
       stopIndex: -1,
@@ -289,45 +265,63 @@ export function useRowReorder<TData extends RowData>({
     };
     snapshot.current = session;
     setSource({ rowId, via });
+    session.speech.lifted();
 
     return session;
+  };
+
+  const commit = (session: DragSnapshot<TData>, finalTarget: RowReorderTarget) => {
+    const row = session.rowsById.get(session.sourceId);
+
+    if (!row) {
+      return;
+    }
+
+    if (session.mode === "tree") {
+      const targetRow = finalTarget.rowId === null ? null : session.rowsById.get(finalTarget.rowId) ?? null;
+
+      if (finalTarget.rowId === null || targetRow !== null) {
+        onTreeRowDrop?.({
+          row,
+          targetRow,
+          position: finalTarget.side
+        });
+      }
+
+      return;
+    }
+
+    if (finalTarget.rowId === null || finalTarget.side === "inside") {
+      return;
+    }
+
+    const targetRow = session.rowsById.get(finalTarget.rowId);
+    const toIndex = targetRow ? resolveToIndex(targetRow, finalTarget.side) : null;
+
+    if (toIndex !== null) {
+      onRowReorder?.({
+        row,
+        fromIndex: session.fromIndex,
+        toIndex
+      });
+    }
   };
 
   const finish = (canceled: boolean) => {
     const session = snapshot.current;
     const finalTarget = targetRef.current;
 
+    releasePageHold.current?.();
+    releasePageHold.current = null;
+
     if (session && !canceled) {
       if (finalTarget) {
-        const row = session.rowsById.get(session.sourceId);
-
-        if (session.mode === "tree") {
-          const targetRow = finalTarget.rowId === null ? null : session.rowsById.get(finalTarget.rowId) ?? null;
-
-          if (row && (finalTarget.rowId === null || targetRow !== null)) {
-            onTreeRowDrop?.({
-              row,
-              targetRow,
-              position: finalTarget.side
-            });
-          }
-        } else if (finalTarget.rowId !== null && finalTarget.side !== "inside") {
-          const targetRow = session.rowsById.get(finalTarget.rowId);
-          const toIndex = targetRow ? resolveToIndex(targetRow, finalTarget.side) : null;
-
-          if (row && toIndex !== null) {
-            onRowReorder?.({
-              row,
-              fromIndex: session.fromIndex,
-              toIndex
-            });
-          }
-        }
+        commit(session, finalTarget);
       }
 
-      announce(labels.rowReorderDropped(session.sourceName));
+      session.speech.dropped();
     } else if (session) {
-      announce(labels.rowReorderCanceled);
+      session.speech.cancelled();
     }
 
     snapshot.current = null;
@@ -346,7 +340,16 @@ export function useRowReorder<TData extends RowData>({
       return;
     }
 
-    begin("pointer", id);
+    // dnd-kit starts a drag only once the press has moved past the house threshold, so a plain
+    // click lifts nothing and says nothing.
+    if (!begin("pointer", id)) {
+      return;
+    }
+
+    ghostPosition.current = event.operation.position.current;
+    releasePageHold.current?.();
+    releasePageHold.current = holdPageForDrag();
+    setGhostActive(true);
   });
 
   /**
@@ -432,12 +435,6 @@ export function useRowReorder<TData extends RowData>({
       ghostRef.current.style.transform = ghostTransform(position, ghostOrigin.current);
     }
 
-    // The lift is announced here, on the first real move, so a plain click stays silent.
-    if (!ghostActive) {
-      setGhostActive(true);
-      announce(labels.rowReorderLifted(session.sourceName));
-    }
-
     setTarget(pointerTarget(position.y));
   });
 
@@ -453,22 +450,22 @@ export function useRowReorder<TData extends RowData>({
 
   const step = (session: DragSnapshot<TData>, candidate: number) => {
     const last = session.rows.length - 1;
-    const toIndex = Math.max(0, Math.min(last, candidate));
+    const toPosition = Math.max(0, Math.min(last, candidate));
 
-    if (toIndex === session.fromIndex || toIndex === session.toIndex) {
+    if (toPosition === session.fromPosition || toPosition === session.toPosition) {
       return;
     }
 
-    // Map the landing index back to the row that shows the indicator: landing below the source
+    // Map the landing place back to the row that shows the indicator: landing below the source
     // means "after that row" (every row in between has shifted one up), above means "before".
-    const row = session.rows[toIndex];
+    const row = session.rows[toPosition];
 
     if (!row) {
       return;
     }
 
-    session.toIndex = toIndex;
-    setTarget({ rowId: row.id, side: toIndex > session.fromIndex ? "after" : "before" });
+    session.toPosition = toPosition;
+    setTarget({ rowId: row.id, side: toPosition > session.fromPosition ? "after" : "before" });
     scrollToRow(row.id);
   };
 
@@ -506,11 +503,7 @@ export function useRowReorder<TData extends RowData>({
       return;
     }
 
-    const session = begin("keyboard", rowId);
-
-    if (session) {
-      announce(labels.rowReorderLifted(session.sourceName));
-    }
+    begin("keyboard", rowId);
   });
 
   const move = useEventCallback((delta: 1 | -1) => {
@@ -540,9 +533,9 @@ export function useRowReorder<TData extends RowData>({
 
     // Skip over the at-rest position — stepping back onto it would show nothing; Escape is how
     // a lift returns home.
-    let candidate = session.toIndex + delta;
+    let candidate = session.toPosition + delta;
 
-    if (candidate === session.fromIndex) {
+    if (candidate === session.fromPosition) {
       candidate += delta;
     }
 
@@ -682,8 +675,7 @@ export function useRowReorder<TData extends RowData>({
     },
     keyboard,
     ghostActive,
-    attachGhost,
-    announcerRef
+    attachGhost
   };
 }
 
@@ -737,20 +729,12 @@ function ghostTransform(
  * own, so the table markup is byte-identical either way.
  */
 export function RowReorderScope({ session, children }: { session: RowReorderSession | null; children: ReactNode }) {
-  // Forward Mantine's CSP style nonce to dnd-kit's StyleInjector so Cursor and PreventSelection
-  // stamp their temporary `<style>` tags under strict `style-src 'nonce-…'` policies.
-  const nonce = useMantineStyleNonce()?.();
-  const plugins = useMemo(
-    () => [...ROW_REORDER_PLUGINS, StyleInjector.configure({ nonce })],
-    [nonce]
-  );
-
   if (!session) {
     return children;
   }
 
   return (
-    <DragDropProvider plugins={plugins} sensors={ROW_REORDER_SENSORS} {...session.providerProps}>
+    <DragDropProvider plugins={ROW_DRAG_PLUGINS} sensors={POINTER_DRAG_SENSORS} {...session.providerProps}>
       {children}
       <RowReorderOverlay session={session} />
     </DragDropProvider>
@@ -758,33 +742,67 @@ export function RowReorderScope({ session, children }: { session: RowReorderSess
 }
 
 /**
- * The pointer ghost and the live region, portaled out of the ARIA table (a `role="table"` may
- * only own rows; a fixed-position ghost inside the scroller would clip and shear under sticky
- * transforms). The ghost's content is the row snapshot `attachGhost` clones in, and it is
- * `aria-hidden`: the live region already narrates the drag.
+ * The pointer ghost, portaled out of the ARIA table (a `role="table"` may only own rows; a
+ * fixed-position ghost inside the scroller would clip and shear under sticky transforms). The
+ * ghost's content is the row snapshot `attachGhost` clones in, and it is `aria-hidden`: the
+ * table's live region already narrates the drag.
  */
 function RowReorderOverlay({ session }: { session: RowReorderSession }) {
   const { getStyles } = useDataTableContext();
 
+  if (!session.ghostActive) {
+    return null;
+  }
+
   return (
     <Portal>
-      <VisuallyHidden ref={session.announcerRef} aria-live="polite" role="status" />
-      {session.ghostActive && <div ref={session.attachGhost} aria-hidden {...getStyles("rowDragOverlay")} />}
+      <div ref={session.attachGhost} aria-hidden {...getStyles("rowDragOverlay")} />
     </Portal>
   );
+}
+
+/**
+ * The keys a lifted row's handle answers beside `Space`/`Enter`; an idle handle leaves them to
+ * the page.
+ */
+const LIFTED_KEYS = new Map<string, (keyboard: RowReorderKeyboard) => void>([
+  ["ArrowUp", keyboard => keyboard.move(-1)],
+  ["ArrowDown", keyboard => keyboard.move(1)],
+  ["Home", keyboard => keyboard.moveToEdge("start")],
+  ["End", keyboard => keyboard.moveToEdge("end")],
+  ["Escape", keyboard => keyboard.cancel()]
+]);
+
+/**
+ * The keyboard channel on one handle: `Space`/`Enter` lifts the row or drops it, and while it is
+ * lifted the arrows, `Home`/`End` and `Escape` move or cancel it.
+ */
+function keyOnHandle(event: KeyboardEvent, keyboard: RowReorderKeyboard, rowId: string, lifted: boolean): void {
+  const act = event.key === " " || event.key === "Enter"
+    ? lifted ? keyboard.drop : () => keyboard.lift(rowId)
+    : lifted ? LIFTED_KEYS.get(event.key) : undefined;
+
+  if (!act) {
+    return;
+  }
+
+  event.preventDefault();
+  event.stopPropagation();
+  act(keyboard);
 }
 
 /**
  * The injected handle cell. The pointer half hands the button to dnd-kit as the draggable;
  * the keyboard half drives the session's index stepping directly. Disabled — visually and for
  * both channels — while something else controls the visible order, with the tooltip saying
- * why (docs/rows.md#row-ordering).
+ * why (docs/rows.md#row-ordering); orderable grips carry no tooltip.
  */
 export function RowDragCell<TData extends RowData>({ row, table }: { row: Row<TData>; table: TableInstance<TData> }) {
   const {
     labels,
     icons,
     rowReorderKeyboard,
+    rowReorderInstructionsId,
     size
   } = useDataTableContext();
   const rowOrdering = table.options.meta?.ledger?.rowOrdering;
@@ -798,9 +816,10 @@ export function RowDragCell<TData extends RowData>({ row, table }: { row: Row<TD
   const pinned = table.options.enableRowPinning === true && row.getIsPinned() !== false;
   const unavailable = pinned || rowOrdering?.canDragRow(row) === false;
 
-  // No Feedback plugin runs (ROW_REORDER_PLUGINS): the handle stays put and the session's own
-  // row ghost is the drag's visual.
-  const { ref, isDragSource } = useDraggable({
+  // No Feedback plugin runs (ROW_DRAG_PLUGINS): the handle stays put and the session's own
+  // row ghost is the drag's visual. An orderable grip bears no tooltip — one would stand under
+  // the pointer about to drag — and is named for assistive technology instead.
+  const { ref } = useDraggable({
     id: row.id,
     disabled: !orderable || unavailable
   });
@@ -816,108 +835,51 @@ export function RowDragCell<TData extends RowData>({ row, table }: { row: Row<TD
   // handle in every row. Without one, each handle is its own stop — nothing else reaches it.
   const tabStop = activeRow?.enabled !== true || activeRow.id === row.id;
 
-  const handleKeyDown = (event: KeyboardEvent) => {
-    const keyboard = rowReorderKeyboard;
+  const handleButton = (
+    <ActionIcon
+      ref={ref}
+      aria-describedby={orderable ? rowReorderInstructionsId : undefined}
+      aria-disabled={!orderable || undefined}
+      aria-label={labels.reorderRow}
+      aria-pressed={lifted || undefined}
+      aria-roledescription={labels.dragRoleDescription}
+      color="gray"
+      size={SIZES[size].action}
+      // Inline: Mantine's button ships an unlayered `cursor: pointer`, which beats any cursor
+      // the stylesheet's layer could give the handle (docs/styling.md).
+      style={{ cursor: orderable ? "grab" : "default" }}
+      tabIndex={tabStop ? undefined : -1}
+      variant="subtle"
+      onBlur={() => {
+        // A keyboard lift is bound to the handle that owns the keys — focus leaving it would
+        // strand a session nothing can reach.
+        if (lifted) {
+          rowReorderKeyboard?.cancel();
+        }
+      }}
+      onFocus={() => {
+        // A handle focused by the pointer makes its row current, as a press on the row does.
+        if (activeRow?.enabled === true && activeRow.id !== row.id && activeRow.canActivate(row)) {
+          activeRow.set(row.id);
+        }
+      }}
+      onKeyDown={event => {
+        if (rowReorderKeyboard && orderable) {
+          keyOnHandle(event, rowReorderKeyboard, row.id, lifted);
+        }
+      }}
+    >
+      <icons.reorderRow size={SIZES[size].glyph} />
+    </ActionIcon>
+  );
 
-    if (!keyboard || !orderable) {
-      return;
-    }
-
-    const { key } = event;
-
-    if (key === " " || key === "Enter") {
-      event.preventDefault();
-      event.stopPropagation();
-
-      if (lifted) {
-        keyboard.drop();
-      } else {
-        keyboard.lift(row.id);
-      }
-
-      return;
-    }
-
-    // The remaining keys belong to a live lift alone — an idle handle leaves them to the page.
-    if (!lifted) {
-      return;
-    }
-
-    switch (key) {
-      case "ArrowUp": {
-        event.preventDefault();
-        event.stopPropagation();
-        keyboard.move(-1);
-
-        break;
-      }
-
-      case "ArrowDown": {
-        event.preventDefault();
-        event.stopPropagation();
-        keyboard.move(1);
-
-        break;
-      }
-
-      case "Home": {
-        event.preventDefault();
-        event.stopPropagation();
-        keyboard.moveToEdge("start");
-
-        break;
-      }
-
-      case "End": {
-        event.preventDefault();
-        event.stopPropagation();
-        keyboard.moveToEdge("end");
-
-        break;
-      }
-
-      case "Escape": {
-        event.preventDefault();
-        event.stopPropagation();
-        keyboard.cancel();
-
-        break;
-      }
-    // No default
-    }
-  };
+  if (orderable) {
+    return handleButton;
+  }
 
   return (
-    <Tooltip disabled={isDragSource || lifted} label={orderable ? labels.reorderRow : labels.rowOrderingUnavailable} openDelay={500}>
-      <ActionIcon
-        ref={ref}
-        aria-disabled={!orderable || undefined}
-        aria-label={labels.reorderRow}
-        aria-pressed={lifted || undefined}
-        color="gray"
-        size={SIZES[size].action}
-        // Inline: Mantine's button ships an unlayered `cursor: pointer`, which beats any cursor
-        // the stylesheet's layer could give the handle (docs/styling.md).
-        style={{ cursor: orderable ? "grab" : "default" }}
-        tabIndex={tabStop ? undefined : -1}
-        variant="subtle"
-        onBlur={() => {
-          // A keyboard lift is bound to the handle that owns the keys — focus leaving it would
-          // strand a session nothing can reach.
-          if (lifted) {
-            rowReorderKeyboard?.cancel();
-          }
-        }}
-        onFocus={() => {
-          // A handle focused by the pointer makes its row current, as a press on the row does.
-          if (activeRow?.enabled === true && activeRow.id !== row.id && activeRow.canActivate(row)) {
-            activeRow.set(row.id);
-          }
-        }}
-        onKeyDown={handleKeyDown}
-      >
-        <icons.reorderRow size={SIZES[size].glyph} />
-      </ActionIcon>
+    <Tooltip label={labels.rowOrderingUnavailable} openDelay={500}>
+      {handleButton}
     </Tooltip>
   );
 }

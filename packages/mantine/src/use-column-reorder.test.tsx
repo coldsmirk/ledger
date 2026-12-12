@@ -1,13 +1,16 @@
 import type { ReactNode } from "react";
 
+import type { DataTableLabels } from "./labels";
 import type { ColumnDef } from "./types";
 
 import { MantineProvider } from "@mantine/core";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DataTable } from "./data-table";
+import { zhCN } from "./locales";
+import { edgeScrollStep } from "./use-column-reorder";
 
 interface Person {
   id: string;
@@ -36,21 +39,30 @@ function wrapper({ children }: { children: ReactNode }) {
   );
 }
 
-function renderReorderable() {
+function renderReorderable(options?: {
+  columns?: Array<ColumnDef<Person, any>>;
+  labels?: Partial<DataTableLabels>;
+}) {
   const onColumnOrderChange = vi.fn();
   const utils = render(
     <DataTable
       enableColumnOrdering
-      columns={columns}
+      columns={options?.columns ?? columns}
       data={people}
       getRowId={person => person.id}
+      labels={options?.labels}
       onColumnOrderChange={onColumnOrderChange}
     />,
     { wrapper }
   );
   const header = (id: string) => utils.container.querySelector(`[data-ledger-column-id="${CSS.escape(id)}"]`) as HTMLElement;
+  const announcer = () => utils.container.querySelector("[role=\"status\"]") as HTMLElement;
 
-  return { onColumnOrderChange, header };
+  return {
+    onColumnOrderChange,
+    header,
+    announcer
+  };
 }
 
 // jsdom lays nothing out, so the drop-target hit-test is stubbed to the header the test intends.
@@ -215,5 +227,137 @@ describe("useColumnReorder", () => {
     fireEvent.pointerMove(document, { clientX: 60 });
     fireEvent.pointerUp(document);
     expect(onColumnOrderChange).toHaveBeenLastCalledWith(["age", "name", "actions"]);
+  });
+
+  it.each([
+    [
+      "en",
+      undefined,
+      "Full name",
+      ["Full name lifted, position 1 of 2", "Moved Full name to position 2 of 2", "Full name dropped at position 2 of 2"]
+    ],
+    [
+      "zh-CN",
+      zhCN,
+      "姓名",
+      ["已拿起“姓名”，位于第 1 位，共 2 项", "已将“姓名”移至第 2 位，共 2 项", "已放下“姓名”，现位于第 2 位，共 2 项"]
+    ]
+  ])("says each step of a drag in %s, naming the column by its header", (_locale, labels, title, expected) => {
+    const named: Array<ColumnDef<Person, any>> = [
+      {
+        id: "col_full_name",
+        accessorKey: "name",
+        header: () => <span>{title}</span>,
+        meta: { label: title }
+      },
+      { accessorKey: "age", header: "Age" }
+    ];
+    const { header, announcer } = renderReorderable({ columns: named, labels });
+    const said: string[] = [];
+    stubHitTest(header("col_full_name"));
+
+    fireEvent.pointerDown(header("col_full_name"), { button: 0, clientX: 10 });
+    fireEvent.pointerMove(document, { clientX: 16 });
+    said.push(announcer().textContent);
+    stubHitTest(header("age"));
+    fireEvent.pointerMove(document, { clientX: 60 });
+    said.push(announcer().textContent);
+    fireEvent.pointerUp(document);
+    said.push(announcer().textContent);
+
+    expect(said).toEqual(expected);
+  });
+
+  it("says a drag given up on Escape put the column back at its place", () => {
+    const { header, announcer } = renderReorderable();
+    stubHitTest(header("age"));
+
+    fireEvent.pointerDown(header("name"), { button: 0, clientX: 10 });
+    fireEvent.pointerMove(document, { clientX: 60 });
+    fireEvent.keyDown(document, { key: "Escape" });
+
+    expect(announcer().textContent).toBe("Reorder canceled, Name returned to position 1");
+    fireEvent.pointerUp(document);
+  });
+
+  it("holds the page while a drag runs, adding no style element", () => {
+    const { header } = renderReorderable();
+    const styles = document.querySelectorAll("style").length;
+    stubHitTest(header("age"));
+
+    fireEvent.pointerDown(header("name"), { button: 0, clientX: 10 });
+    fireEvent.pointerMove(document, { clientX: 60 });
+
+    expect(document.body.dataset.ledgerDragging).toBe("");
+    expect(document.querySelectorAll("style")).toHaveLength(styles);
+
+    fireEvent.pointerUp(document);
+
+    expect(document.body.dataset.ledgerDragging).toBeUndefined();
+  });
+
+  it("leaves a touch that drifts during its hold to the page", () => {
+    const { onColumnOrderChange, header } = renderReorderable();
+    stubHitTest(header("age"));
+
+    fireEvent.pointerDown(header("name"), {
+      button: 0,
+      clientX: 10,
+      clientY: 10,
+      pointerType: "touch"
+    });
+    fireEvent.pointerMove(document, {
+      clientX: 25,
+      clientY: 10,
+      pointerType: "touch"
+    });
+    act(() => {
+      vi.advanceTimersByTime(300);
+    });
+    fireEvent.pointerUp(document, { pointerType: "touch" });
+
+    expect(header("name").dataset.dragging).toBeUndefined();
+    expect(onColumnOrderChange).not.toHaveBeenCalled();
+  });
+
+  it("lifts a touch held still for 250 ms, and not before", () => {
+    const { onColumnOrderChange, header } = renderReorderable();
+    stubHitTest(header("age"));
+
+    fireEvent.pointerDown(header("name"), {
+      button: 0,
+      clientX: 10,
+      clientY: 10,
+      pointerType: "touch"
+    });
+    act(() => {
+      vi.advanceTimersByTime(249);
+    });
+    expect(header("name").dataset.dragging).toBeUndefined();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(header("name").dataset.dragging).toBe("true");
+
+    fireEvent.pointerMove(document, {
+      clientX: 60,
+      clientY: 10,
+      pointerType: "touch"
+    });
+    fireEvent.pointerUp(document, { pointerType: "touch" });
+    expect(onColumnOrderChange).toHaveBeenLastCalledWith(["age", "name"]);
+  });
+});
+
+describe("edgeScrollStep", () => {
+  it.each([
+    ["in the middle", 200, 0],
+    ["at the start edge", 100, -12],
+    ["halfway into the start band", 120, -6],
+    ["halfway into the end band", 480, 6],
+    ["past the end edge", 520, 12]
+  ])("scrolls a 100–500 px scroller %s by %i px a frame", (_where, x, step) => {
+    expect(edgeScrollStep(x, 100, 500)).toBe(step);
   });
 });

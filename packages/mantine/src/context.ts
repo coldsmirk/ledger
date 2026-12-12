@@ -5,7 +5,7 @@ import type { KeyboardEvent, MouseEvent } from "react";
 import type { DataTableFactory } from "./data-table";
 import type { DataTableElementProps } from "./element-props";
 import type { DataTableIcons } from "./icons";
-import type { DataTableLabels } from "./labels";
+import type { ResolvedDataTableLabels } from "./labels";
 import type { RowReorderKeyboard } from "./row-reorder";
 import type { HeaderGroup, Row } from "./types";
 import type { LedgerExpansionController, LedgerSelectionController } from "./use-row-commands";
@@ -32,7 +32,7 @@ export interface DataTableContextValue {
    */
   instanceId: string;
   getStyles: GetStylesApi<DataTableFactory>;
-  labels: DataTableLabels;
+  labels: ResolvedDataTableLabels;
   icons: DataTableIcons;
   /**
    * The table's `size` (docs/styling.md#size) — what every control drawn in the tree reads
@@ -70,6 +70,16 @@ export interface DataTableContextValue {
    * `DataTable` owns it. The handlers are stable; only presence changes with the gate.
    */
   rowReorderKeyboard?: RowReorderKeyboard;
+  /**
+   * Writes the table's one polite live region for its drags, the rows' and the header's
+   * (`drag-announcements.tsx`). Stable for the life of the instance.
+   */
+  announceReorder: (message: string) => void;
+  /**
+   * The id of the row handles' keyboard model, which an orderable handle's `aria-describedby`
+   * points at; present while row ordering is on.
+   */
+  rowReorderInstructionsId?: string;
   /**
    * The row-state toggles the injected columns drive. Stable for the life of the instance, so a
    * cell reaches one without the route deciding anything (`use-row-commands.ts`).

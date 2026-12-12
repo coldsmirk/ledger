@@ -23,8 +23,12 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `editors.tsx` | The shipped editor factories (`textEditor` / `numberEditor` / `selectEditor` / `checkboxEditor`) — ordinary renderers over the public edit contexts |
 | `filter-popover.tsx` | The header's filter dropdown surface |
 | `columns-panel.tsx` | `DataTable.ColumnsPanel`: zoned column list, dnd-kit sortable rows, visibility / pinning / width / grouping controls, reset |
-| `column-order.ts` | Pure edits over the flat `columnOrder` array, shared by the header drag and the panel |
-| `row-reorder.tsx` | Row ordering: the session (pointer via dnd-kit + keyboard index stepping), the handle cell, the row ghost and live region |
+| `columns-panel-drag.ts` | The panel's drag: a column moved along its zone as a dnd-kit sortable list, committed as the header's drop is |
+| `column-order.ts` | Pure edits over the flat `columnOrder` array, shared by the header drag and the panel, and the one gate both drags read (`isColumnOrderingEnabled`) |
+| `drag.ts` | How every drag behaves alike: what turns a press into a drag, which dnd-kit plugins run beside it, the siblings' slide, and the page held still (`body[data-ledger-dragging]`) |
+| `drag-announcements.tsx` | What a drag says: the live region, the keyboard's drag model, and one drag along one list spoken through `labels` (`narrateReorder`) |
+| `row-drag-speech.ts` | What a row drag says — a flat row at its place among the rows shown, a tree row beside or inside its target |
+| `row-reorder.tsx` | Row ordering: the session (pointer via dnd-kit + keyboard stepping in display order), the handle cell, the row ghost |
 | `search.tsx` / `pagination-bar.tsx` / `selection-bar.tsx` | Compound components |
 | `selection.tsx` / `expander.tsx` | Injected column cells (cell-level propagation fence, shift ranges, expand-all) |
 | `use-column-widths.ts` | The width engine: raw sizing specs → exact integer pixel widths (weighted grow, proportional fill) |
@@ -33,7 +37,7 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `use-column-resize.ts` | Pointer-based column resizing (1:1 from resolved widths, Escape restore, RTL-aware) |
 | `column-autosize.ts` | Fit-to-content measurement shared by the double-click and `meta.autosize`: every fitted column's header/body/footer cells in one reflow, Tukey-fenced bodies for `truncate` columns |
 | `use-autosize-widths.ts` | `meta.autosize`: when a fit is taken (refit on a new view, widen on the same rows or a settled window, wait for layout) and the fits handed to the width engine |
-| `use-column-reorder.ts` | Pointer-based header drag (threshold, the release's click swallowed, Escape) |
+| `use-column-reorder.ts` | The header drag as ledger's own pointer session (threshold or touch hold, edge scrolling of the body, the release's click swallowed, Escape) |
 | `use-pinned-row-offsets.ts` | Measured cumulative sticky offsets for pinned rows |
 | `element-props.ts` | The DOM escape hatch: the `TProps \| (subject) => TProps` shape, and the merge rules that keep ledger's structural props authoritative |
 | `truncate.ts` | The hover-time truncation tooltip — measured on the element, never at render |
@@ -127,7 +131,7 @@ Eight invariants hold this together. Breaking any one of them reintroduces a def
 
 Vitest 4 + jsdom + Testing Library; specs colocated as `<name>.test.{ts,tsx}`; component wrappers render under **`StrictMode`** (its simulated unmounts caught a live editor bug that plain jsdom tests missed). Behavior tests drive the public API — sorting cycles, slice contracts, selection semantics, editing commit/cancel/validate, merge-order warnings — plus regression tests for every browser-found bug jsdom can express (strict `ledger-one-of` matching, the popover-stays-open flow, the deferred unmount-commit, the zero-height `onEndReached` guard, `isDev` without `process`).
 
-What jsdom cannot express — real geometry (pinned-row stacking, scroll windows, adaptive resize, edge shadows) — is verified interactively in the playground with a real browser. When touching those areas, run the relevant playground demo and scroll/drag it. **Dragging is in that category**: dnd-kit's pointer sensor needs layout, so the columns panel's specs drive everything *but* the drag (its bare shape needs no popover to open first) and the pure order math lives in `column-order.test.ts`; the drag itself belongs to the browser pass.
+What jsdom cannot express — real geometry (pinned-row stacking, scroll windows, adaptive resize, edge shadows) — is verified interactively in the playground with a real browser. When touching those areas, run the relevant playground demo and scroll/drag it. **Dragging is half in that category.** `vitest.setup.ts` stubs what dnd-kit reads that jsdom lacks (pointer capture, hit-testing, animations, intersection observation), so a spec can lift and drop and assert what a drag says, holds and injects; nothing is laid out, though, so no pointer ever lands over another item. Where a move lands is proved apart: the panel's order logic through its hook with the events dnd-kit would hand it (`columns-panel-drag.test.tsx`), the keyboard's stepping on the row handles, the header's own hit-test stubbed, and the pure order math in `column-order.test.ts`. The feel of a pointer drag belongs to the browser pass.
 
 Gates (all must stay green): `pnpm test`, `pnpm typecheck`, `pnpm lint:check`, `pnpm lint:css:check` (mechanical kebab-case enforcement), `pnpm build`, `pnpm check:package` (publint + attw on the packed output; `.attw.json` excludes the typeless `styles.css` entrypoint and pins the `node16` profile). Tests run against TS source through the root `vitest.config.ts`'s `resolve.alias` (the exports map's `source` condition serves TypeScript resolution instead, via `customConditions` in `tsconfig.base.json`) — a green suite does not prove the build; the last two gates do.
 

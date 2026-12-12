@@ -29,3 +29,26 @@ vi.stubGlobal("ResizeObserver", ResizeObserverStub);
 if (typeof HTMLElement !== "undefined") {
   HTMLElement.prototype.scrollIntoView = vi.fn();
 }
+
+// What dnd-kit's drags read that jsdom does not implement: pointer capture (without it a pointer
+// drag is cancelled the moment it starts), hit-testing (nothing is laid out, so nothing is hit; a
+// test that needs a hit stubs it on `document`), running animations, and intersection observation.
+if (typeof Element !== "undefined") {
+  Document.prototype.elementFromPoint = () => null;
+  Element.prototype.setPointerCapture = vi.fn();
+  Element.prototype.releasePointerCapture = vi.fn();
+  Element.prototype.hasPointerCapture = vi.fn(() => false);
+  Element.prototype.getAnimations = () => [];
+  Document.prototype.getAnimations = () => [];
+}
+
+const noEntries = (): IntersectionObserverEntry[] => [];
+
+class IntersectionObserverStub {
+  observe = vi.fn();
+  unobserve = vi.fn();
+  disconnect = vi.fn();
+  takeRecords = vi.fn(noEntries);
+}
+
+vi.stubGlobal("IntersectionObserver", IntersectionObserverStub);
