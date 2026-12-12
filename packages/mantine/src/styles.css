@@ -1078,10 +1078,11 @@
     opacity: 1;
   }
 
-  /* Widths are numbers the table's own cells would show right-aligned and tabular. The
-     alignment rides the variable Mantine's input reads, since its rule may be unlayered. */
+  /* A width is entered where every field of the host is entered, at the start: the field stands
+     alone on its row, with no column of figures to line up against, and its placeholder is as
+     often a word ("Fit", "Auto") as a number. Its digits are tabular so stepping never shifts
+     them. */
   .ledger-columns-panel-width-input {
-    --input-text-align: end;
     font-variant-numeric: tabular-nums;
   }
 

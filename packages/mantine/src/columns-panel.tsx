@@ -169,6 +169,14 @@ const pinSegments: Array<{
   }
 ];
 
+/**
+ * The width field's own width: room for a four-character word in a full-width script — the
+ * longest placeholder the shipped locales say ("适应内容") — or a five-digit width, beside the
+ * field's padding and its steppers. Counted in the theme's extra-small type, the size the field
+ * is drawn at, so a host that scales its type scales the field with it.
+ */
+const widthFieldWidth = "calc(var(--mantine-font-size-xs) * 4 + 2.25rem * var(--mantine-scale, 1))";
+
 const columnsPanelDefaultProps = {} satisfies Partial<DataTableColumnsPanelProps<RowData>>;
 
 export function DataTableColumnsPanel<TData extends RowData>(props: DataTableColumnsPanelProps<TData>) {
@@ -549,7 +557,7 @@ function ColumnsPanelItemContent<TData extends RowData>({
               startValue={declaredWidth}
               step={10}
               value={width ?? ""}
-              w={72}
+              w={widthFieldWidth}
               onChange={handleWidthChange}
             />
           )}
