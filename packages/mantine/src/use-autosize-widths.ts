@@ -198,9 +198,9 @@ function useFontsVersion(enabled: boolean): number {
 }
 
 /**
- * What a fit is asked again by, beside the view it is drawn for.
+ * What a fit between renders is asked by, beside the view it is drawn for.
  */
-interface Refits {
+interface FitsBetweenRenders {
   enabled: boolean;
   main: HTMLElement | null;
   viewport: HTMLElement | null;
@@ -214,11 +214,11 @@ interface Refits {
 }
 
 /**
- * Asks a fit again where the view moved under the fits without a render: a table laid out at
- * last takes the fit it was waiting for, and a virtualized one, which measures only the columns
- * its window holds, widens once a scroll, a resize or the widths' own move of its window settle.
+ * Asks a fit where the view moved under the widths without a render: a table laid out at last
+ * takes the fit it was waiting for, and a virtualized one, which measures only the columns its
+ * window holds, widens once a scroll, a resize or the widths' own move of its window settle.
  */
-function useRefits({
+function useFitsBetweenRenders({
   enabled,
   main,
   viewport,
@@ -226,7 +226,7 @@ function useRefits({
   widths,
   awaitingLayout,
   fit
-}: Refits): void {
+}: FitsBetweenRenders): void {
   const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const fitWhenSettled = useCallback(() => {
@@ -339,7 +339,7 @@ export function useAutosizeWidths<TData extends RowData>({
     fit(sameView ? "widen" : "refit");
   }, [enabled, main, columns, rows, signature, fit]);
 
-  useRefits({
+  useFitsBetweenRenders({
     enabled,
     main,
     viewport,
