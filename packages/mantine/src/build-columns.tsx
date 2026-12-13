@@ -9,7 +9,7 @@ import type { Column, ColumnDef, TableInstance } from "./types";
 
 import { ExpanderCell, ExpanderHeaderCell } from "./expander";
 import { filterFnByVariant } from "./filter-fns";
-import { RowDragCell } from "./row-reorder";
+import { RowDragCell } from "./row-drag-handle";
 import { SelectionCell, SelectionHeaderCell } from "./selection";
 
 export const ROW_DRAG_COLUMN_ID = "ledger:row-drag";

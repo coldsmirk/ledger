@@ -17,7 +17,7 @@ import { DataCell, TREE_INDENT_PX } from "./data-cell";
 import { mergeElementProps, resolveElementProps } from "./element-props";
 import { endsTextSelection, isOwnEvent } from "./interactive";
 import { pinnedRowStyle } from "./pinning";
-import { RowNameContext } from "./row-reorder";
+import { RowNameContext } from "./row-drag-handle";
 import { windowRowCells, withFillerCell } from "./use-column-window";
 import { columnWidthVar } from "./utils";
 

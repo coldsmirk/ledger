@@ -39,7 +39,9 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `row-order.ts` | Where a row drag would drop (`RowReorderTarget`) |
 | `row-name.ts` | The name a row is spoken by — `getRowLabel`, a scalar leading cell, its place — in the announcements and on its drag handle |
 | `row-drag-narration.ts` | What a row drag says — a flat row at its place among the rows shown, a tree row beside or inside its target |
-| `row-reorder.tsx` | Row ordering: the session (pointer via dnd-kit + keyboard stepping in display order), the handle cell, the row ghost |
+| `row-reorder.tsx` | Row ordering: the session both channels drive, the pointer channel via dnd-kit and its drop target, the keyboard channel stepping in display order |
+| `row-drag-handle.tsx` | The row drag's handle cell: the grip, named for its row (`RowNameContext`), and the keys it answers |
+| `row-drag-ghost.ts` | The pointer drag's row ghost: the lifted row's DOM snapshot, moved by transform writes alone |
 | `search.tsx` / `pagination-bar.tsx` / `selection-bar.tsx` | Compound components |
 | `selection.tsx` / `expander.tsx` | Injected column cells (cell-level propagation fence, shift ranges, expand-all) |
 | `use-column-widths.ts` | The width engine: raw sizing specs → exact integer pixel widths (weighted grow, proportional fill) |

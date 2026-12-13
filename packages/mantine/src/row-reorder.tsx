@@ -23,29 +23,25 @@ import type { DragEndEvent, DragMoveEvent, DragStartEvent } from "@dnd-kit/react
  * move never re-renders the table.
  */
 import type { RowData } from "@tanstack/react-table";
-import type { KeyboardEvent, ReactNode, RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 
 import type { DataTableLabels } from "./labels";
+import type { RowDragGhost } from "./row-drag-ghost";
 import type { RowDragNarration } from "./row-drag-narration";
 import type { RowReorderTarget } from "./row-order";
-import type {
-  DataTableRowReorder,
-  DataTableTreeRowDrop,
-  Row,
-  TableInstance
-} from "./types";
+import type { DataTableRowReorder, DataTableTreeRowDrop, Row } from "./types";
 
-import { DragDropProvider, useDraggable } from "@dnd-kit/react";
-import { ActionIcon, Portal, Tooltip } from "@mantine/core";
-import { createContext, use, useEffect, useMemo, useRef, useState } from "react";
+import { DragDropProvider } from "@dnd-kit/react";
+import { Portal } from "@mantine/core";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useDataTableContext } from "./context";
 import { keepEscapeForDrag } from "./drag-escape";
 import { holdPageForDrag } from "./drag-page-hold";
 import { POINTER_DRAG_SENSORS, ROW_DRAG_PLUGINS } from "./drag-preset";
 import { landingIndex } from "./reorder-landing";
+import { useRowDragGhost } from "./row-drag-ghost";
 import { narrateRowDrag } from "./row-drag-narration";
-import { SIZES } from "./size";
 import { buildTreeKeyboardStops, isTreeDropAllowed, pointerTreeDropTarget } from "./tree-reorder";
 import { useEventCallback } from "./utils";
 
@@ -170,55 +166,139 @@ interface DragSnapshot<TData extends RowData> {
   rowsById: Map<string, Row<TData>>;
 }
 
-export function useRowReorder<TData extends RowData>({
-  mode,
-  onRowReorder,
-  onTreeRowDrop,
-  canDropTreeRow,
-  enableTreeSiblingOrdering,
-  enableTreeRootDrop,
-  labels,
-  announce,
-  viewportRef,
-  rootDropZoneRef,
-  getCenterRows,
-  nameRow,
-  scrollToRow
-}: RowReorderInput<TData>): RowReorderSession {
-  const [source, setSource] = useState<RowReorderSource | null>(null);
-  const [target, setTargetState] = useState<RowReorderTarget | null>(null);
-  const [ghostActive, setGhostActive] = useState(false);
+/**
+ * The row of `rowId` lifted from the rows on screen: the session's snapshot, or `null` where the
+ * row is not among them.
+ */
+function liftRow<TData extends RowData>(via: RowReorderChannel, rowId: string, input: RowReorderInput<TData>): DragSnapshot<TData> | null {
+  const { mode } = input;
+  const rows = input.getCenterRows();
+  const row = rows.find(candidate => candidate.id === rowId);
 
-  const snapshot = useRef<DragSnapshot<TData> | null>(null);
-  const targetRef = useRef<RowReorderTarget | null>(null);
-  const ghostRef = useRef<HTMLDivElement | null>(null);
-  const ghostPosition = useRef({ x: 0, y: 0 });
-  const ghostOrigin = useRef({ x: 0, y: 0 });
-  const releasePageHold = useRef<(() => void) | null>(null);
-  const releaseEscape = useRef<(() => void) | null>(null);
+  if (!row) {
+    return null;
+  }
 
-  useEffect(() => () => {
-    releasePageHold.current?.();
-    releasePageHold.current = null;
-    releaseEscape.current?.();
-    releaseEscape.current = null;
-  }, []);
+  const treeKeyboard = mode === "tree" && via === "keyboard"
+    ? buildTreeKeyboardStops(rows, row, {
+        siblingOrdering: input.enableTreeSiblingOrdering,
+        includeRoot: input.enableTreeRootDrop,
+        canDropTreeRow: input.canDropTreeRow
+      })
+    : { stops: [], anchorIndex: 0 };
+  const fromPosition = rows.indexOf(row);
 
-  /**
-   * The index in `data` the moved row lands at once dropped `side` of the target. `null` when the
-   * move would change nothing.
-   */
-  const resolveToIndex = (targetRow: Row<TData>, side: "before" | "after"): number | null => {
-    const session = snapshot.current;
+  return {
+    via,
+    mode,
+    sourceId: rowId,
+    fromIndex: row.index,
+    fromPosition,
+    toPosition: fromPosition,
+    narration: narrateRowDrag({
+      mode,
+      labels: input.labels,
+      announce: input.announce,
+      row,
+      rows,
+      nameRow: input.nameRow
+    }),
+    treeStops: treeKeyboard.stops,
+    treeAnchorIndex: treeKeyboard.anchorIndex,
+    stopIndex: -1,
+    rows,
+    rowsById: new Map(rows.map(candidate => [candidate.id, candidate]))
+  };
+}
 
-    if (!session) {
-      return null;
+/**
+ * The index in `data` the moved row lands at once dropped `side` of the target. `null` when the
+ * move would change nothing.
+ */
+function resolveToIndex<TData extends RowData>(session: DragSnapshot<TData>, targetRow: Row<TData>, side: "before" | "after"): number | null {
+  const toIndex = landingIndex(session.fromIndex, targetRow.index, side);
+
+  return toIndex === session.fromIndex ? null : toIndex;
+}
+
+/**
+ * Hands a finished drag's move to the application: `onTreeRowDrop` in a tree, `onRowReorder`
+ * where the flat move changes the order.
+ */
+function commitDrop<TData extends RowData>(session: DragSnapshot<TData>, finalTarget: RowReorderTarget, input: RowReorderInput<TData>): void {
+  const row = session.rowsById.get(session.sourceId);
+
+  if (!row) {
+    return;
+  }
+
+  if (session.mode === "tree") {
+    const targetRow = finalTarget.rowId === null ? null : session.rowsById.get(finalTarget.rowId) ?? null;
+
+    if (finalTarget.rowId === null || targetRow !== null) {
+      input.onTreeRowDrop?.({
+        row,
+        targetRow,
+        position: finalTarget.side
+      });
     }
 
-    const toIndex = landingIndex(session.fromIndex, targetRow.index, side);
+    return;
+  }
 
-    return toIndex === session.fromIndex ? null : toIndex;
-  };
+  if (finalTarget.rowId === null || finalTarget.side === "inside") {
+    return;
+  }
+
+  const targetRow = session.rowsById.get(finalTarget.rowId);
+  const toIndex = targetRow ? resolveToIndex(session, targetRow, finalTarget.side) : null;
+
+  if (toIndex !== null) {
+    input.onRowReorder?.({
+      row,
+      fromIndex: session.fromIndex,
+      toIndex
+    });
+  }
+}
+
+/**
+ * The session both channels drive: the lifted row, where it would land, and the drag's end.
+ */
+interface DragCore<TData extends RowData> {
+  snapshot: RefObject<DragSnapshot<TData> | null>;
+  source: RowReorderSource | null;
+  target: RowReorderTarget | null;
+  begin: (via: RowReorderChannel, rowId: string) => DragSnapshot<TData> | null;
+  setTarget: (next: RowReorderTarget | null) => void;
+  finish: (canceled: boolean) => void;
+  /**
+   * Keeps what a channel took for its drag — the page held still, the Escape kept — until the
+   * drag finishes or the table goes.
+   */
+  holdUntilFinished: (release: () => void) => void;
+}
+
+/**
+ * Lets go of everything a drag held, in the order it was taken.
+ */
+function releaseHeld(releases: RefObject<Array<() => void>>): void {
+  const held = releases.current;
+  releases.current = [];
+
+  for (const release of held) {
+    release();
+  }
+}
+
+function useDragCore<TData extends RowData>(input: RowReorderInput<TData>): DragCore<TData> {
+  const [source, setSource] = useState<RowReorderSource | null>(null);
+  const [target, setTargetState] = useState<RowReorderTarget | null>(null);
+  const snapshot = useRef<DragSnapshot<TData> | null>(null);
+  const targetRef = useRef<RowReorderTarget | null>(null);
+  const releases = useRef<Array<() => void>>([]);
+
+  useEffect(() => () => releaseHeld(releases), []);
 
   const setTarget = (next: RowReorderTarget | null) => {
     const { current } = targetRef;
@@ -233,99 +313,26 @@ export function useRowReorder<TData extends RowData>({
   };
 
   const begin = (via: RowReorderChannel, rowId: string): DragSnapshot<TData> | null => {
-    const rows = getCenterRows();
-    const row = rows.find(candidate => candidate.id === rowId);
+    const session = liftRow(via, rowId, input);
 
-    if (!row) {
-      return null;
+    if (session) {
+      snapshot.current = session;
+      setSource({ rowId, via });
+      session.narration.lifted();
     }
-
-    const treeKeyboard = mode === "tree" && via === "keyboard"
-      ? buildTreeKeyboardStops(rows, row, {
-          siblingOrdering: enableTreeSiblingOrdering,
-          includeRoot: enableTreeRootDrop,
-          canDropTreeRow
-        })
-      : { stops: [], anchorIndex: 0 };
-
-    const fromPosition = rows.indexOf(row);
-    const session: DragSnapshot<TData> = {
-      via,
-      mode,
-      sourceId: rowId,
-      fromIndex: row.index,
-      fromPosition,
-      toPosition: fromPosition,
-      narration: narrateRowDrag({
-        mode,
-        labels,
-        announce,
-        row,
-        rows,
-        nameRow
-      }),
-      treeStops: treeKeyboard.stops,
-      treeAnchorIndex: treeKeyboard.anchorIndex,
-      stopIndex: -1,
-      rows,
-      rowsById: new Map(rows.map(candidate => [candidate.id, candidate]))
-    };
-    snapshot.current = session;
-    setSource({ rowId, via });
-    session.narration.lifted();
 
     return session;
-  };
-
-  const commit = (session: DragSnapshot<TData>, finalTarget: RowReorderTarget) => {
-    const row = session.rowsById.get(session.sourceId);
-
-    if (!row) {
-      return;
-    }
-
-    if (session.mode === "tree") {
-      const targetRow = finalTarget.rowId === null ? null : session.rowsById.get(finalTarget.rowId) ?? null;
-
-      if (finalTarget.rowId === null || targetRow !== null) {
-        onTreeRowDrop?.({
-          row,
-          targetRow,
-          position: finalTarget.side
-        });
-      }
-
-      return;
-    }
-
-    if (finalTarget.rowId === null || finalTarget.side === "inside") {
-      return;
-    }
-
-    const targetRow = session.rowsById.get(finalTarget.rowId);
-    const toIndex = targetRow ? resolveToIndex(targetRow, finalTarget.side) : null;
-
-    if (toIndex !== null) {
-      onRowReorder?.({
-        row,
-        fromIndex: session.fromIndex,
-        toIndex
-      });
-    }
   };
 
   const finish = (canceled: boolean) => {
     const session = snapshot.current;
     const finalTarget = targetRef.current;
 
-    releasePageHold.current?.();
-    releasePageHold.current = null;
-    releaseEscape.current?.();
-    releaseEscape.current = null;
+    releaseHeld(releases);
 
     if (session && !canceled) {
       if (finalTarget) {
-        commit(session, finalTarget);
+        commitDrop(session, finalTarget, input);
       }
 
       session.narration.dropped();
@@ -337,28 +344,105 @@ export function useRowReorder<TData extends RowData>({
     targetRef.current = null;
     setSource(null);
     setTargetState(null);
-    setGhostActive(false);
   };
 
-  /* ---- pointer channel (dnd-kit) ---- */
+  const holdUntilFinished = (held: () => void) => {
+    releases.current.push(held);
+  };
+
+  return {
+    begin,
+    finish,
+    holdUntilFinished,
+    setTarget,
+    snapshot,
+    source,
+    target
+  };
+}
+
+/**
+ * Where a pointer at `y` would drop a tree row: on the top-level drop zone where one stands, else
+ * beside or inside the rendered row nearest it — wherever the tree's rules let the row land.
+ */
+function treePointerTarget<TData extends RowData>(
+  session: DragSnapshot<TData>,
+  rows: NodeListOf<HTMLTableRowElement>,
+  y: number,
+  input: RowReorderInput<TData>
+): RowReorderTarget | null {
+  const source = session.rowsById.get(session.sourceId);
+
+  if (!source) {
+    return null;
+  }
+
+  const rootZone = input.enableTreeRootDrop ? input.rootDropZoneRef.current : null;
+
+  if (rootZone) {
+    const rect = rootZone.getBoundingClientRect();
+
+    if (rect.bottom > rect.top && y <= rect.bottom) {
+      return isTreeDropAllowed(source, null, "inside", session.rows, input.canDropTreeRow)
+        ? { rowId: null, side: "inside" }
+        : null;
+    }
+  }
+
+  const nearest = pointerTreeDropTarget(rows, element => element.getBoundingClientRect(), y, input.enableTreeSiblingOrdering);
+
+  if (!nearest) {
+    return null;
+  }
+
+  const { rowId } = nearest.row.dataset;
+  const targetRow = rowId === undefined ? undefined : session.rowsById.get(rowId);
+
+  if (rowId === undefined || !targetRow || !isTreeDropAllowed(source, targetRow, nearest.side, session.rows, input.canDropTreeRow)) {
+    return null;
+  }
+
+  return { rowId, side: nearest.side };
+}
+
+/**
+ * Where a pointer at `y` would drop a flat row: the nearest rendered row's edge, where landing
+ * there changes the order.
+ */
+function flatPointerTarget<TData extends RowData>(session: DragSnapshot<TData>, rows: NodeListOf<HTMLTableRowElement>, y: number): RowReorderTarget | null {
+  const nearest = pointerDropEdge(rows, element => element.getBoundingClientRect(), y);
+
+  if (!nearest) {
+    return null;
+  }
+
+  const { rowId } = nearest.row.dataset;
+  const row = rowId === undefined ? undefined : session.rowsById.get(rowId);
+
+  if (rowId === undefined || !row || resolveToIndex(session, row, nearest.side) === null) {
+    return null;
+  }
+
+  return { rowId, side: nearest.side };
+}
+
+/**
+ * The pointer channel: dnd-kit's drag of a handle, its ghost, and the drop target under it.
+ */
+function usePointerChannel<TData extends RowData>(core: DragCore<TData>, ghost: RowDragGhost, input: RowReorderInput<TData>): RowReorderSession["providerProps"] {
+  const { snapshot } = core;
 
   const onDragStart = useEventCallback((event: DragStartEvent) => {
     const id = event.operation.source?.id;
 
-    if (typeof id !== "string" || snapshot.current) {
-      return;
-    }
-
     // dnd-kit starts a drag only once the press has moved past the house threshold, so a plain
     // click lifts nothing and says nothing.
-    if (!begin("pointer", id)) {
+    if (typeof id !== "string" || snapshot.current || !core.begin("pointer", id)) {
       return;
     }
 
-    ghostPosition.current = event.operation.position.current;
-    releasePageHold.current?.();
-    releasePageHold.current = holdPageForDrag();
-    setGhostActive(true);
+    core.holdUntilFinished(holdPageForDrag());
+    ghost.follow(event.operation.position.current);
   });
 
   /**
@@ -367,67 +451,16 @@ export function useRowReorder<TData extends RowData>({
    * overlays of the same scroller, so a pointer inside their bands must not read as "over the
    * row beneath" — they bound the scan instead of joining it.
    */
-  const pointerTarget = (y: number): RowReorderTarget | null => {
-    const viewport = viewportRef.current;
-    const session = snapshot.current;
+  const pointerTarget = (session: DragSnapshot<TData>, y: number): RowReorderTarget | null => {
+    const viewport = input.viewportRef.current;
 
-    if (!viewport || !session) {
+    if (!viewport) {
       return null;
-    }
-
-    if (session.mode === "tree") {
-      const source = session.rowsById.get(session.sourceId);
-
-      if (!source) {
-        return null;
-      }
-
-      if (enableTreeRootDrop) {
-        const rootZone = rootDropZoneRef.current;
-
-        if (rootZone) {
-          const rect = rootZone.getBoundingClientRect();
-
-          if (rect.bottom > rect.top && y <= rect.bottom) {
-            return isTreeDropAllowed(source, null, "inside", session.rows, canDropTreeRow)
-              ? { rowId: null, side: "inside" }
-              : null;
-          }
-        }
-      }
-
-      const rows = viewport.querySelectorAll<HTMLTableRowElement>("tr[data-row-id]:not([data-pinned-row])");
-      const nearest = pointerTreeDropTarget(rows, element => element.getBoundingClientRect(), y, enableTreeSiblingOrdering);
-
-      if (!nearest) {
-        return null;
-      }
-
-      const { rowId } = nearest.row.dataset;
-      const targetRow = rowId === undefined ? undefined : session.rowsById.get(rowId);
-
-      if (rowId === undefined || !targetRow || !isTreeDropAllowed(source, targetRow, nearest.side, session.rows, canDropTreeRow)) {
-        return null;
-      }
-
-      return { rowId, side: nearest.side };
     }
 
     const rows = viewport.querySelectorAll<HTMLTableRowElement>("tr[data-row-id]:not([data-pinned-row])");
-    const nearest = pointerDropEdge(rows, element => element.getBoundingClientRect(), y);
 
-    if (!nearest) {
-      return null;
-    }
-
-    const { rowId } = nearest.row.dataset;
-    const row = rowId === undefined ? undefined : session.rowsById.get(rowId);
-
-    if (rowId === undefined || !row || resolveToIndex(row, nearest.side) === null) {
-      return null;
-    }
-
-    return { rowId, side: nearest.side };
+    return session.mode === "tree" ? treePointerTarget(session, rows, y, input) : flatPointerTarget(session, rows, y);
   };
 
   const onDragMove = useEventCallback((event: DragMoveEvent) => {
@@ -438,257 +471,171 @@ export function useRowReorder<TData extends RowData>({
     }
 
     const position = event.operation.position.current;
-    ghostPosition.current = position;
-
-    if (ghostRef.current) {
-      ghostRef.current.style.transform = ghostTransform(position, ghostOrigin.current);
-    }
-
-    setTarget(pointerTarget(position.y));
+    ghost.follow(position);
+    core.setTarget(pointerTarget(session, position.y));
   });
 
   const onDragEnd = useEventCallback((event: DragEndEvent) => {
-    if (snapshot.current?.via !== "pointer") {
-      return;
+    if (snapshot.current?.via === "pointer") {
+      core.finish(event.canceled);
     }
-
-    finish(event.canceled);
   });
 
-  /* ---- keyboard channel (index stepping) ---- */
+  return {
+    onDragEnd,
+    onDragMove,
+    onDragStart
+  };
+}
 
-  const step = (session: DragSnapshot<TData>, candidate: number) => {
-    const last = session.rows.length - 1;
-    const toPosition = Math.max(0, Math.min(last, candidate));
+/**
+ * Where the keyboard steps a flat row to from `candidate`, clamped to the rows: the row showing
+ * the indicator — landing below the source means "after that row" (every row in between has
+ * shifted one up), above means "before" — or `null` where the step goes nowhere new.
+ */
+function flatStop<TData extends RowData>(session: DragSnapshot<TData>, candidate: number): { position: number; target: RowReorderTarget } | null {
+  const position = Math.max(0, Math.min(session.rows.length - 1, candidate));
+  const row = session.rows[position];
 
-    if (toPosition === session.fromPosition || toPosition === session.toPosition) {
-      return;
+  if (position === session.fromPosition || position === session.toPosition || !row) {
+    return null;
+  }
+
+  return { position, target: { rowId: row.id, side: position > session.fromPosition ? "after" : "before" } };
+}
+
+/**
+ * The tree's keyboard stop at `index`, clamped to the stops, or `null` where the step goes nowhere
+ * new.
+ */
+function treeStop<TData extends RowData>(session: DragSnapshot<TData>, index: number): { index: number; target: RowReorderTarget } | null {
+  const clamped = Math.max(0, Math.min(session.treeStops.length - 1, index));
+  const target = session.treeStops[clamped];
+
+  return clamped === session.stopIndex || !target ? null : { index: clamped, target };
+}
+
+/**
+ * The tree stop one key press moves to: the first one beyond the lifted row on that side, then
+ * one stop at a time.
+ */
+function nextTreeIndex<TData extends RowData>(session: DragSnapshot<TData>, delta: 1 | -1): number | null {
+  if (session.stopIndex !== -1) {
+    return session.stopIndex + delta;
+  }
+
+  const initialIndex = delta > 0 ? session.treeAnchorIndex : session.treeAnchorIndex - 1;
+
+  return initialIndex < 0 || initialIndex >= session.treeStops.length ? null : initialIndex;
+}
+
+/**
+ * The keyboard channel: a handle's keys stepping the insertion point through exact positions.
+ */
+function useKeyboardChannel<TData extends RowData>(core: DragCore<TData>, input: RowReorderInput<TData>): RowReorderKeyboard {
+  const { snapshot } = core;
+
+  const showTarget = (target: RowReorderTarget) => {
+    core.setTarget(target);
+
+    if (target.rowId !== null) {
+      input.scrollToRow(target.rowId);
+    } else if (input.viewportRef.current) {
+      input.viewportRef.current.scrollTop = 0;
     }
-
-    // Map the landing place back to the row that shows the indicator: landing below the source
-    // means "after that row" (every row in between has shifted one up), above means "before".
-    const row = session.rows[toPosition];
-
-    if (!row) {
-      return;
-    }
-
-    session.toPosition = toPosition;
-    setTarget({ rowId: row.id, side: toPosition > session.fromPosition ? "after" : "before" });
-    scrollToRow(row.id);
   };
 
-  const stepTree = (session: DragSnapshot<TData>, nextIndex: number) => {
-    if (session.treeStops.length === 0) {
-      return;
-    }
+  const stepFlat = (session: DragSnapshot<TData>, candidate: number) => {
+    const stop = flatStop(session, candidate);
 
-    const clamped = Math.max(0, Math.min(session.treeStops.length - 1, nextIndex));
-
-    if (clamped === session.stopIndex) {
-      return;
-    }
-
-    const stop = session.treeStops[clamped];
-
-    if (!stop) {
-      return;
-    }
-
-    session.stopIndex = clamped;
-    setTarget(stop);
-
-    if (stop.rowId === null) {
-      if (viewportRef.current) {
-        viewportRef.current.scrollTop = 0;
-      }
-    } else {
-      scrollToRow(stop.rowId);
+    if (stop) {
+      session.toPosition = stop.position;
+      showTarget(stop.target);
     }
   };
+
+  const stepTree = (session: DragSnapshot<TData>, index: number | null) => {
+    const stop = index === null ? null : treeStop(session, index);
+
+    if (stop) {
+      session.stopIndex = stop.index;
+      showTarget(stop.target);
+    }
+  };
+
+  const keyboardSession = () => snapshot.current?.via === "keyboard" ? snapshot.current : null;
 
   const lift = useEventCallback((rowId: string) => {
-    if (snapshot.current) {
-      return;
-    }
-
     // dnd-kit's sensor keeps a pointer drag's Escape (`drag-preset.ts`); a lift by the keys keeps
     // its own.
-    if (begin("keyboard", rowId)) {
-      releaseEscape.current = keepEscapeForDrag(() => finish(true));
+    if (!snapshot.current && core.begin("keyboard", rowId)) {
+      core.holdUntilFinished(keepEscapeForDrag(() => core.finish(true)));
     }
   });
 
   const move = useEventCallback((delta: 1 | -1) => {
-    const session = snapshot.current;
+    const session = keyboardSession();
 
-    if (session?.via !== "keyboard") {
-      return;
+    if (session?.mode === "tree") {
+      stepTree(session, nextTreeIndex(session, delta));
+    } else if (session) {
+      // Skip over the at-rest position — stepping back onto it would show nothing; Escape is how
+      // a lift returns home.
+      const candidate = session.toPosition + delta;
+
+      stepFlat(session, candidate === session.fromPosition ? candidate + delta : candidate);
     }
-
-    if (session.mode === "tree") {
-      if (session.stopIndex === -1) {
-        const initialIndex = delta > 0 ? session.treeAnchorIndex : session.treeAnchorIndex - 1;
-
-        if (initialIndex < 0 || initialIndex >= session.treeStops.length) {
-          return;
-        }
-
-        stepTree(session, initialIndex);
-
-        return;
-      }
-
-      stepTree(session, session.stopIndex + delta);
-
-      return;
-    }
-
-    // Skip over the at-rest position — stepping back onto it would show nothing; Escape is how
-    // a lift returns home.
-    let candidate = session.toPosition + delta;
-
-    if (candidate === session.fromPosition) {
-      candidate += delta;
-    }
-
-    step(session, candidate);
   });
 
   const moveToEdge = useEventCallback((edge: "start" | "end") => {
-    const session = snapshot.current;
+    const session = keyboardSession();
 
-    if (session?.via !== "keyboard") {
-      return;
-    }
-
-    if (session.mode === "tree") {
+    if (session?.mode === "tree") {
       stepTree(session, edge === "start" ? 0 : session.treeStops.length - 1);
-
-      return;
+    } else if (session) {
+      stepFlat(session, edge === "start" ? 0 : session.rows.length - 1);
     }
-
-    step(session, edge === "start" ? 0 : session.rows.length - 1);
   });
 
   const drop = useEventCallback(() => {
-    if (snapshot.current?.via === "keyboard") {
-      finish(false);
+    if (keyboardSession()) {
+      core.finish(false);
     }
   });
-
   const cancel = useEventCallback(() => {
-    if (snapshot.current?.via === "keyboard") {
-      finish(true);
+    if (keyboardSession()) {
+      core.finish(true);
     }
   });
-
-  const keyboardActive = useEventCallback(
-    (rowId: string) => snapshot.current?.via === "keyboard" && snapshot.current.sourceId === rowId
-  );
-
-  const attachGhost = useEventCallback((element: HTMLDivElement | null) => {
-    ghostRef.current = element;
-
-    if (!element) {
-      return;
-    }
-
-    // Built once per lift: the ghost is a DOM snapshot of the whole source row — the source
-    // table's shell around the cloned `<tr>`, under per-column pixel widths read from the live
-    // cells (the width variables live on the ledger root and cannot reach the portal) — so a
-    // pointer move stays a pure transform write and no live cell ever renders twice.
-    const session = snapshot.current;
-    const source = session
-      ? viewportRef.current?.querySelector<HTMLTableRowElement>(
-          `tr[data-row-id="${CSS.escape(session.sourceId)}"]`
-        )
-      : null;
-    const sourceTable = source?.closest("table");
-
-    if (source && sourceTable) {
-      const ghostTable = sourceTable.cloneNode(false) as HTMLTableElement;
-      ghostTable.style.width = `${sourceTable.getBoundingClientRect().width}px`;
-
-      const colgroup = document.createElement("colgroup");
-
-      for (const cell of source.cells) {
-        const col = document.createElement("col");
-        col.style.width = `${cell.getBoundingClientRect().width}px`;
-        colgroup.append(col);
-      }
-
-      const body = document.createElement("tbody");
-      const rowClone = source.cloneNode(true) as HTMLTableRowElement;
-      delete rowClone.dataset.dragging;
-      body.append(rowClone);
-      ghostTable.append(colgroup, body);
-      element.replaceChildren(ghostTable);
-
-      // Anchored to where the row was lifted from, so the ghost reads as the row itself
-      // coming off the table under the pointer's grab point.
-      const rowRect = source.getBoundingClientRect();
-
-      // The surface the row sits on, the table's line color, and any explicit row height cannot
-      // reach the portal either: carried over the same way, so the ghost lifts off a card in the
-      // card's color, keeps the table's lines, and keeps its density's row height even when the
-      // custom property is scoped to a subtree rather than `:root`.
-      const sourceStyle = getComputedStyle(source);
-
-      for (const variable of ["--ledger-body-bg", "--ledger-border-color"]) {
-        const value = sourceStyle.getPropertyValue(variable).trim();
-
-        if (value !== "") {
-          element.style.setProperty(variable, value);
-        }
-      }
-
-      const explicitRowHeight = sourceStyle.getPropertyValue("--ledger-row-height").trim();
-
-      if (explicitRowHeight !== "") {
-        element.style.setProperty(
-          "--ledger-row-height",
-          rowRect.height > 0 ? `${rowRect.height}px` : explicitRowHeight
-        );
-      }
-
-      ghostOrigin.current = {
-        x: rowRect.left - ghostPosition.current.x,
-        y: rowRect.top - ghostPosition.current.y
-      };
-    }
-
-    // Positioned before its first paint — a ghost that mounts at the portal origin and then
-    // jumps to the pointer is exactly the drift the imperative transform exists to avoid.
-    element.style.transform = ghostTransform(ghostPosition.current, ghostOrigin.current);
-  });
+  const active = useEventCallback((rowId: string) => keyboardSession()?.sourceId === rowId);
 
   // Stable — every handler is an event callback — so the render context carrying it holds.
-  const keyboard = useMemo<RowReorderKeyboard>(
-    () => {
-      return {
-        active: keyboardActive,
-        cancel,
-        drop,
-        lift,
-        move,
-        moveToEdge
-      };
-    },
-    [keyboardActive, cancel, drop, lift, move, moveToEdge]
-  );
+  return useMemo(() => {
+    return {
+      active,
+      cancel,
+      drop,
+      lift,
+      move,
+      moveToEdge
+    };
+  }, [active, cancel, drop, lift, move, moveToEdge]);
+}
+
+export function useRowReorder<TData extends RowData>(input: RowReorderInput<TData>): RowReorderSession {
+  const core = useDragCore(input);
+  const ghost = useRowDragGhost(input.viewportRef, () => core.snapshot.current?.sourceId);
+  const providerProps = usePointerChannel(core, ghost, input);
+  const keyboard = useKeyboardChannel(core, input);
 
   return {
-    source,
-    target,
-    providerProps: {
-      onDragEnd,
-      onDragMove,
-      onDragStart
-    },
+    source: core.source,
+    target: core.target,
+    providerProps,
     keyboard,
-    ghostActive,
-    attachGhost
+    // A pointer lift carries a ghost away; a keyboard lift leaves the row as all there is to read.
+    ghostActive: core.source?.via === "pointer",
+    attachGhost: ghost.attach
   };
 }
 
@@ -729,13 +676,6 @@ export function pointerDropEdge<T>(
   return nearest;
 }
 
-function ghostTransform(
-  { x, y }: { x: number; y: number },
-  origin: { x: number; y: number }
-): string {
-  return `translate(${Math.round(x + origin.x)}px, ${Math.round(y + origin.y)}px)`;
-}
-
 /**
  * Mounts the pointer channel around the table when the gate is on: dnd-kit's provider (context
  * for the handles' draggables), the session's handlers, and the overlay. Renders no DOM of its
@@ -771,136 +711,5 @@ function RowReorderOverlay({ session }: { session: RowReorderSession }) {
     <Portal>
       <div ref={session.attachGhost} aria-hidden {...getStyles("rowDragOverlay")} />
     </Portal>
-  );
-}
-
-/**
- * The spoken name of the row a handle is drawn in (`row-name.ts`), handed down by the row.
- */
-export const RowNameContext = createContext<string | undefined>(undefined);
-RowNameContext.displayName = "@coldsmirk/ledger-mantine/RowNameContext";
-
-/**
- * The keys a lifted row's handle answers beside `Space`/`Enter`; an idle handle leaves them to
- * the page. `Tab` drops, as it drops a column panel's grip (dnd-kit's keyboard sensor), and the
- * focus stays on the handle; `Escape` is the lift's before the handle hears it (`drag-escape.ts`).
- */
-const LIFTED_KEYS = new Map<string, (keyboard: RowReorderKeyboard) => void>([
-  ["ArrowUp", keyboard => keyboard.move(-1)],
-  ["ArrowDown", keyboard => keyboard.move(1)],
-  ["Home", keyboard => keyboard.moveToEdge("start")],
-  ["End", keyboard => keyboard.moveToEdge("end")],
-  ["Tab", keyboard => keyboard.drop()]
-]);
-
-/**
- * The keyboard channel on one handle: `Space`/`Enter` lifts the row or drops it, and while it is
- * lifted the arrows, `Home`/`End` and `Tab` move or drop it.
- */
-function keyOnHandle(event: KeyboardEvent, keyboard: RowReorderKeyboard, rowId: string, lifted: boolean): void {
-  const act = event.key === " " || event.key === "Enter"
-    ? lifted ? keyboard.drop : () => keyboard.lift(rowId)
-    : lifted ? LIFTED_KEYS.get(event.key) : undefined;
-
-  if (!act) {
-    return;
-  }
-
-  event.preventDefault();
-  event.stopPropagation();
-  act(keyboard);
-}
-
-/**
- * The injected handle cell. The pointer half hands the button to dnd-kit as the draggable;
- * the keyboard half drives the session's index stepping directly. Disabled — visually and for
- * both channels — while something else controls the visible order, with the tooltip saying
- * why (docs/rows.md#row-ordering); orderable grips carry no tooltip.
- */
-export function RowDragCell<TData extends RowData>({ row, table }: { row: Row<TData>; table: TableInstance<TData> }) {
-  const {
-    labels,
-    icons,
-    rowReorderKeyboard,
-    rowReorderInstructionsId,
-    size
-  } = useDataTableContext();
-  const rowOrdering = table.options.meta?.ledger?.rowOrdering;
-  const orderable = rowOrdering?.orderable === true;
-  const rowName = use(RowNameContext);
-
-  // A pinned row's order is pinning state, not data order (docs/rows.md#row-ordering): it cannot
-  // be lifted and is never a drop target, so it carries no handle at all. Gated on the switch,
-  // not the state alone — with `enableRowPinning` off the zones never split, and a leftover
-  // `rowPinning` value renders as an ordinary, draggable center row. Per-row predicates reject
-  // immovable rows (e.g., locked nodes or inline placeholder rows) the same way.
-  const pinned = table.options.enableRowPinning === true && row.getIsPinned() !== false;
-  const unavailable = pinned || rowOrdering?.canDragRow(row) === false;
-
-  // No Feedback plugin runs (ROW_DRAG_PLUGINS): the handle stays put and the session's own
-  // row ghost is the drag's visual. An orderable grip bears no tooltip — one would stand under
-  // the pointer about to drag — and is named for assistive technology instead.
-  const { ref } = useDraggable({
-    id: row.id,
-    disabled: !orderable || unavailable
-  });
-
-  if (unavailable) {
-    return null;
-  }
-
-  const lifted = rowReorderKeyboard?.active(row.id) === true;
-  const activeRow = table.options.meta?.ledger?.activeRow;
-  // With a current row the body is the table's one Tab stop, and a row's handle is reached within
-  // that row (WAI-ARIA APG, grid: one Tab stop for the composite): Tab would otherwise cross a
-  // handle in every row. Without one, each handle is its own stop — nothing else reaches it.
-  const tabStop = activeRow?.enabled !== true || activeRow.id === row.id;
-
-  const handleButton = (
-    <ActionIcon
-      ref={ref}
-      aria-describedby={orderable ? rowReorderInstructionsId : undefined}
-      aria-disabled={!orderable || undefined}
-      aria-label={rowName === undefined ? undefined : labels.reorderItem(rowName)}
-      aria-pressed={lifted || undefined}
-      aria-roledescription={labels.dragRoleDescription}
-      color="gray"
-      size={SIZES[size].action}
-      // Inline: Mantine's button ships an unlayered `cursor: pointer`, which beats any cursor
-      // the stylesheet's layer could give the handle (docs/styling.md).
-      style={{ cursor: orderable ? "grab" : "default" }}
-      tabIndex={tabStop ? undefined : -1}
-      variant="subtle"
-      onBlur={() => {
-        // A keyboard lift is bound to the handle that owns the keys — focus leaving it would
-        // strand a session nothing can reach.
-        if (lifted) {
-          rowReorderKeyboard?.cancel();
-        }
-      }}
-      onFocus={() => {
-        // A handle focused by the pointer makes its row current, as a press on the row does.
-        if (activeRow?.enabled === true && activeRow.id !== row.id && activeRow.canActivate(row)) {
-          activeRow.set(row.id);
-        }
-      }}
-      onKeyDown={event => {
-        if (rowReorderKeyboard && orderable) {
-          keyOnHandle(event, rowReorderKeyboard, row.id, lifted);
-        }
-      }}
-    >
-      <icons.reorderRow size={SIZES[size].glyph} />
-    </ActionIcon>
-  );
-
-  if (orderable) {
-    return handleButton;
-  }
-
-  return (
-    <Tooltip label={labels.rowOrderingUnavailable} openDelay={500}>
-      {handleButton}
-    </Tooltip>
   );
 }
