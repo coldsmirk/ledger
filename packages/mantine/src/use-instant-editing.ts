@@ -1,6 +1,6 @@
 import type { RowData } from "@tanstack/react-table";
 
-import type { DataTableEditCommit, LedgerCellEditor, LedgerInstantEditingController } from "./types";
+import type { DataTableEditCommit, LedgerCellEditor, LedgerInstantEditingController, Row } from "./types";
 import type { CommittedTable } from "./use-committed-table";
 
 /**
@@ -91,6 +91,192 @@ function effectiveValue(target: InstantTarget | undefined, source: unknown): unk
   return record && Object.is(record.source, source) ? record.value : source;
 }
 
+function openTarget(store: TargetStore, rowId: string, columnId: string): InstantTarget {
+  let columns = store.get(rowId);
+
+  if (!columns) {
+    columns = new Map();
+    store.set(rowId, columns);
+  }
+
+  let target = columns.get(columnId);
+
+  if (!target) {
+    target = {
+      editors: new Set(),
+      error: null,
+      request: null,
+      written: null
+    };
+    columns.set(columnId, target);
+  }
+
+  return target;
+}
+
+/**
+ * A target that has nothing left to remember and nothing on screen is not a target.
+ */
+function dropIfEmpty(store: TargetStore, rowId: string, columnId: string, target: InstantTarget): void {
+  if (target.editors.size > 0 || target.request || target.written || target.error !== null) {
+    return;
+  }
+
+  const columns = store.get(rowId);
+
+  columns?.delete(columnId);
+
+  if (columns?.size === 0) {
+    store.delete(rowId);
+  }
+}
+
+/**
+ * A commit refused on its target: the failure is what its control shows.
+ */
+function refuse(target: InstantTarget, message: string): false {
+  target.error = message;
+  redraw(target);
+
+  return false;
+}
+
+/**
+ * A commit the gate refused. Asked before anything is opened, so a change which does not pass
+ * leaves nothing behind at all — and a target already there loses what the gate took from it.
+ */
+function refuseShutGate(store: TargetStore, rowId: string, columnId: string): false {
+  const shut = findTarget(store, rowId, columnId);
+
+  if (shut) {
+    if (loseGate(shut)) {
+      redraw(shut);
+    }
+
+    dropIfEmpty(store, rowId, columnId, shut);
+  }
+
+  return false;
+}
+
+/**
+ * What the column's `validate` says of the value: `null` where it passes, its message — or what
+ * it threw — where it does not.
+ */
+function validationError(committed: CommittedTable, columnId: string, value: unknown, row: Row<any>): string | null {
+  const validate = normalizeEdit(committed.edit(columnId))?.validate;
+
+  try {
+    return validate ? validate(value, row) : null;
+  } catch (error) {
+    return editErrorMessage(error);
+  }
+}
+
+/**
+ * Where a write the application answered with a promise is held until it settles: the target's
+ * request, which only the write still standing there may settle.
+ */
+interface HeldWrite {
+  store: TargetStore;
+  rowId: string;
+  columnId: string;
+  token: number;
+}
+
+function settle({
+  store,
+  rowId,
+  columnId,
+  token
+}: HeldWrite, message: string | null): void {
+  const target = findTarget(store, rowId, columnId);
+  const request = target?.request;
+
+  // Only the request still standing here may act: anything else was superseded, or belongs to a
+  // target the data no longer holds.
+  if (!target || !request || request.token !== token) {
+    return;
+  }
+
+  target.request = null;
+
+  if (message === null) {
+    // Unless the data moved while the request was out — then what the application holds is its
+    // own, and this write has nothing left to be true about.
+    if (!request.moved) {
+      target.written = { source: request.source, value: request.value };
+    }
+  } else if (!request.lost) {
+    target.error = message;
+  }
+
+  redraw(target);
+  dropIfEmpty(store, rowId, columnId, target);
+}
+
+function holdWrite(held: HeldWrite, result: PromiseLike<void>): Promise<boolean> {
+  return Promise.resolve(result).then(
+    () => {
+      settle(held, null);
+
+      return true;
+    },
+    (error: unknown) => {
+      settle(held, editErrorMessage(error));
+
+      return false;
+    }
+  );
+}
+
+/**
+ * Reconciles every target with the table it lives in. Two things move under a transient edit:
+ * the data can leave what a write departed from — the record retires for good, so data that
+ * later returns to it cannot bring the value back with it — and the gate can shut, which takes
+ * the control off the screen and with it any failure it was showing.
+ */
+function reconcileTargets(store: TargetStore, committed: CommittedTable): void {
+  // Iterated live: `dropIfEmpty` deletes from these maps as it goes, which a Map iterator is
+  // defined to tolerate — an entry removed before it is reached is simply not visited.
+  for (const [rowId, columns] of store) {
+    for (const [columnId, target] of columns) {
+      const row = committed.row(rowId);
+      let touched = false;
+
+      if (row) {
+        const source = committed.value(rowId, columnId);
+
+        if (target.written && !Object.is(target.written.source, source)) {
+          target.written = null;
+          touched = true;
+        }
+
+        // The same watch, for the write still out: it has no record to retire yet, so the
+        // movement has to be remembered until it does.
+        if (target.request && !Object.is(target.request.source, source)) {
+          target.request.moved = true;
+        }
+      }
+
+      // A row the table does not hold has not arrived, or the data no longer holds it. Neither
+      // is an application shutting a gate; the table-level one — the switch and the mode's
+      // commit handler — is, either way, and is answered without needing the row at all.
+      const eligible = committed.tableGate() && (row === null || committed.canEdit(rowId, columnId));
+
+      if (!eligible) {
+        touched = loseGate(target) || touched;
+      }
+
+      if (touched) {
+        redraw(target);
+      }
+
+      dropIfEmpty(store, rowId, columnId, target);
+    }
+  }
+}
+
 export function useInstantEditing<TData extends RowData>({
   committed,
   onEditCommit
@@ -101,73 +287,8 @@ export function useInstantEditing<TData extends RowData>({
    */
   const tokenRef = useRef(0);
 
-  const openTarget = (rowId: string, columnId: string): InstantTarget => {
-    let columns = targets.current.get(rowId);
-
-    if (!columns) {
-      columns = new Map();
-      targets.current.set(rowId, columns);
-    }
-
-    let target = columns.get(columnId);
-
-    if (!target) {
-      target = {
-        editors: new Set(),
-        error: null,
-        request: null,
-        written: null
-      };
-      columns.set(columnId, target);
-    }
-
-    return target;
-  };
-
-  /**
-   * A target that has nothing left to remember and nothing on screen is not a target.
-   */
-  const dropIfEmpty = (rowId: string, columnId: string, target: InstantTarget) => {
-    if (target.editors.size > 0 || target.request || target.written || target.error !== null) {
-      return;
-    }
-
-    const columns = targets.current.get(rowId);
-
-    columns?.delete(columnId);
-
-    if (columns?.size === 0) {
-      targets.current.delete(rowId);
-    }
-  };
-
-  const settle = (rowId: string, columnId: string, token: number, message: string | null) => {
-    const target = findTarget(targets.current, rowId, columnId);
-    const request = target?.request;
-
-    // Only the request still standing here may act: anything else was superseded, or belongs to a
-    // target the data no longer holds.
-    if (!target || !request || request.token !== token) {
-      return;
-    }
-
-    target.request = null;
-
-    if (message === null) {
-      // Unless the data moved while the request was out — then what the application holds is its
-      // own, and this write has nothing left to be true about.
-      if (!request.moved) {
-        target.written = { source: request.source, value: request.value };
-      }
-    } else if (!request.lost) {
-      target.error = message;
-    }
-
-    redraw(target);
-    dropIfEmpty(rowId, columnId, target);
-  };
-
   const commit = useEventCallback((rowId: string, columnId: string, value: unknown): boolean | Promise<boolean> => {
+    const store = targets.current;
     const row = committed.row(rowId);
 
     if (!row) {
@@ -179,23 +300,12 @@ export function useInstantEditing<TData extends RowData>({
     // click can be the first thing to learn that the gate is shut. Both editing modes' commits
     // re-read it for exactly this reason (docs/architecture.md) — a change is a commit, and the
     // one path that skipped the check would write through a gate the application had closed, and
-    // unvalidated besides, since a closed gate is what `validate` no longer guards. Asked before
-    // anything is opened, so that a change which does not pass leaves nothing behind at all.
+    // unvalidated besides, since a closed gate is what `validate` no longer guards.
     if (!committed.canEdit(rowId, columnId)) {
-      const shut = findTarget(targets.current, rowId, columnId);
-
-      if (shut) {
-        if (loseGate(shut)) {
-          redraw(shut);
-        }
-
-        dropIfEmpty(rowId, columnId, shut);
-      }
-
-      return false;
+      return refuseShutGate(store, rowId, columnId);
     }
 
-    const target = openTarget(rowId, columnId);
+    const target = openTarget(store, rowId, columnId);
 
     // One write at a time per target: the control is disabled while its own is out, and a second
     // request would race the first to describe the same cell. Other targets are unaffected —
@@ -211,24 +321,10 @@ export function useInstantEditing<TData extends RowData>({
 
     target.error = null;
 
-    const normalized = normalizeEdit(committed.edit(columnId));
+    const invalid = validationError(committed, columnId, value, row);
 
-    try {
-      if (normalized?.validate) {
-        const validationError = normalized.validate(value, row);
-
-        if (validationError !== null) {
-          target.error = validationError;
-          redraw(target);
-
-          return false;
-        }
-      }
-    } catch (error) {
-      target.error = editErrorMessage(error);
-      redraw(target);
-
-      return false;
+    if (invalid !== null) {
+      return refuse(target, invalid);
     }
 
     let result: void | Promise<void>;
@@ -241,10 +337,7 @@ export function useInstantEditing<TData extends RowData>({
         value
       } as DataTableEditCommit<TData>);
     } catch (error) {
-      target.error = editErrorMessage(error);
-      redraw(target);
-
-      return false;
+      return refuse(target, editErrorMessage(error));
     }
 
     if (!isPromiseLike(result)) {
@@ -264,69 +357,19 @@ export function useInstantEditing<TData extends RowData>({
     };
     redraw(target);
 
-    return Promise.resolve(result).then(
-      () => {
-        settle(rowId, columnId, token, null);
-
-        return true;
-      },
-      (error: unknown) => {
-        settle(rowId, columnId, token, editErrorMessage(error));
-
-        return false;
-      }
-    );
+    return holdWrite({
+      columnId,
+      rowId,
+      store,
+      token
+    }, result);
   });
 
-  /**
-   * Reconciles every target with the table it lives in. Two things move under a transient edit:
-   * the data can leave what a write departed from — the record retires for good, so data that
-   * later returns to it cannot bring the value back with it — and the gate can shut, which takes
-   * the control off the screen and with it any failure it was showing.
-   *
-   * Passive, not layout: nothing has to be keyed before a control can be used. No dependency
-   * array, because what it watches is `enableEditing`, the column definitions and every target's
-   * own data at once — nothing a list describes.
-   */
+  // Passive, not layout: nothing has to be keyed before a control can be used. No dependency
+  // array, because what it watches is `enableEditing`, the column definitions and every target's
+  // own data at once — nothing a list describes.
   useEffect(() => {
-    // Iterated live: `dropIfEmpty` deletes from these maps as it goes, which a Map iterator is
-    // defined to tolerate — an entry removed before it is reached is simply not visited.
-    for (const [rowId, columns] of targets.current) {
-      for (const [columnId, target] of columns) {
-        const row = committed.row(rowId);
-        let touched = false;
-
-        if (row) {
-          const source = committed.value(rowId, columnId);
-
-          if (target.written && !Object.is(target.written.source, source)) {
-            target.written = null;
-            touched = true;
-          }
-
-          // The same watch, for the write still out: it has no record to retire yet, so the
-          // movement has to be remembered until it does.
-          if (target.request && !Object.is(target.request.source, source)) {
-            target.request.moved = true;
-          }
-        }
-
-        // A row the table does not hold has not arrived, or the data no longer holds it. Neither
-        // is an application shutting a gate; the table-level one — the switch and the mode's
-        // commit handler — is, either way, and is answered without needing the row at all.
-        const eligible = committed.tableGate() && (row === null || committed.canEdit(rowId, columnId));
-
-        if (!eligible) {
-          touched = loseGate(target) || touched;
-        }
-
-        if (touched) {
-          redraw(target);
-        }
-
-        dropIfEmpty(rowId, columnId, target);
-      }
-    }
+    reconcileTargets(targets.current, committed);
   });
 
   // Stable identities all the way out: this surface goes into `meta.ledger`, which the render
@@ -344,7 +387,7 @@ export function useInstantEditing<TData extends RowData>({
    * hook mode the table can be swapped for another instance while React keeps this control.
    */
   const register = useCallback((rowId: string, columnId: string, editor: LedgerCellEditor) => {
-    openTarget(rowId, columnId).editors.add(editor);
+    openTarget(targets.current, rowId, columnId).editors.add(editor);
 
     return () => {
       const target = findTarget(targets.current, rowId, columnId);
@@ -354,7 +397,7 @@ export function useInstantEditing<TData extends RowData>({
       }
 
       target.editors.delete(editor);
-      dropIfEmpty(rowId, columnId, target);
+      dropIfEmpty(targets.current, rowId, columnId, target);
     };
   }, []);
 
