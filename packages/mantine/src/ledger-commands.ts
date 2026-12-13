@@ -1,7 +1,7 @@
 import type { RowData } from "@tanstack/react-table";
 
+import type { LedgerMeta } from "./ledger-meta";
 import type { SortToggleSpec } from "./toggle-fns";
-import type { LedgerMeta } from "./types";
 import type { LedgerExpansionController, LedgerSelectionController } from "./use-row-commands";
 
 /**

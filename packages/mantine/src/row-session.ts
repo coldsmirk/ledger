@@ -1,4 +1,4 @@
-import type { LedgerRowEditor } from "./types";
+import type { LedgerRowEditor } from "./ledger-meta";
 import type { CommittedTable } from "./use-committed-table";
 
 /**

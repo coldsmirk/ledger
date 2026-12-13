@@ -3,12 +3,8 @@ import type { Virtualizer } from "@tanstack/react-virtual";
 import type { Ref, RefObject } from "react";
 
 import type { DisplaySnapshot } from "./display-snapshot";
-import type {
-  DataTableHandle,
-  DataTableScrollOptions,
-  LedgerEditingController,
-  TableInstance
-} from "./types";
+import type { LedgerEditingController } from "./ledger-meta";
+import type { DataTableHandle, DataTableScrollOptions, TableInstance } from "./types";
 import type { ColumnGeometry } from "./use-column-geometry";
 
 /**

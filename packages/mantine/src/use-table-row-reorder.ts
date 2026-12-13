@@ -4,9 +4,10 @@ import type { RefObject } from "react";
 import type { DisplaySnapshot } from "./display-snapshot";
 import type { DragAnnouncer } from "./drag-announcer";
 import type { DataTableLabels } from "./labels";
+import type { LedgerMeta } from "./ledger-meta";
 import type { RowNaming } from "./row-name";
 import type { RowReorderSession } from "./row-reorder";
-import type { LedgerMeta, Row } from "./types";
+import type { Row } from "./types";
 
 /**
  * Row drags as the table wires them (docs/rows.md#row-ordering): the reorder session over the rows

@@ -2,13 +2,9 @@ import type { ColumnPinningState, RowData, TableOptions, Updater } from "@tansta
 
 import type { LedgerInternalMeta, LedgerSortingController } from "./ledger-commands";
 import type { LedgerFeatures } from "./ledger-features";
+import type { LedgerEditingController, LedgerMeta } from "./ledger-meta";
 import type { TableSlices } from "./table-slices";
-import type {
-  LedgerEditingController,
-  LedgerMeta,
-  TableInstance,
-  UseDataTableOptions
-} from "./types";
+import type { TableInstance, UseDataTableOptions } from "./types";
 import type { CommittedTable } from "./use-committed-table";
 import type { LedgerExpansionController, LedgerSelectionController } from "./use-row-commands";
 

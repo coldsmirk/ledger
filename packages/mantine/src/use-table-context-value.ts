@@ -6,7 +6,7 @@ import type { DataTableBaseProps, DataTableFactory } from "./data-table-props";
 import type { DataTableIcons } from "./icons";
 import type { DataTableLabels } from "./labels";
 import type { LedgerCommands } from "./ledger-commands";
-import type { LedgerMeta } from "./types";
+import type { LedgerMeta } from "./ledger-meta";
 import type { TableRowReorder } from "./use-table-row-reorder";
 
 /**

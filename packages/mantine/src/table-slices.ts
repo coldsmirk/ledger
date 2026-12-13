@@ -15,8 +15,9 @@ import type {
 } from "@tanstack/react-table";
 
 import type { LedgerFeatures } from "./ledger-features";
+import type { LedgerMeta } from "./ledger-meta";
 import type { PersistedState } from "./persist";
-import type { DataTableEditingCell, LedgerMeta, UseDataTableOptions } from "./types";
+import type { DataTableEditingCell, UseDataTableOptions } from "./types";
 import type { SliceSetter } from "./use-slice";
 
 /**

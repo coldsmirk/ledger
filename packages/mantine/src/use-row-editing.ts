@@ -1,12 +1,8 @@
 import type { RowData } from "@tanstack/react-table";
 
+import type { LedgerRowEditingController, LedgerRowEditor } from "./ledger-meta";
 import type { RowSession } from "./row-session";
-import type {
-  DataTableRowEditCommit,
-  LedgerRowEditingController,
-  LedgerRowEditor,
-  Row
-} from "./types";
+import type { DataTableRowEditCommit, Row } from "./types";
 import type { CommittedTable } from "./use-committed-table";
 
 /**

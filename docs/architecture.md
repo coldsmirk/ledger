@@ -7,6 +7,7 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | Module | Responsibility |
 | --- | --- |
 | `types.ts` | Public type surface + the `ColumnMeta` / `TableMeta` declaration merging |
+| `ledger-meta.ts` | `meta.ledger`: `LedgerMeta`, the editing controller and the editors that register with it |
 | `use-data-table.ts` | The behavior core: the options' defaults, mode translation, row-model wiring, the editing controller, the row-ordering gate, the injected columns' pinning, `meta.ledger`, `tableOptions` merge |
 | `table-slices.ts` | The table's state slices, grouped by what they decide (query, layout, rows, editing), the filter slices' set broadcast, and the targets a reset restores |
 | `use-slice.ts` | One state slice: `useUncontrolled` + TanStack `functionalUpdate`, resolved-value callbacks |

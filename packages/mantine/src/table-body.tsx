@@ -2,13 +2,14 @@ import type { Virtualizer } from "@tanstack/react-virtual";
 import type { ReactNode, RefObject } from "react";
 
 import type { DisplayRow, DisplayRowRenderOptions } from "./display-rows";
+import type { LedgerMeta } from "./ledger-meta";
 import type { LoadMoreRow } from "./load-more-retry";
 import type { RowNaming } from "./row-name";
 import type { RowReorderTarget } from "./row-order";
 import type { RowReorderSource } from "./row-reorder";
 import type { ScrollSnapshotData } from "./scroll-snapshot";
 import type { ResolvedTreeRowMeta } from "./tree-positions";
-import type { ColumnDef, LedgerMeta, Row, TableInstance } from "./types";
+import type { ColumnDef, Row, TableInstance } from "./types";
 import type { ColumnWindowView } from "./use-column-window";
 
 /**

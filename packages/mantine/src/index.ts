@@ -31,17 +31,25 @@ export type { DataTableLabels } from "./labels";
 // pre-bound to the canonical feature set (`LedgerFeatures`), keeping their v8 arity.
 export { createColumnHelper } from "./ledger-features";
 export type { LedgerFeatures } from "./ledger-features";
-export { DataTablePagination } from "./pagination-bar";
+export type {
+  LedgerCellEditor,
+  LedgerEditingController,
+  LedgerInstantEditingController,
+  LedgerMeta,
+  LedgerRowEditingController,
+  LedgerRowEditor
+} from "./ledger-meta";
 
+export { DataTablePagination } from "./pagination-bar";
 export type { DataTablePaginationProps } from "./pagination-bar";
 export { isDataTableScrollSnapshot } from "./scroll-snapshot";
 export type { DataTableScrollSnapshot } from "./scroll-snapshot";
 export { DataTableSearch } from "./search";
 export type { DataTableSearchProps } from "./search";
+
 export { DataTableSelectionBar } from "./selection-bar";
 
 export type { DataTableSelectionBarClearPlacement, DataTableSelectionBarProps } from "./selection-bar";
-
 export type {
   DataTableEditCommit,
   DataTableEditConfig,
@@ -67,12 +75,6 @@ export type {
   DataTableTreeDropPosition,
   DataTableTreeRowDrop,
   DataTableTreeRowMeta,
-  LedgerCellEditor,
-  LedgerEditingController,
-  LedgerInstantEditingController,
-  LedgerMeta,
-  LedgerRowEditingController,
-  LedgerRowEditor,
   TableInstance,
   UseDataTableOptions
 } from "./types";

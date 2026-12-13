@@ -1,4 +1,5 @@
-import type { DataTableEditingCell, LedgerCellEditor } from "./types";
+import type { LedgerCellEditor } from "./ledger-meta";
+import type { DataTableEditingCell } from "./types";
 import type { CommittedTable } from "./use-committed-table";
 
 /**

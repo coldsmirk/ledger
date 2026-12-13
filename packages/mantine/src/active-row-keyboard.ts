@@ -2,8 +2,9 @@ import type { RowData } from "@tanstack/react-table";
 import type { KeyboardEvent as ReactKeyboardEvent, RefObject } from "react";
 
 import type { DisplaySnapshot } from "./display-snapshot";
+import type { LedgerMeta } from "./ledger-meta";
 import type { RowNaming } from "./row-name";
-import type { LedgerMeta, Row } from "./types";
+import type { Row } from "./types";
 import type { LedgerExpansionController } from "./use-row-commands";
 
 /**
