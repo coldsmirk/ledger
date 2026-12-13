@@ -1,6 +1,6 @@
 import type { GetStylesApi } from "@mantine/core";
 
-import type { DataTableFactory } from "./data-table";
+import type { DataTableFactory } from "./data-table-props";
 
 /**
  * Keeps one identity for the Styles API for as long as it resolves the same answers.

@@ -1,0 +1,385 @@
+import type { TableProps } from "@mantine/core";
+import type { RowData } from "@tanstack/react-table";
+import type { ComponentProps, CSSProperties, ReactNode, Ref, RefObject } from "react";
+
+import type { BodyStatus } from "./body-status";
+import type { DataTableBaseProps } from "./data-table-props";
+import type { LoadMoreRow } from "./load-more-retry";
+import type { RowNaming } from "./row-name";
+import type { TableBodyProps } from "./table-body";
+import type { TableInstance } from "./types";
+import type { BodyLayout } from "./use-body-layout";
+import type { ColumnGeometry } from "./use-column-geometry";
+import type { ScrollRegions } from "./use-scroll-regions";
+import type { TableRowReorder } from "./use-table-row-reorder";
+
+/**
+ * The table's regions as drawn (docs/sizing.md): the element that is the ARIA table, and in it
+ * the header, the scrolling body and the footer, each a presentational table on the one shared
+ * colgroup. Header and body render as separate tables so the vertical scroller owns only the
+ * body; identical props, colgroup and root-level column variables keep their layouts pixel-equal,
+ * and the header and footer follow the body's horizontal scroll.
+ */
+import { Table as MantineTable, ScrollArea } from "@mantine/core";
+
+import { BodyPanels } from "./body-panels";
+import { useDataTableContext } from "./context";
+import { mergeElementProps } from "./element-props";
+import { SIZES } from "./size";
+import { TableBody } from "./table-body";
+import { TableFooter } from "./table-footer";
+import { TableHeader } from "./table-header";
+import { toPx } from "./utils";
+
+/**
+ * What every region's table is drawn with.
+ */
+export interface RegionTable {
+  tableProps: TableProps;
+  /**
+   * Merged into the `table` selector's own style.
+   */
+  tableStyle: CSSProperties;
+  cols: ReactNode[];
+}
+
+export function RegionTableElement({ table, children }: { table: RegionTable; children: ReactNode }) {
+  const { getStyles } = useDataTableContext();
+
+  return (
+    <MantineTable {...table.tableProps} {...getStyles("table", { style: table.tableStyle })}>
+      <colgroup>{table.cols}</colgroup>
+      {children}
+    </MantineTable>
+  );
+}
+
+interface HeaderRegionProps {
+  viewportRef: RefObject<HTMLDivElement | null>;
+  bodyViewportRef: RefObject<HTMLDivElement | null>;
+  table: TableInstance<any>;
+  geometry: ColumnGeometry<any>;
+  regionTable: RegionTable;
+}
+
+export function HeaderRegion({
+  viewportRef,
+  bodyViewportRef,
+  table,
+  geometry,
+  regionTable
+}: HeaderRegionProps) {
+  const { getStyles } = useDataTableContext();
+
+  return (
+    <div ref={viewportRef} {...getStyles("header")}>
+      <RegionTableElement table={regionTable}>
+        <TableHeader
+          columnSizing={table.state.columnSizing}
+          columnWidths={geometry.widths.byId}
+          columnWindow={geometry.columnWindow}
+          filler={geometry.filler}
+          scrollViewportRef={bodyViewportRef}
+          table={table}
+        />
+      </RegionTableElement>
+    </div>
+  );
+}
+
+interface FooterRegionProps {
+  viewportRef: RefObject<HTMLDivElement | null>;
+  ariaRowIndexStart: number | undefined;
+  table: TableInstance<any>;
+  geometry: ColumnGeometry<any>;
+  regionTable: RegionTable;
+}
+
+export function FooterRegion({
+  viewportRef,
+  ariaRowIndexStart,
+  table,
+  geometry,
+  regionTable
+}: FooterRegionProps) {
+  const { getStyles } = useDataTableContext();
+
+  return (
+    <div ref={viewportRef} {...getStyles("footer")}>
+      <RegionTableElement table={regionTable}>
+        <TableFooter
+          ariaRowIndexStart={ariaRowIndexStart}
+          columnWindow={geometry.columnWindow}
+          filler={geometry.filler}
+          table={table}
+        />
+      </RegionTableElement>
+    </div>
+  );
+}
+
+interface BodyScrollerProps {
+  /**
+   * The body grows to its rows and scrolls sideways alone (`scrollbars="x"`).
+   */
+  horizontalOnly: boolean;
+  viewportRef: Ref<HTMLDivElement>;
+  viewportProps: Omit<ComponentProps<"div">, "ref">;
+  onScrollPositionChange: () => void;
+  children: ReactNode;
+}
+
+/**
+ * overscroll-behavior: none on each axis the body scrolls — rubber-band overscroll translates the
+ * body past its clamped scroll position, which the mirrored header/footer can never follow; the
+ * regions shear apart for the duration of the bounce. On an axis whose content fits, nothing
+ * bounces, and the wheel goes on to the page: a table grown to its rows in a scrolling page must
+ * not hold the page still under the pointer.
+ *
+ * Transparent track/corner — Mantine tints them on hover through unlayered rules that defeat any
+ * layered override, so inline is the only seat that wins; the thumb is its own element and keeps
+ * its background.
+ */
+export function BodyScroller({
+  horizontalOnly,
+  viewportRef,
+  viewportProps,
+  onScrollPositionChange,
+  children
+}: BodyScrollerProps) {
+  const { getStyles } = useDataTableContext();
+
+  if (horizontalOnly) {
+    return (
+      <div {...getStyles("scroller")}>
+        <div
+          ref={viewportRef}
+          data-ledger-viewport
+          {...mergeElementProps(viewportProps, { onScroll: onScrollPositionChange })}
+        >
+          {children}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <ScrollArea
+      {...getStyles("scroller")}
+      scrollbars="xy"
+      type="hover"
+      viewportProps={viewportProps}
+      viewportRef={viewportRef}
+      styles={{
+        corner: { backgroundColor: "transparent" },
+        scrollbar: { backgroundColor: "transparent" }
+      }}
+      onScrollPositionChange={onScrollPositionChange}
+    >
+      {children}
+    </ScrollArea>
+  );
+}
+
+/**
+ * The tables the regions draw. Row/column borders are ledger-owned at cell level
+ * (docs/styling.md), so the border props become root data-attributes instead of Mantine Table
+ * props. When an explicit row height is set (`rowHeight` or `--ledger-row-height`) and the
+ * consumer did not pass `verticalSpacing`, body cells drop `size`'s default vertical padding so
+ * compact row heights are never inflated past what was asked; headers and footers keep their own.
+ */
+export function regionTables<TData extends RowData>(
+  presentation: DataTableBaseProps<TData>,
+  body: BodyLayout,
+  geometry: ColumnGeometry<TData>
+): { region: RegionTable; body: RegionTable } {
+  const scale = SIZES[body.size];
+  const { verticalSpacing } = presentation;
+  const tableProps = {
+    horizontalSpacing: presentation.horizontalSpacing ?? scale.horizontalSpacing,
+    layout: "fixed" as const,
+    role: "presentation" as const,
+    tabularNums: presentation.tabularNums,
+    verticalSpacing: verticalSpacing ?? scale.verticalSpacing
+  };
+  // Exact table width (the engine's total, and the filler where the columns stop short) — the
+  // browser never redistributes column widths; `border-collapse: separate` is inline because the
+  // host's unlayered `collapse` would win, and collapse drops borders on stuck sticky cells
+  // (docs/styling.md). So is the type: Mantine's `Table` sets its own font size, which unlayered
+  // beats the size the root hands down (docs/styling.md#size), and the root's is the one every
+  // table has to inherit.
+  const tableWidth = geometry.widths.total + geometry.widths.filler;
+  const tableStyle = {
+    width: tableWidth > 0 ? tableWidth : undefined,
+    minWidth: toPx(presentation.tableMinWidth),
+    borderCollapse: "separate" as const,
+    borderSpacing: 0,
+    fontSize: "inherit"
+  };
+
+  return {
+    region: {
+      tableProps,
+      tableStyle,
+      cols: geometry.cols
+    },
+    body: {
+      tableProps: { ...tableProps, verticalSpacing: verticalSpacing ?? (body.rowHeight.explicit ? 0 : scale.verticalSpacing) },
+      tableStyle,
+      cols: geometry.cols
+    }
+  };
+}
+
+interface BodyContentProps<TData extends RowData> {
+  presentation: DataTableBaseProps<TData>;
+  table: TableInstance<any>;
+  body: BodyLayout;
+  geometry: ColumnGeometry<TData>;
+  status: BodyStatus;
+  regionTable: RegionTable;
+  loadMoreRow: LoadMoreRow | null;
+  reorder: TableRowReorder;
+  rowNaming: RowNaming<TData>;
+  onVirtualizerChange: TableBodyProps["onVirtualizerChange"];
+}
+
+/**
+ * What the body's scroller holds: the body table, and the panel the body's state calls for.
+ */
+export function BodyContent<TData extends RowData>(props: BodyContentProps<TData>) {
+  const {
+    presentation,
+    body,
+    geometry,
+    status,
+    reorder
+  } = props;
+  const { virtualizedRows } = useDataTableContext();
+
+  return (
+    <>
+      <RegionTableElement table={props.regionTable}>
+        <TableBody
+          columnWindow={geometry.columnWindow}
+          filler={geometry.filler}
+          initialScroll={body.initialScroll}
+          loading={presentation.loading === true}
+          loadMoreRow={props.loadMoreRow}
+          renderFullWidthRow={presentation.renderFullWidthRow as TableBodyProps["renderFullWidthRow"]}
+          reorderSource={reorder.enabled ? reorder.session.source : null}
+          reorderTarget={reorder.enabled ? reorder.session.target : null}
+          rowNaming={reorder.enabled ? props.rowNaming : null}
+          skeletonRowCount={status.skeletonRowCount}
+          table={props.table}
+          viewportRef={body.viewportRef}
+          virtualization={body.virtualization}
+          onVirtualizerChange={props.onVirtualizerChange}
+        />
+      </RegionTableElement>
+
+      <BodyPanels
+        ariaRowIndex={virtualizedRows ? status.headerRowCount + status.bodyAriaRowCount : undefined}
+        colCount={geometry.columns.length}
+        emptyState={presentation.emptyState}
+        error={status.errorActive ? presentation.error : undefined}
+        filtersActive={status.filtersActive}
+        isEmpty={status.isEmpty}
+        rowsLength={status.rowsLength}
+        onRetry={presentation.onRetry}
+      />
+    </>
+  );
+}
+
+export interface TableGridProps<TData extends RowData> {
+  presentation: DataTableBaseProps<TData>;
+  table: TableInstance<any>;
+  body: BodyLayout;
+  geometry: ColumnGeometry<TData>;
+  status: BodyStatus;
+  scroll: ScrollRegions;
+  reorder: TableRowReorder;
+  tables: { region: RegionTable; body: RegionTable };
+  hasFooter: boolean;
+  viewportProps: Omit<ComponentProps<"div">, "ref">;
+  bodyContent: ReactNode;
+}
+
+/**
+ * The element that is the table — the ARIA table or treegrid the native tables only draw.
+ */
+export function TableGrid<TData extends RowData>(props: TableGridProps<TData>) {
+  const {
+    presentation,
+    table,
+    body,
+    geometry,
+    status,
+    scroll,
+    reorder,
+    tables
+  } = props;
+  const {
+    getStyles,
+    isTree,
+    labels,
+    virtualizedRows
+  } = useDataTableContext();
+
+  return (
+    <div
+      // On the element that is the table: `aria-busy` is defined for the widget whose content is
+      // being updated, and the root carries no role for it to qualify.
+      ref={body.setMain}
+      aria-busy={presentation.loading || undefined}
+      aria-colcount={geometry.columnWindow === null ? undefined : geometry.columnWindow.totalLeafCount}
+      aria-describedby={presentation["aria-describedby"]}
+      aria-label={presentation["aria-label"]}
+      aria-labelledby={presentation["aria-labelledby"]}
+      aria-rowcount={virtualizedRows ? status.ariaRowCount : undefined}
+      role={isTree ? "treegrid" : "table"}
+      {...getStyles("main")}
+    >
+      {reorder.showRootDropZone && (
+        <div
+          ref={reorder.attachRootDropZone}
+          data-root-drop-zone
+          aria-hidden="true"
+          data-drop-side={reorder.session.target !== null && reorder.session.target.rowId === null ? "inside" : undefined}
+        >
+          {labels.rowReorderToRoot}
+        </div>
+      )}
+
+      {presentation.withColumnHeaders !== false && (
+        <HeaderRegion
+          bodyViewportRef={body.viewportRef}
+          geometry={geometry}
+          regionTable={tables.region}
+          table={table}
+          viewportRef={scroll.headerViewportRef}
+        />
+      )}
+
+      <BodyScroller
+        horizontalOnly={body.horizontalOnly}
+        viewportProps={props.viewportProps}
+        viewportRef={body.assignViewport}
+        onScrollPositionChange={scroll.onScrollPositionChange}
+      >
+        {props.bodyContent}
+      </BodyScroller>
+
+      {props.hasFooter && (
+        <FooterRegion
+          ariaRowIndexStart={virtualizedRows ? status.footerAriaRowIndexStart : undefined}
+          geometry={geometry}
+          regionTable={tables.region}
+          table={table}
+          viewportRef={scroll.footerViewportRef}
+        />
+      )}
+    </div>
+  );
+}

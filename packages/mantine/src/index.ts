@@ -20,7 +20,7 @@ export type {
   DataTableFactory,
   DataTableProps,
   DataTableStylesNames
-} from "./data-table";
+} from "./data-table-props";
 export { checkboxEditor, numberEditor, selectEditor, textEditor } from "./editors";
 export type { DataTableElementProps } from "./element-props";
 export { defaultIcons } from "./icons";

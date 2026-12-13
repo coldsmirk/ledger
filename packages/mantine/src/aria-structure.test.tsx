@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { DataTableProps } from "./data-table";
+import type { DataTableProps } from "./data-table-props";
 import type { ColumnDef } from "./types";
 
 import { Button, MantineProvider } from "@mantine/core";

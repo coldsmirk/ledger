@@ -1,0 +1,230 @@
+import type { RowData } from "@tanstack/react-table";
+import type { Virtualizer } from "@tanstack/react-virtual";
+import type { Ref, RefObject } from "react";
+
+import type { DisplaySnapshot } from "./display-snapshot";
+import type {
+  DataTableHandle,
+  DataTableScrollOptions,
+  LedgerEditingController,
+  TableInstance
+} from "./types";
+import type { ColumnGeometry } from "./use-column-geometry";
+
+/**
+ * The imperative handle (docs/api.md#imperative-handle): scrolling a row, an index or a column
+ * into view, the scroll snapshot, and starting or stopping an edit from outside the table.
+ */
+import { useCallback, useImperativeHandle, useRef } from "react";
+
+import { resolveVirtualDisplayIndex } from "./display-snapshot";
+import { warnOnce } from "./env";
+import { captureScrollSnapshot } from "./scroll-snapshot";
+import { useEventCallback } from "./utils";
+
+type BodyVirtualizer = Virtualizer<HTMLDivElement, Element>;
+
+export interface TableHandleInput<TData extends RowData> {
+  handleRef: Ref<DataTableHandle<TData>> | undefined;
+  table: TableInstance<TData>;
+  viewportRef: RefObject<HTMLDivElement | null>;
+  snapshot: DisplaySnapshot<TData>;
+  geometry: ColumnGeometry<TData>;
+}
+
+export interface TableHandle {
+  scrollRowIntoView: (rowId: string, options?: DataTableScrollOptions) => void;
+  /**
+   * The body's row virtualizer reporting itself, so the handle can scroll through it.
+   */
+  onVirtualizerChange: (virtualizer: BodyVirtualizer | null) => void;
+}
+
+/**
+ * Where the viewport scrolls to bring a center column of `width` at `offset` into the `strip` the
+ * pinned overlays leave visible, from `current`; `null` where an `auto` scroll finds it in view.
+ */
+function columnScrollTarget(
+  align: NonNullable<DataTableScrollOptions["align"]>,
+  {
+    offset,
+    width,
+    strip,
+    current
+  }: { offset: number; width: number; strip: number; current: number }
+): number | null {
+  switch (align) {
+    case "start": {
+      return offset;
+    }
+
+    case "end": {
+      return offset + width - strip;
+    }
+
+    case "center": {
+      return offset + (width - strip) / 2;
+    }
+
+    default: {
+      if (offset >= current && offset + width <= current + strip) {
+        return null;
+      }
+
+      return offset < current ? offset : offset + width - strip;
+    }
+  }
+}
+
+/**
+ * Pure width-engine math, no DOM measurement: the column's center-zone offset from the same prefix
+ * numbers the window uses, against the strip the pinned overlays leave visible. Works with or
+ * without a column window — the target column need not be rendered to be reachable.
+ */
+function scrollColumn<TData extends RowData>(
+  element: HTMLDivElement,
+  geometry: ColumnGeometry<TData>,
+  columnId: string,
+  options: DataTableScrollOptions | undefined
+): void {
+  const {
+    columns,
+    pinnedStartCount,
+    pinnedEndCount,
+    widths
+  } = geometry;
+  const index = geometry.displayIndexById.get(columnId);
+
+  // Pinned columns are sticky — always in view, nothing to scroll.
+  if (index === undefined || index < pinnedStartCount || index >= columns.length - pinnedEndCount) {
+    return;
+  }
+
+  let offset = 0;
+
+  for (let i = pinnedStartCount; i < index; i += 1) {
+    offset += widths.byId[columns[i]!.id] ?? 0;
+  }
+
+  const target = columnScrollTarget(options?.align ?? "auto", {
+    offset,
+    width: widths.byId[columnId] ?? 0,
+    strip: Math.max(0, element.clientWidth - geometry.pinnedStartWidth - geometry.pinnedEndWidth),
+    current: Math.abs(element.scrollLeft)
+  });
+
+  if (target === null) {
+    return;
+  }
+
+  const left = Math.max(0, target);
+  // RTL viewports scroll into negative territory; the math above is direction-agnostic.
+  const rtl = getComputedStyle(element).direction === "rtl";
+  element.scrollTo({ behavior: options?.behavior, left: rtl ? -left : left });
+}
+
+function startEditing(editing: LedgerEditingController | undefined, rowId: string, columnId: string | undefined): void {
+  if (!editing) {
+    return;
+  }
+
+  if (editing.mode === "row") {
+    editing.row.start(rowId, columnId === undefined ? undefined : { focusColumnId: columnId });
+  } else if (columnId === undefined) {
+    warnOnce("start-editing-column", "startEditing needs a columnId in cell mode.");
+  } else {
+    editing.start({ rowId, columnId });
+  }
+}
+
+function stopEditing(editing: LedgerEditingController | undefined, options: { commit?: boolean } | undefined): void {
+  if (editing?.mode === "row") {
+    editing.row.stop(options);
+  } else {
+    editing?.stop(options);
+  }
+}
+
+export function useTableHandle<TData extends RowData>({
+  handleRef,
+  table,
+  viewportRef,
+  snapshot,
+  geometry
+}: TableHandleInput<TData>): TableHandle {
+  const virtualizerRef = useRef<BodyVirtualizer | null>(null);
+  const onVirtualizerChange = useCallback((virtualizer: BodyVirtualizer | null) => {
+    virtualizerRef.current = virtualizer;
+  }, []);
+
+  const scrollRowIntoView = useEventCallback((rowId: string, options?: DataTableScrollOptions) => {
+    const virtualizer = virtualizerRef.current;
+
+    if (virtualizer) {
+      const index = resolveVirtualDisplayIndex(snapshot, rowId);
+
+      if (index !== null) {
+        virtualizer.scrollToIndex(index, {
+          align: options?.align ?? "auto",
+          behavior: options?.behavior
+        });
+      }
+
+      return;
+    }
+
+    const selector = `[data-row-id="${typeof CSS === "undefined" ? rowId.replaceAll("\"", String.raw`\"`) : CSS.escape(rowId)}"]`;
+    const rowElement = viewportRef.current?.querySelector<HTMLElement>(`:scope ${selector}`);
+
+    rowElement?.scrollIntoView({
+      behavior: options?.behavior,
+      block: options?.align === undefined || options.align === "auto" ? "nearest" : options.align
+    });
+  });
+
+  /**
+   * The index counts through the page's own row model — the rows the table holds, before the
+   * display order interleaves pinned rows and detail panels around them.
+   */
+  const scrollIndexIntoView = useEventCallback((index: number, options?: DataTableScrollOptions) => {
+    const rowId = snapshot.pageRows[index]?.id;
+
+    if (rowId !== undefined) {
+      scrollRowIntoView(rowId, options);
+    }
+  });
+
+  const scrollColumnIntoView = useEventCallback((columnId: string, options?: DataTableScrollOptions) => {
+    const element = viewportRef.current;
+
+    if (element) {
+      scrollColumn(element, geometry, columnId, options);
+    }
+  });
+
+  const getScrollSnapshot = useCallback(
+    () => captureScrollSnapshot(viewportRef.current, virtualizerRef.current),
+    [viewportRef]
+  );
+
+  useImperativeHandle(
+    handleRef,
+    () => {
+      return {
+        table,
+        get viewport() {
+          return viewportRef.current;
+        },
+        scrollToRow: scrollRowIntoView,
+        scrollToIndex: scrollIndexIntoView,
+        scrollToColumn: scrollColumnIntoView,
+        getScrollSnapshot,
+        startEditing: (rowId, columnId) => startEditing(table.options.meta?.ledger?.editing, rowId, columnId),
+        stopEditing: options => stopEditing(table.options.meta?.ledger?.editing, options)
+      };
+    },
+    [table, viewportRef, scrollRowIntoView, scrollIndexIntoView, scrollColumnIntoView, getScrollSnapshot]
+  );
+
+  return { scrollRowIntoView, onVirtualizerChange };
+}

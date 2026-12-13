@@ -2,7 +2,7 @@ import type { GetStylesApi, MantineSize, TableTrProps } from "@mantine/core";
 import type { ColumnFiltersState } from "@tanstack/react-table";
 import type { KeyboardEvent, MouseEvent } from "react";
 
-import type { DataTableFactory } from "./data-table";
+import type { DataTableFactory } from "./data-table-props";
 import type { DataTableElementProps } from "./element-props";
 import type { DataTableIcons } from "./icons";
 import type { DataTableLabels } from "./labels";

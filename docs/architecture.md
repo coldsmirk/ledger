@@ -10,7 +10,18 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `use-data-table.ts` | The behavior core: the options' defaults, mode translation, row-model wiring, the editing controller, the row-ordering gate, the injected columns' pinning, `meta.ledger`, `tableOptions` merge |
 | `table-slices.ts` | The table's state slices, grouped by what they decide (query, layout, rows, editing), the filter slices' set broadcast, and the targets a reset restores |
 | `use-slice.ts` | One state slice: `useUncontrolled` + TanStack `functionalUpdate`, resolved-value callbacks |
-| `data-table.tsx` | The factory component: option/presentation partition, Styles API, the header/body split (two synced tables), column CSS variables, infinite loading, scroll edges, imperative handle |
+| `data-table.tsx` | The factory component: sugar and hook mode routed to one core, which composes the parts below and draws the frame — root element, announcements, loading overlay, pagination bar |
+| `data-table-props.ts` / `data-table-styles.ts` | The public contract — props, Styles API selectors and variables, the factory type — and the Styles API's runtime half: static classes, the root's variables resolver |
+| `prop-partition.ts` | The props partitioned: sugar mode's behaviour options, the presentation the table reads, and what is left for the root element — each list held exhaustive by the compiler |
+| `data-table-regions.tsx` | The element that is the ARIA table and its regions: header, scrolling body, footer — three presentational tables on one colgroup |
+| `use-body-layout.ts` | The body's viewport: its scroll axes, row height, row virtualization, and what it carries as the body's row group and focus stop |
+| `use-column-geometry.tsx` | Column geometry: display order, the width engine's pixels, the column window, and the CSS variables and cols they are written as |
+| `display-snapshot.ts` | The rows one committed render shows in display order — what the keyboard, the announcements and the handle answer from |
+| `body-status.ts` / `body-panels.tsx` | What the body shows — rows, skeletons, the empty or the error panel — with the ARIA row counts, and the two panels |
+| `use-infinite-loading.ts` / `use-scroll-regions.ts` | `onEndReached` once per data and on retry; the header and footer following the body's scroll, the pinned-edge shadows, the mount's scroll restoration |
+| `use-table-handle.ts` | The imperative handle: scrolling to a row, an index or a column, the scroll snapshot, starting and stopping an edit |
+| `active-row-keyboard.ts` | The active row's keys — move, open, activate, F2 — and the announcement of where the row rests |
+| `use-table-row-reorder.ts` / `use-table-context-value.ts` | Row drags wired to the rows on screen; the context value, held across the table wrapper's identity changes |
 | `use-styles-revision.ts` | One Styles API identity per set of resolved answers — what lets a real style change reach a memoized row without a fresh getter reaching one every render |
 | `build-columns.tsx` | Injected row-drag/selection/expander columns (and the `rowDragColumn` / `selectionColumn` / `expanderColumn` merge); `meta.filter` → `filterFn` gap-filling |
 | `use-responsive-columns.ts` | `meta.hiddenFrom` / `visibleFrom`: breakpoint-driven column presence, resolved from the Mantine theme before TanStack sees the defs |
@@ -71,9 +82,9 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 
 ## Load-bearing internals
 
-**Option partition with compile-time exhaustiveness.** Sugar mode splits props into behavior options vs presentation by the `OPTION_KEYS` list; `AssertNever<MissingOptionKeys>` makes *forgetting to list a new `UseDataTableOptions` key* a type error at the `Set` construction site. Add an option → add it to `OPTION_KEYS` or the build fails.
+**Option partition with compile-time exhaustiveness.** Sugar mode splits props into behavior options vs presentation by the `OPTION_KEYS` list; `AssertNever<MissingOptionKeys>` makes *forgetting to list a new `UseDataTableOptions` key* a type error at the `Set` construction site. Add an option → add it to `OPTION_KEYS` or the build fails. The presentation is split the same way (`prop-partition.ts`): `TABLE_PROP_KEYS` lists the props the table reads itself, held exhaustive by `MissingTablePropKeys`, and only what neither list nor the Styles API claims reaches the root element.
 
-**One erasure boundary.** `context.ts` erases `TData` for table-wide plumbing (styles getter, labels, row handlers, the active-row switch and its setter, the column-filter set notification), and since the v9 migration the internal render layer below it is `any`-bound as well — TanStack v9's `in out` (invariant) generics make cross-instantiation unification of generic internals a fight with no type-safety payoff, so the erasure happens once at `DataTableCore` and the public surface stays strongly typed. Any new cast belongs *at that boundary*, not scattered through the tree.
+**One erasure boundary.** `context.ts` erases `TData` for table-wide plumbing (styles getter, labels, row handlers, the active-row switch and its setter, the column-filter set notification), and since the v9 migration the internal render layer below it is `any`-bound as well — TanStack v9's `in out` (invariant) generics make cross-instantiation unification of generic internals a fight with no type-safety payoff, so the erasure happens once, in `DataTableFrame` where the render layer is handed the table, and the public surface stays strongly typed. Any new cast belongs *at that boundary*, not scattered through the tree.
 
 **Ledger never lets a render nobody saw decide anything.** TanStack v9's `useTable` calls `table_setOptions` *during render*, so the one shared core instance carries whatever pass ran last — including a pass React threw away, which is what happens whenever a transition renders and a sibling suspends. Everything the core derives follows: `getRow` and the row models, `getAllLeafColumns` and the `columnDef` on each, and `options.meta.ledger`. The wrapper `useTable` returns is safe — its `options` is that render's own object — but its *methods* delegate to the core, so reaching through one at event time reaches the last render rather than the last commit.
 

@@ -8,7 +8,8 @@ import { createRef, StrictMode } from "react";
 import { createPortal } from "react-dom";
 import { describe, expect, it, vi } from "vitest";
 
-import { DataTable, resolveVirtualDisplayIndex } from "./data-table";
+import { DataTable } from "./data-table";
+import { resolveVirtualDisplayIndex } from "./display-snapshot";
 import { textEditor } from "./editors";
 import { defaultLabels } from "./labels";
 
