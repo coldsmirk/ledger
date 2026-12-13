@@ -91,42 +91,23 @@ function settledOrder(drag: PanelDrag, event: DragEndEvent): string[] {
 }
 
 /**
- * The Escape that gave a drag up goes no further than where dnd-kit's sensor took it — for a
- * keyboard drag, the document — so the panel's own popover, which closes on any Escape inside it,
- * and any host below never see it.
- */
-function stopEscapeOfDrag(nativeEvent: Event | undefined): void {
-  if (nativeEvent instanceof KeyboardEvent && nativeEvent.key === "Escape") {
-    nativeEvent.stopPropagation();
-  }
-}
-
-/**
- * The panel's drag. `onDraggingChange` is told as a drag begins and ends: the popover a panel
- * opens in keeps Escape for the drag meanwhile, which a pointer drag's sensor takes only after the
- * popover has seen it.
+ * The panel's drag.
  */
 export function useColumnsPanelDrag<TData extends RowData>(
   table: TableInstance<TData>,
   labels: Required<DataTableLabels>,
-  zones: Array<OrderableZone<TData>>,
-  onDraggingChange?: (dragging: boolean) => void
+  zones: Array<OrderableZone<TData>>
 ): ColumnsPanelDrag {
   const announcer = useDragAnnouncer();
   const instructionsId = useId();
   const nonce = useMantineStyleNonce()?.();
   const plugins = useMemo(() => sortableDragPlugins(nonce), [nonce]);
   const drag = useRef<PanelDrag | null>(null);
-  const tellDragging = useEventCallback(onDraggingChange);
 
   const end = useEventCallback(() => {
     const ended = drag.current;
     drag.current = null;
-
-    if (ended) {
-      ended.releasePage();
-      tellDragging(false);
-    }
+    ended?.releasePage();
 
     return ended;
   });
@@ -163,7 +144,6 @@ export function useColumnsPanelDrag<TData extends RowData>(
       releasePage: holdPageForDrag()
     };
     drag.current.narration.lifted();
-    tellDragging(true);
   };
 
   const onDragOver = (event: DragOverEvent) => {
@@ -193,7 +173,6 @@ export function useColumnsPanelDrag<TData extends RowData>(
     }
 
     if (event.canceled) {
-      stopEscapeOfDrag(event.nativeEvent);
       ended.narration.canceled();
 
       return;

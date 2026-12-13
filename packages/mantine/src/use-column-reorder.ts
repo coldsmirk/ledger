@@ -28,6 +28,7 @@ import {
   isColumnOrderingRefused,
   reorderColumnWithinZone
 } from "./column-order";
+import { keepEscapeForDrag } from "./drag-escape";
 import { holdPageForDrag } from "./drag-page-hold";
 import { DRAG_DISTANCE_PX, TOUCH_HOLD_MS, TOUCH_HOLD_TOLERANCE_PX } from "./drag-preset";
 import { warnOnce } from "./env";
@@ -191,6 +192,7 @@ interface HeaderPress<TData extends RowData> extends Omit<HeaderPressInput<TData
   abandoned: boolean;
   target: ColumnDropTarget | null;
   releasePage: (() => void) | null;
+  releaseEscape: (() => void) | null;
   scrollFrame: number | null;
   /**
    * The last frame moved the scroller, so the header has moved under the pointer since.
@@ -201,7 +203,6 @@ interface HeaderPress<TData extends RowData> extends Omit<HeaderPressInput<TData
     pointermove: (event: PointerEvent) => void;
     pointerup: (event: PointerEvent) => void;
     pointercancel: (event: PointerEvent) => void;
-    keydown: (event: KeyboardEvent) => void;
   };
 }
 
@@ -222,6 +223,8 @@ function stopHolding<TData extends RowData>(press: HeaderPress<TData>): void {
 
   press.releasePage?.();
   press.releasePage = null;
+  press.releaseEscape?.();
+  press.releaseEscape = null;
   document.removeEventListener("touchmove", preventTouchScroll);
 }
 
@@ -268,6 +271,7 @@ function followEdge<TData extends RowData>(press: HeaderPress<TData>): void {
 function activate<TData extends RowData>(press: HeaderPress<TData>): void {
   press.started = true;
   press.releasePage = holdPageForDrag();
+  press.releaseEscape = keepEscapeForDrag(() => giveUp(press));
   press.narration.lifted();
   press.show({
     draggedId: press.column.id,
@@ -370,7 +374,6 @@ function releasePress<TData extends RowData>(press: HeaderPress<TData>): void {
   removeEventListener("pointermove", press.listeners.pointermove);
   removeEventListener("pointerup", press.listeners.pointerup);
   removeEventListener("pointercancel", press.listeners.pointercancel);
-  removeEventListener("keydown", press.listeners.keydown);
   press.show(IDLE);
   press.ended();
 }
@@ -403,6 +406,7 @@ function pressHeader<TData extends RowData>({ event, ...input }: HeaderPressInpu
     abandoned: false,
     target: null,
     releasePage: null,
+    releaseEscape: null,
     scrollFrame: null,
     scrolled: false,
     touchHold: null,
@@ -416,11 +420,6 @@ function pressHeader<TData extends RowData>({ event, ...input }: HeaderPressInpu
       pointercancel: cancel => {
         if (cancel.pointerId === press.pointerId) {
           endPress(press, false);
-        }
-      },
-      keydown: key => {
-        if (key.key === "Escape") {
-          giveUp(press);
         }
       }
     }
@@ -436,7 +435,6 @@ function pressHeader<TData extends RowData>({ event, ...input }: HeaderPressInpu
   addEventListener("pointermove", press.listeners.pointermove);
   addEventListener("pointerup", press.listeners.pointerup);
   addEventListener("pointercancel", press.listeners.pointercancel);
-  addEventListener("keydown", press.listeners.keydown);
 
   return () => releasePress(press);
 }

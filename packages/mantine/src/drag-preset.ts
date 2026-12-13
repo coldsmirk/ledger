@@ -3,6 +3,7 @@
  * (docs/accessibility.md#keyboard): what turns a press into a drag, which of dnd-kit's plugins run
  * beside it, and how its siblings slide.
  */
+import type { Draggable, KeyboardSensorOptions } from "@dnd-kit/dom";
 import type { SortableTransition } from "@dnd-kit/dom/sortable";
 import type { DragDropProvider } from "@dnd-kit/react";
 import type { ComponentProps } from "react";
@@ -15,6 +16,8 @@ import {
   PointerSensor,
   StyleInjector
 } from "@dnd-kit/dom";
+
+import { keepEscapeForDrag } from "./drag-escape";
 
 type DragDropProviderProps = ComponentProps<typeof DragDropProvider>;
 
@@ -47,15 +50,59 @@ function activationConstraints(event: PointerEvent) {
 }
 
 /**
+ * dnd-kit's pointer sensor, its drag given up on the Escape it keeps from the page
+ * (`drag-escape.ts`) rather than on the one its own listeners would hear late.
+ */
+class PointerDragSensor extends PointerSensor {
+  private releaseEscape: (() => void) | undefined;
+
+  protected override handleStart(source: Draggable, event: PointerEvent): void {
+    super.handleStart(source, event);
+
+    if (!this.manager.dragOperation.status.idle) {
+      this.releaseEscape = keepEscapeForDrag(escape => this.handleCancel(escape));
+    }
+  }
+
+  protected override cleanup(): void {
+    this.releaseEscape?.();
+    this.releaseEscape = undefined;
+    super.cleanup();
+  }
+}
+
+/**
+ * dnd-kit's keyboard sensor, its drag given up on the Escape it keeps from the page as the pointer's
+ * is.
+ */
+class KeyboardDragSensor extends KeyboardSensor {
+  private releaseEscape: (() => void) | undefined;
+
+  protected override handleStart(event: KeyboardEvent, source: Draggable, options: KeyboardSensorOptions | undefined): void {
+    super.handleStart(event, source, options);
+
+    if (!this.manager.dragOperation.status.idle) {
+      this.releaseEscape = keepEscapeForDrag(escape => this.handleEnd(escape, true));
+    }
+  }
+
+  protected override cleanup(): void {
+    this.releaseEscape?.();
+    this.releaseEscape = undefined;
+    super.cleanup();
+  }
+}
+
+/**
  * A pointer alone: the row handles' keys are ledger's own index stepping (row-reorder.tsx).
  */
-export const POINTER_DRAG_SENSORS: DragSensors = [PointerSensor.configure({ activationConstraints })];
+export const POINTER_DRAG_SENSORS: DragSensors = [{ plugin: PointerDragSensor, options: { activationConstraints } }];
 
 /**
  * A pointer and the keyboard on the grip — `Space`/`Enter` lifts, the arrows move,
  * `Space`/`Enter` drops, `Escape` cancels.
  */
-export const SORTABLE_DRAG_SENSORS: DragSensors = [...POINTER_DRAG_SENSORS, KeyboardSensor];
+export const SORTABLE_DRAG_SENSORS: DragSensors = [...POINTER_DRAG_SENSORS, KeyboardDragSensor];
 
 /**
  * A row drag scrolls near the viewport's edges and nothing more: ledger draws the row's ghost

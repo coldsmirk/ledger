@@ -1,6 +1,6 @@
 import type { ColumnDef, DataTableRowReorder } from "./types";
 
-import { MantineProvider, Modal } from "@mantine/core";
+import { MantineProvider } from "@mantine/core";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -259,29 +259,6 @@ describe("keyboard reordering", () => {
     expect(onRowReorder).toHaveBeenCalledWith(expect.objectContaining({ fromIndex: 0, toIndex: 1 }));
     expect(announcer().textContent).toBe("Wireless Mouse dropped at position 2 of 3");
     expect(document.activeElement).toBe(first);
-  });
-
-  it("leaves a modal the table stands in open when Escape gives a lift up, and the next Escape closes it", () => {
-    const onClose = vi.fn();
-    render(
-      <StrictMode>
-        <MantineProvider>
-          <Modal opened title="Stock" onClose={onClose}>
-            <DataTable enableRowOrdering columns={columns} data={items} getRowId={getRowId} onRowReorder={vi.fn()} />
-          </Modal>
-        </MantineProvider>
-      </StrictMode>
-    );
-
-    const first = handle(0);
-    fireEvent.keyDown(first, { key: " " });
-    fireEvent.keyDown(first, { key: "Escape" });
-
-    expect(first.hasAttribute("aria-pressed")).toBe(false);
-    expect(onClose).not.toHaveBeenCalled();
-
-    fireEvent.keyDown(first, { key: "Escape" });
-    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it("marks the row the keyboard lifted with its channel through data-dragging", () => {

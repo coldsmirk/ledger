@@ -27,6 +27,7 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `column-order.ts` | Pure edits over the flat `columnOrder` array, shared by the header drag and the panel: a zone's columns and its orderable ones, and the one gate both drags read (`isColumnOrderingEnabled`) |
 | `drag-preset.ts` | The preset every drag is built on: what turns a press into a drag, which dnd-kit plugins run beside it, the siblings' slide |
 | `drag-page-hold.ts` | The page held still while a drag runs (`body[data-ledger-dragging]`) |
+| `drag-escape.ts` | The Escape that gives a drag up, kept from the page: taken on the window as it is captured, Mantine's own mark on whatever holds the focus |
 | `drag-announcer.tsx` | Where a drag's words are said: the live region, written imperatively, and the keyboard's drag model |
 | `reorder-narration.ts` | What a drag along one list says through `labels`: the item lifted, moved, dropped or put back at its place of how many (`narrateReorder`) |
 | `reorder-landing.ts` | Where an item moved along a list lands — the one rule rows and the header share (`landingIndex`) |

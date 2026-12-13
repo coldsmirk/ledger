@@ -41,7 +41,6 @@ import {
   VisuallyHidden
 } from "@mantine/core";
 import clsx from "clsx";
-import { useState } from "react";
 
 import { columnEnableResizing, columnHeaderText, isInternalColumn, rawColumnSizing } from "./build-columns";
 import { getOrderableZoneColumns, getZoneLeafColumns, isColumnOrderingEnabled } from "./column-order";
@@ -187,9 +186,6 @@ export function DataTableColumnsPanel<TData extends RowData>(props: DataTableCol
     className,
     style
   } = useProps("DataTableColumnsPanel", columnsPanelDefaultProps, props);
-  // A drag's Escape gives the drag up and nothing more: a pointer drag's sensor takes the key only
-  // after the popover has seen it (a keyboard drag's goes no further than the document).
-  const [dragging, setDragging] = useState(false);
 
   const content = (
     <ColumnsPanelContent
@@ -198,7 +194,6 @@ export function DataTableColumnsPanel<TData extends RowData>(props: DataTableCol
       labels={resolveLabels(labels)}
       style={style}
       table={table}
-      onDraggingChange={setDragging}
     />
   );
 
@@ -210,13 +205,7 @@ export function DataTableColumnsPanel<TData extends RowData>(props: DataTableCol
   // the revealed toolbar — so the default never squeezes; `popoverProps` tunes it for column
   // sets that need less or titles that need more.
   return (
-    <Popover
-      position="bottom-end"
-      shadow="md"
-      width={360}
-      {...popoverProps}
-      closeOnEscape={!dragging && popoverProps?.closeOnEscape !== false}
-    >
+    <Popover position="bottom-end" shadow="md" width={360} {...popoverProps}>
       <Popover.Target>{children}</Popover.Target>
 
       {/* A dropdown grows without bound, so it gets a definite cap here and the panel's own list
@@ -234,7 +223,6 @@ interface ColumnsPanelContentProps<TData extends RowData> {
   icons: DataTableIcons;
   className?: string;
   style?: CSSProperties;
-  onDraggingChange: (dragging: boolean) => void;
 }
 
 /**
@@ -284,8 +272,7 @@ function ColumnsPanelContent<TData extends RowData>({
   labels,
   icons,
   className,
-  style,
-  onDraggingChange
+  style
 }: ColumnsPanelContentProps<TData>) {
   const zones = resolveZones(table);
   // The header drag's own rule (`isColumnOrderingEnabled`); that hook carries the dev warning.
@@ -295,8 +282,7 @@ function ColumnsPanelContent<TData extends RowData>({
     labels,
     zones.map(zone => {
       return { zone: zone.id, columns: zone.orderable };
-    }),
-    onDraggingChange
+    })
   );
 
   const handleReset = () => {
@@ -497,9 +483,6 @@ function ColumnsPanelItemContent<TData extends RowData>({
           aria-roledescription={labels.dragRoleDescription}
           className="ledger-columns-panel-handle"
           color="gray"
-          // Mantine's own mark (its Combobox target bears it while its list is open): a modal or a
-          // drawer the panel stands in leaves the Escape that gives a drag up to the drag.
-          data-mantine-stop-propagation={sortable.isDragging || undefined}
           size={MIN_TARGET_SIZE}
           // Inline: Mantine's button ships an unlayered `cursor: pointer`, which beats any
           // cursor the stylesheet's layer could give the grip (docs/styling.md).

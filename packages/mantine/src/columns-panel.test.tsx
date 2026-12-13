@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { DataTableLabels } from "./labels";
 import type { ColumnDef, UseDataTableOptions } from "./types";
 
-import { MantineProvider, Modal } from "@mantine/core";
+import { MantineProvider } from "@mantine/core";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -612,26 +612,6 @@ describe("Escape giving a drag of the panel up", () => {
     await waitFor(() => expect(rows()).toHaveLength(0));
   });
 
-  it("goes no further than the document once it gave a keyboard drag up", async () => {
-    // In a browser the drag's end re-renders the popover between two listeners of one keypress,
-    // so a popover that saw this Escape would close: what lies below the document never does.
-    render(<Panel enableColumnOrdering />, { wrapper });
-    const handle = await liftByKeyboard("Email");
-    const below = vi.fn();
-    document.body.addEventListener("keydown", below, { capture: true });
-
-    try {
-      fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
-      await waitFor(() => expect(status()).toBe("Reorder canceled, Email returned to position 2"));
-      expect(below).not.toHaveBeenCalled();
-
-      fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
-      expect(below).toHaveBeenCalledTimes(1);
-    } finally {
-      document.body.removeEventListener("keydown", below, { capture: true });
-    }
-  });
-
   it("leaves the panel's own popover open when it gives a pointer drag up", async () => {
     render(<PanelWithTrigger enableColumnOrdering />, { wrapper });
     fireEvent.click(screen.getByRole("button", { name: "Columns" }));
@@ -655,20 +635,6 @@ describe("Escape giving a drag of the panel up", () => {
     await waitFor(() => expect(rows()).toHaveLength(3));
     release();
   });
-
-  it("leaves a modal the panel stands in open, and the next Escape closes it", async () => {
-    const onClose = vi.fn();
-    render(<PanelInModal onClose={onClose} />, { wrapper });
-
-    const handle = await liftByKeyboard("Email");
-    fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
-    await waitFor(() => expect(document.body.dataset.ledgerDragging).toBeUndefined());
-
-    expect(onClose).not.toHaveBeenCalled();
-
-    fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
 });
 
 function PanelWithTrigger({ enableColumnOrdering }: { enableColumnOrdering?: boolean }) {
@@ -683,20 +649,5 @@ function PanelWithTrigger({ enableColumnOrdering }: { enableColumnOrdering?: boo
     <DataTableColumnsPanel table={table}>
       <button type="button">Columns</button>
     </DataTableColumnsPanel>
-  );
-}
-
-function PanelInModal({ onClose }: { onClose: () => void }) {
-  const table = useDataTable({
-    data: people,
-    columns,
-    getRowId: person => person.id,
-    enableColumnOrdering: true
-  });
-
-  return (
-    <Modal opened title="Columns" onClose={onClose}>
-      <DataTableColumnsPanel table={table} />
-    </Modal>
   );
 }

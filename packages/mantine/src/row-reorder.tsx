@@ -40,6 +40,7 @@ import { ActionIcon, Portal, Tooltip } from "@mantine/core";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useDataTableContext } from "./context";
+import { keepEscapeForDrag } from "./drag-escape";
 import { holdPageForDrag } from "./drag-page-hold";
 import { POINTER_DRAG_SENSORS, ROW_DRAG_PLUGINS } from "./drag-preset";
 import { landingIndex } from "./reorder-landing";
@@ -194,10 +195,13 @@ export function useRowReorder<TData extends RowData>({
   const ghostPosition = useRef({ x: 0, y: 0 });
   const ghostOrigin = useRef({ x: 0, y: 0 });
   const releasePageHold = useRef<(() => void) | null>(null);
+  const releaseEscape = useRef<(() => void) | null>(null);
 
   useEffect(() => () => {
     releasePageHold.current?.();
     releasePageHold.current = null;
+    releaseEscape.current?.();
+    releaseEscape.current = null;
   }, []);
 
   /**
@@ -316,6 +320,8 @@ export function useRowReorder<TData extends RowData>({
 
     releasePageHold.current?.();
     releasePageHold.current = null;
+    releaseEscape.current?.();
+    releaseEscape.current = null;
 
     if (session && !canceled) {
       if (finalTarget) {
@@ -506,7 +512,11 @@ export function useRowReorder<TData extends RowData>({
       return;
     }
 
-    begin("keyboard", rowId);
+    // dnd-kit's sensor keeps a pointer drag's Escape (`drag-preset.ts`); a lift by the keys keeps
+    // its own.
+    if (begin("keyboard", rowId)) {
+      releaseEscape.current = keepEscapeForDrag(() => finish(true));
+    }
   });
 
   const move = useEventCallback((delta: 1 | -1) => {
@@ -767,20 +777,19 @@ function RowReorderOverlay({ session }: { session: RowReorderSession }) {
 /**
  * The keys a lifted row's handle answers beside `Space`/`Enter`; an idle handle leaves them to
  * the page. `Tab` drops, as it drops a column panel's grip (dnd-kit's keyboard sensor), and the
- * focus stays on the handle.
+ * focus stays on the handle; `Escape` is the lift's before the handle hears it (`drag-escape.ts`).
  */
 const LIFTED_KEYS = new Map<string, (keyboard: RowReorderKeyboard) => void>([
   ["ArrowUp", keyboard => keyboard.move(-1)],
   ["ArrowDown", keyboard => keyboard.move(1)],
   ["Home", keyboard => keyboard.moveToEdge("start")],
   ["End", keyboard => keyboard.moveToEdge("end")],
-  ["Tab", keyboard => keyboard.drop()],
-  ["Escape", keyboard => keyboard.cancel()]
+  ["Tab", keyboard => keyboard.drop()]
 ]);
 
 /**
  * The keyboard channel on one handle: `Space`/`Enter` lifts the row or drops it, and while it is
- * lifted the arrows, `Home`/`End`, `Tab` and `Escape` move, drop or cancel it.
+ * lifted the arrows, `Home`/`End` and `Tab` move or drop it.
  */
 function keyOnHandle(event: KeyboardEvent, keyboard: RowReorderKeyboard, rowId: string, lifted: boolean): void {
   const act = event.key === " " || event.key === "Enter"
@@ -849,9 +858,6 @@ export function RowDragCell<TData extends RowData>({ row, table }: { row: Row<TD
       aria-pressed={lifted || undefined}
       aria-roledescription={labels.dragRoleDescription}
       color="gray"
-      // Mantine's own mark (its Combobox target bears it while its list is open): a modal or a
-      // drawer the table stands in leaves the Escape that gives a lift up to the lift.
-      data-mantine-stop-propagation={lifted || undefined}
       size={SIZES[size].action}
       // Inline: Mantine's button ships an unlayered `cursor: pointer`, which beats any cursor
       // the stylesheet's layer could give the handle (docs/styling.md).
