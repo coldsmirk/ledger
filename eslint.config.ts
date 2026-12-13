@@ -16,8 +16,8 @@ const PACKAGE_SOURCE_IGNORES = ["packages/mantine/src/**/*.test.{ts,tsx}"];
 
 const ledgerConfigs: readonly Linter.Config[] = [
   {
-    // A module holds one concern and a function takes one job: past these sizes either is cut
-    // along what it holds, never allowed away in a file or on a line.
+    // A module holds one concern and a function takes one job: past these sizes, every line
+    // counted, either is cut along what it holds, never allowed away in a file or on a line.
     name: "ledger/size",
     files: PACKAGE_SOURCE_FILES,
     ignores: PACKAGE_SOURCE_IGNORES,
@@ -25,17 +25,13 @@ const ledgerConfigs: readonly Linter.Config[] = [
       "max-lines": [
         "error",
         {
-          max: 800,
-          skipBlankLines: true,
-          skipComments: true
+          max: 800
         }
       ],
       "max-lines-per-function": [
         "error",
         {
           max: 100,
-          skipBlankLines: true,
-          skipComments: true,
           IIFEs: true
         }
       ],
