@@ -1,4 +1,6 @@
-import type { DataTableSelectionBarClearPlacement, RowSelectionState } from "@coldsmirk/ledger-mantine";
+import type { DataTableSelectionBarClearPlacement, RowSelectionState, TableInstance } from "@coldsmirk/ledger-mantine";
+
+import type { Person } from "../data";
 
 import { DataTable, toCsv, useDataTable } from "@coldsmirk/ledger-mantine";
 import { Button, Group, SegmentedControl, Stack, Switch, Text } from "@mantine/core";
@@ -45,18 +47,136 @@ function downloadCsv(content: string, filename: string) {
 }
 
 /**
+ * How the multi-select bar draws its clear control.
+ */
+interface SelectionBarLook {
+  clearPlacement: DataTableSelectionBarClearPlacement;
+  withClearIcon: boolean;
+}
+
+interface SelectionControlsProps {
+  multiple: boolean;
+  look: SelectionBarLook;
+  onMultipleChange: (multiple: boolean) => void;
+  onLookChange: (look: SelectionBarLook) => void;
+}
+
+/**
+ * The selection mode, and in multi-select the look of the bar's clear control.
+ */
+function SelectionControls({
+  multiple,
+  look,
+  onMultipleChange,
+  onLookChange
+}: SelectionControlsProps) {
+  const t = useCopy(copy);
+
+  return (
+    <Group gap="md">
+      <SegmentedControl
+        aria-label={t.mode}
+        role="radiogroup"
+        size="xs"
+        value={multiple ? "multiple" : "single"}
+        w={280}
+        data={[
+          {
+            value: "multiple",
+            label: t.multiple
+          },
+          {
+            value: "single",
+            label: t.single
+          }
+        ]}
+        onChange={value => onMultipleChange(value === "multiple")}
+      />
+
+      {multiple && (
+        <>
+          <SegmentedControl
+            aria-label={t.clearPlacement}
+            role="radiogroup"
+            size="xs"
+            value={look.clearPlacement}
+            data={[
+              { value: "before-actions", label: t.beforeActions },
+              { value: "after-actions", label: t.afterActions }
+            ]}
+            onChange={value => onLookChange({ ...look, clearPlacement: value as DataTableSelectionBarClearPlacement })}
+          />
+
+          <Switch
+            checked={look.withClearIcon}
+            label={t.withClearIcon}
+            size="xs"
+            onChange={event => onLookChange({ ...look, withClearIcon: event.currentTarget.checked })}
+          />
+        </>
+      )}
+    </Group>
+  );
+}
+
+interface SelectionOutcomeProps {
+  table: TableInstance<Person>;
+  multiple: boolean;
+  look: SelectionBarLook;
+  ownerName: string | undefined;
+}
+
+/**
+ * What the selection comes to: in multi-select the bar with its bulk action, in single-select
+ * the owner it assigns.
+ */
+function SelectionOutcome({
+  table,
+  multiple,
+  look,
+  ownerName
+}: SelectionOutcomeProps) {
+  const t = useCopy(copy);
+
+  if (!multiple) {
+    return (
+      <Text c={ownerName ? undefined : "dimmed"} size="sm">
+        {ownerName ? t.owner(ownerName) : t.noOwner}
+      </Text>
+    );
+  }
+
+  return (
+    <DataTable.SelectionBar
+      clearPlacement={look.clearPlacement}
+      table={table}
+      withClearIcon={look.withClearIcon}
+    >
+      <Button
+        size="compact-xs"
+        variant="light"
+        onClick={() => downloadCsv(toCsv(table, {
+          escapeFormulas: true,
+          scope: "selected"
+        }), "selected.csv")}
+      >
+        {t.exportCsv}
+      </Button>
+    </DataTable.SelectionBar>
+  );
+}
+
+/**
  * Two selection shapes from one switch. `enableMultiRowSelection: false` turns the injected
  * column's checkboxes into a real radio group (one shared `name`), and its select-all header
  * renders nothing — "select all" means nothing when only one row can be chosen.
  */
 export function SelectionDemo() {
-  const t = useCopy(copy);
   const { lang } = useLang();
   const data = useMemo(() => makePeople(lang, 200), [lang]);
   const columns = usePersonColumns();
   const [multiple, setMultiple] = useState(true);
-  const [clearPlacement, setClearPlacement] = useState<DataTableSelectionBarClearPlacement>("before-actions");
-  const [withClearIcon, setWithClearIcon] = useState(true);
+  const [look, setLook] = useState<SelectionBarLook>({ clearPlacement: "before-actions", withClearIcon: true });
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
 
   const table = useDataTable({
@@ -85,79 +205,19 @@ export function SelectionDemo() {
         minHeight: 0
       }}
     >
-      <Group gap="md">
-        <SegmentedControl
-          aria-label={t.mode}
-          role="radiogroup"
-          size="xs"
-          value={multiple ? "multiple" : "single"}
-          w={280}
-          data={[
-            {
-              value: "multiple",
-              label: t.multiple
-            },
-            {
-              value: "single",
-              label: t.single
-            }
-          ]}
-          onChange={value => {
-            setMultiple(value === "multiple");
-            // Carrying a five-row selection into single-select mode would leave five radios
-            // checked at once — the mode change is a fresh question.
-            setRowSelection({});
-          }}
-        />
+      <SelectionControls
+        look={look}
+        multiple={multiple}
+        onLookChange={setLook}
+        onMultipleChange={next => {
+          setMultiple(next);
+          // Carrying a five-row selection into single-select mode would leave five radios
+          // checked at once — the mode change is a fresh question.
+          setRowSelection({});
+        }}
+      />
 
-        {multiple && (
-          <>
-            <SegmentedControl
-              aria-label={t.clearPlacement}
-              role="radiogroup"
-              size="xs"
-              value={clearPlacement}
-              data={[
-                { value: "before-actions", label: t.beforeActions },
-                { value: "after-actions", label: t.afterActions }
-              ]}
-              onChange={value => setClearPlacement(value as DataTableSelectionBarClearPlacement)}
-            />
-
-            <Switch
-              checked={withClearIcon}
-              label={t.withClearIcon}
-              size="xs"
-              onChange={event => setWithClearIcon(event.currentTarget.checked)}
-            />
-          </>
-        )}
-      </Group>
-
-      {multiple
-        ? (
-            <DataTable.SelectionBar
-              clearPlacement={clearPlacement}
-              table={table}
-              withClearIcon={withClearIcon}
-            >
-              <Button
-                size="compact-xs"
-                variant="light"
-                onClick={() => downloadCsv(toCsv(table, {
-                  escapeFormulas: true,
-                  scope: "selected"
-                }), "selected.csv")}
-              >
-                {t.exportCsv}
-              </Button>
-            </DataTable.SelectionBar>
-          )
-        : (
-            <Text c={ownerName ? undefined : "dimmed"} size="sm">
-              {ownerName ? t.owner(ownerName) : t.noOwner}
-            </Text>
-          )}
+      <SelectionOutcome look={look} multiple={multiple} ownerName={ownerName} table={table} />
 
       <DataTable
         highlightOnHover
