@@ -1,6 +1,7 @@
 import type { Row, TableInstance } from "@coldsmirk/ledger-mantine";
 
 import type { Person } from "../data";
+import type { Lang } from "../i18n";
 
 import { createColumnHelper, DataTable, numberEditor, selectEditor, textEditor } from "@coldsmirk/ledger-mantine";
 import { Button, Code, Group, Text } from "@mantine/core";
@@ -54,6 +55,8 @@ const copy = {
   }
 };
 
+type RowEditingCopy = typeof copy.en;
+
 const helper = createColumnHelper<Person>();
 
 function RowActions({ row, table }: { row: Row<Person>; table: TableInstance<Person> }) {
@@ -87,22 +90,12 @@ function RowActions({ row, table }: { row: Row<Person>; table: TableInstance<Per
   );
 }
 
-export function RowEditingDemo() {
-  const t = useCopy(copy);
-  const { lang } = useLang();
-  const [data, setData] = useState<Person[]>(() => makePeople(lang, 20));
-  const [dataLang, setDataLang] = useState(lang);
-  const [lastCommit, setLastCommit] = useState<string | null>(null);
-
-  if (dataLang !== lang) {
-    // React's documented "adjust state when a prop changes" pattern: the roster is generated
-    // per language, so the switch starts it over.
-    setDataLang(lang);
-    setData(makePeople(lang, 20));
-    setLastCommit(null);
-  }
-
-  const columns = useMemo(() => [
+/**
+ * The roster's columns: text, select and number editors each with its validation, a read-only
+ * status, and the actions column that drives the row's editing.
+ */
+function rosterColumns(t: RowEditingCopy, lang: Lang) {
+  return [
     helper.accessor("name", {
       header: t.name,
       size: 130,
@@ -152,7 +145,25 @@ export function RowEditingDemo() {
       // Contexts carry the core Table type; the runtime object is the adapter instance.
       cell: context => <RowActions row={context.row} table={context.table as TableInstance<Person>} />
     })
-  ], [t, lang]);
+  ];
+}
+
+export function RowEditingDemo() {
+  const t = useCopy(copy);
+  const { lang } = useLang();
+  const [data, setData] = useState<Person[]>(() => makePeople(lang, 20));
+  const [dataLang, setDataLang] = useState(lang);
+  const [lastCommit, setLastCommit] = useState<string | null>(null);
+
+  if (dataLang !== lang) {
+    // React's documented "adjust state when a prop changes" pattern: the roster is generated
+    // per language, so the switch starts it over.
+    setDataLang(lang);
+    setData(makePeople(lang, 20));
+    setLastCommit(null);
+  }
+
+  const columns = useMemo(() => rosterColumns(t, lang), [t, lang]);
 
   return (
     <>
