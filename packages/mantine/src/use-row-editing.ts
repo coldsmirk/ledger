@@ -186,6 +186,30 @@ function holdRowWrite(session: RowSession, committed: CommittedTable, rowId: str
 }
 
 /**
+ * Holds the row's write to every editable column's `validate`. The first failure is reported on
+ * its editor, which focuses it, and blocks the whole row; reports whether the write passed.
+ */
+function validateRowWrite(
+  session: RowSession,
+  committed: CommittedTable,
+  row: Row<any>,
+  editableColumnIds: readonly string[],
+  write: RowWrite
+): boolean {
+  for (const columnId of editableColumnIds) {
+    const message = validationError(committed.edit(columnId), write.values[columnId], row);
+
+    if (message !== null) {
+      reportRowError(session, committed, row.id, columnId, message);
+
+      return false;
+    }
+  }
+
+  return true;
+}
+
+/**
  * The row's atomic commit: every editable column checked against its gate and `validate`, then
  * handed to `onRowEditCommit` as one write.
  */
@@ -247,15 +271,8 @@ function useRowCommit<TData extends RowData>(
     const editableColumnIds = committed.columnIds().filter(columnId => committed.canEdit(rowId, columnId));
     const write = gatherRowWrite(session, committed, rowId, editableColumnIds);
 
-    // First validation failure focuses its editor and blocks the whole row.
-    for (const columnId of editableColumnIds) {
-      const message = validationError(committed.edit(columnId), write.values[columnId], row);
-
-      if (message !== null) {
-        reportRowError(session, committed, rowId, columnId, message);
-
-        return false;
-      }
+    if (!validateRowWrite(session, committed, row, editableColumnIds, write)) {
+      return false;
     }
 
     if (!write.changed) {
