@@ -1,4 +1,5 @@
 import type { ColumnSizingState, RowData } from "@tanstack/react-table";
+import type { RefObject } from "react";
 
 import type { AutosizeTarget } from "./column-autosize";
 import type { Column, Row } from "./types";
@@ -196,50 +197,37 @@ function useFontsVersion(enabled: boolean): number {
   return version;
 }
 
-export function useAutosizeWidths<TData extends RowData>({
-  columns,
-  columnSizing,
-  main,
-  viewport,
-  rows,
-  appearance,
-  virtualized,
-  minSizeFromHeader
-}: AutosizeWidthsInput<TData>): AutosizeWidths {
-  const targets = autosizeTargets(columns, columnSizing, minSizeFromHeader);
-  // Most tables fit nothing: they pay for no observer, no listener and no pass over their rows.
-  const enabled = targets.length > 0;
-  const fontsVersion = useFontsVersion(enabled);
-  const signature = JSON.stringify([targets, appearance, fontsVersion]);
-  const [widths, setWidths] = useState(NO_WIDTHS);
-  const view = useRef<{
-    columns: ReadonlyArray<Column<TData, unknown>>;
-    signature: string;
-    rowIds: readonly string[];
-  } | null>(null);
+/**
+ * What a fit is asked again by, beside the view it is drawn for.
+ */
+interface Refits {
+  enabled: boolean;
+  main: HTMLElement | null;
+  viewport: HTMLElement | null;
+  virtualized: boolean;
+  widths: Readonly<Record<string, number>>;
   /**
    * A fit was due while the table had no layout.
    */
-  const awaitingLayout = useRef(false);
+  awaitingLayout: RefObject<boolean>;
+  fit: (mode: FitMode) => void;
+}
+
+/**
+ * Asks a fit again where the view moved under the fits without a render: a table laid out at
+ * last takes the fit it was waiting for, and a virtualized one, which measures only the columns
+ * its window holds, widens once a scroll, a resize or the widths' own move of its window settle.
+ */
+function useRefits({
+  enabled,
+  main,
+  viewport,
+  virtualized,
+  widths,
+  awaitingLayout,
+  fit
+}: Refits): void {
   const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  const fit = useEventCallback((mode: FitMode) => {
-    if (!main) {
-      return;
-    }
-
-    if (main.getClientRects().length === 0) {
-      awaitingLayout.current = true;
-
-      return;
-    }
-
-    awaitingLayout.current = false;
-
-    const measured = measureColumnWidths(main, targets);
-
-    setWidths(previous => mergeWidths(previous, measured, targets, mode));
-  });
 
   const fitWhenSettled = useCallback(() => {
     clearTimeout(settleTimer.current);
@@ -247,28 +235,6 @@ export function useAutosizeWidths<TData extends RowData>({
   }, [fit]);
 
   useEffect(() => () => clearTimeout(settleTimer.current), []);
-
-  useLayoutEffect(() => {
-    if (!enabled) {
-      view.current = null;
-      setWidths(NO_WIDTHS);
-
-      return;
-    }
-
-    const rowIds = rows.map(row => row.id);
-    const sameView = view.current !== null
-      && view.current.columns === columns
-      && view.current.signature === signature
-      && sameIds(view.current.rowIds, rowIds);
-
-    view.current = {
-      columns,
-      signature,
-      rowIds
-    };
-    fit(sameView ? "widen" : "refit");
-  }, [enabled, main, columns, rows, signature, fit]);
 
   // New widths move a column window, which may bring columns into view that were never measured.
   useEffect(() => {
@@ -304,7 +270,84 @@ export function useAutosizeWidths<TData extends RowData>({
       observer.disconnect();
       viewport.removeEventListener("scroll", fitWhenSettled);
     };
-  }, [enabled, main, viewport, virtualized, fit, fitWhenSettled]);
+  }, [enabled, main, viewport, virtualized, awaitingLayout, fit, fitWhenSettled]);
+}
+
+export function useAutosizeWidths<TData extends RowData>({
+  columns,
+  columnSizing,
+  main,
+  viewport,
+  rows,
+  appearance,
+  virtualized,
+  minSizeFromHeader
+}: AutosizeWidthsInput<TData>): AutosizeWidths {
+  const targets = autosizeTargets(columns, columnSizing, minSizeFromHeader);
+  // Most tables fit nothing: they pay for no observer, no listener and no pass over their rows.
+  const enabled = targets.length > 0;
+  const fontsVersion = useFontsVersion(enabled);
+  const signature = JSON.stringify([targets, appearance, fontsVersion]);
+  const [widths, setWidths] = useState(NO_WIDTHS);
+  const view = useRef<{
+    columns: ReadonlyArray<Column<TData, unknown>>;
+    signature: string;
+    rowIds: readonly string[];
+  } | null>(null);
+  /**
+   * A fit was due while the table had no layout.
+   */
+  const awaitingLayout = useRef(false);
+
+  const fit = useEventCallback((mode: FitMode) => {
+    if (!main) {
+      return;
+    }
+
+    if (main.getClientRects().length === 0) {
+      awaitingLayout.current = true;
+
+      return;
+    }
+
+    awaitingLayout.current = false;
+
+    const measured = measureColumnWidths(main, targets);
+
+    setWidths(previous => mergeWidths(previous, measured, targets, mode));
+  });
+
+  useLayoutEffect(() => {
+    if (!enabled) {
+      view.current = null;
+      setWidths(NO_WIDTHS);
+
+      return;
+    }
+
+    const rowIds = rows.map(row => row.id);
+    const sameView = view.current !== null
+      && view.current.columns === columns
+      && view.current.signature === signature
+      && sameIds(view.current.rowIds, rowIds);
+
+    view.current = {
+      columns,
+      signature,
+      rowIds
+    };
+    fit(sameView ? "widen" : "refit");
+  }, [enabled, main, columns, rows, signature, fit]);
+
+  useRefits({
+    enabled,
+    main,
+    viewport,
+    virtualized,
+    widths,
+    awaitingLayout,
+    fit
+  });
 
   // eslint-disable-next-line @eslint-react/exhaustive-deps -- `signature` encodes `targets`, whose array is new each render
   return useMemo(() => byExtent(widths, targets), [widths, signature]);
