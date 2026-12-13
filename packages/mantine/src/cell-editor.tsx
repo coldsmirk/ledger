@@ -1,5 +1,6 @@
-import type { KeyboardEvent } from "react";
+import type { FocusEventHandler, KeyboardEvent, ReactNode, RefObject } from "react";
 
+import type { LedgerEditingController, LedgerRowEditingController } from "./ledger-meta";
 import type { Cell } from "./types";
 
 /**
@@ -22,11 +23,7 @@ import { useEventCallback } from "./utils";
 export { canEditCell } from "./edit-meta";
 
 export function CellEditor({ cell }: { cell: Cell<any, unknown> }) {
-  const {
-    labels,
-    getStyles,
-    size
-  } = useDataTableContext();
+  const { labels, size } = useDataTableContext();
   const { table } = cell.getContext();
   const editing = table.options.meta?.ledger?.editing;
   const normalized = normalizeEdit(cell.column.columnDef.meta?.edit);
@@ -63,35 +60,6 @@ export function CellEditor({ cell }: { cell: Cell<any, unknown> }) {
     editing.drafts.write(rowId, columnId, value);
   };
 
-  const handleKeyDown = (event: KeyboardEvent) => {
-    switch (event.key) {
-      case "Enter": {
-        event.preventDefault();
-        void editing.commit();
-
-        break;
-      }
-
-      case "Escape": {
-        event.preventDefault();
-        event.stopPropagation();
-        editing.cancel();
-
-        break;
-      }
-
-      case "Tab": {
-        event.preventDefault();
-        // The session owns the move: where the caret goes next depends on the row as the screen
-        // has it, and this editor could only ask the shared core (docs/architecture.md).
-        editing.moveTo(event.shiftKey);
-
-        break;
-      }
-    // No default
-    }
-  };
-
   const editor = normalized.render({
     row: cell.row,
     column: cell.column,
@@ -108,24 +76,18 @@ export function CellEditor({ cell }: { cell: Cell<any, unknown> }) {
   });
 
   return (
-    <div
-      aria-busy={pending || undefined}
-      aria-label={pending ? labels.editPending : undefined}
-      data-pending={pending || undefined}
+    <EditorSurface
+      pending={pending}
       onBlur={event => {
         // Blur commits — unless focus moved elsewhere inside the editor (e.g. a select option).
         if (!event.currentTarget.contains(event.relatedTarget)) {
           editing.commit();
         }
       }}
-      onClick={event => event.stopPropagation()}
-      onDoubleClick={event => event.stopPropagation()}
-      onKeyDown={handleKeyDown}
-      {...getStyles("cellEditor")}
+      onKeyDown={cellKeys(editing)}
     >
       {editor}
-      {pending && <Loader size={12} />}
-    </div>
+    </EditorSurface>
   );
 }
 
@@ -135,11 +97,7 @@ export function CellEditor({ cell }: { cell: Cell<any, unknown> }) {
  * a virtualized unmount), blur never commits, and Enter/Escape commit or cancel the whole row.
  */
 export function RowCellEditor({ cell }: { cell: Cell<any, unknown> }) {
-  const {
-    labels,
-    getStyles,
-    size
-  } = useDataTableContext();
+  const { labels, size } = useDataTableContext();
   const { table } = cell.getContext();
   const editing = table.options.meta?.ledger?.editing;
   const rowApi = editing?.row;
@@ -147,15 +105,10 @@ export function RowCellEditor({ cell }: { cell: Cell<any, unknown> }) {
   const columnId = cell.column.id;
   const rowId = cell.row.id;
 
-  // The store is the value, not a copy of it: what the row holds moves under an open editor —
-  // the application feeds a write back, normalizes it, or the controller throws the edit away —
-  // and local state would go on showing a value the row had already left behind. Rendering is
-  // the only thing left to ask for.
-  const [, redraw] = useReducer((token: number) => token + 1, 0);
+  const { containerRef, redraw } = useRowEditorRegistration(rowApi, columnId);
   const draft = rowApi ? rowApi.drafts.read(rowId, columnId, cellValue(cell)) : cellValue(cell);
   const editError = rowApi?.drafts.error(rowId, columnId) ?? null;
   const pending = rowApi?.drafts.pending(rowId) ?? false;
-  const containerRef = useRef<HTMLDivElement | null>(null);
   // Ref-read, not consumed — StrictMode's remount and virtualizer round-trips keep the focus.
   const autoFocus = rowApi?.shouldFocus(columnId) ?? false;
 
@@ -164,47 +117,9 @@ export function RowCellEditor({ cell }: { cell: Cell<any, unknown> }) {
     redraw();
   });
 
-  /**
-   * Everything this editor shows lives in the session, so a change there is answered by drawing
-   * again — there is nothing here to put back.
-   */
-  const redrawFromSession = useEventCallback(() => redraw());
-
-  const focusEditor = useEventCallback(() => {
-    containerRef.current
-      ?.querySelector<HTMLElement>(":scope input, :scope select, :scope textarea, :scope button")
-      ?.focus();
-  });
-  const register = rowApi?.register;
-
-  // Layout, not passive: the registry is what "on screen right now" means to the session, and a
-  // commit that unmounts this editor is followed by microtasks — a settling write among them —
-  // long before a passive cleanup would have run. A registration that outlives its DOM would put
-  // a failure on a column nobody can see. Bound to the controller and the column, not to this
-  // component's lifetime: in hook mode the table can be swapped for another instance while React
-  // keeps this editor, and a registration left with the controller that is gone means the one
-  // now in charge cannot reach it.
-  useLayoutEffect(() => register?.(columnId, { focus: focusEditor, redraw: redrawFromSession }), [register, columnId, focusEditor, redrawFromSession]);
-
   if (!normalized || !editing) {
     return null;
   }
-
-  const handleKeyDown = (event: KeyboardEvent) => {
-    // An inner control that consumed the key (a select picking its option) keeps it.
-    if (event.defaultPrevented) {
-      return;
-    }
-
-    if (event.key === "Enter") {
-      event.preventDefault();
-      editing.row.stop({ commit: true });
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      editing.row.stop({ commit: false });
-    }
-  };
 
   const label = labels.editColumn(columnHeaderText(cell.column));
 
@@ -246,17 +161,137 @@ export function RowCellEditor({ cell }: { cell: Cell<any, unknown> }) {
         });
 
   return (
+    <EditorSurface ref={containerRef} pending={pending} onKeyDown={rowKeys(editing)}>
+      {editor}
+    </EditorSurface>
+  );
+}
+
+/**
+ * Registers a row-mode editor with its row's session under its column while it is on screen, so
+ * the session can focus it — through the container it answers — and draw it again.
+ */
+function useRowEditorRegistration(rowApi: LedgerRowEditingController | undefined, columnId: string) {
+  // The store is the value, not a copy of it: what the row holds moves under an open editor —
+  // the application feeds a write back, normalizes it, or the controller throws the edit away —
+  // and local state would go on showing a value the row had already left behind. Rendering is
+  // the only thing left to ask for.
+  const [, redraw] = useReducer((token: number) => token + 1, 0);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  /**
+   * Everything this editor shows lives in the session, so a change there is answered by drawing
+   * again — there is nothing here to put back.
+   */
+  const redrawFromSession = useEventCallback(() => redraw());
+
+  const focusEditor = useEventCallback(() => {
+    containerRef.current
+      ?.querySelector<HTMLElement>(":scope input, :scope select, :scope textarea, :scope button")
+      ?.focus();
+  });
+  const register = rowApi?.register;
+
+  // Layout, not passive: the registry is what "on screen right now" means to the session, and a
+  // commit that unmounts this editor is followed by microtasks — a settling write among them —
+  // long before a passive cleanup would have run. A registration that outlives its DOM would put
+  // a failure on a column nobody can see. Bound to the controller and the column, not to this
+  // component's lifetime: in hook mode the table can be swapped for another instance while React
+  // keeps this editor, and a registration left with the controller that is gone means the one
+  // now in charge cannot reach it.
+  useLayoutEffect(() => register?.(columnId, { focus: focusEditor, redraw: redrawFromSession }), [register, columnId, focusEditor, redrawFromSession]);
+
+  return { containerRef, redraw };
+}
+
+/**
+ * Cell mode's keys: Enter commits, Escape cancels, and Tab commits and moves to the row's next
+ * editable cell — Shift+Tab its previous.
+ */
+function cellKeys(editing: LedgerEditingController) {
+  return (event: KeyboardEvent) => {
+    switch (event.key) {
+      case "Enter": {
+        event.preventDefault();
+        void editing.commit();
+
+        break;
+      }
+
+      case "Escape": {
+        event.preventDefault();
+        event.stopPropagation();
+        editing.cancel();
+
+        break;
+      }
+
+      case "Tab": {
+        event.preventDefault();
+        // The session owns the move: where the caret goes next depends on the row as the screen
+        // has it, and this editor could only ask the shared core (docs/architecture.md).
+        editing.moveTo(event.shiftKey);
+
+        break;
+      }
+    // No default
+    }
+  };
+}
+
+/**
+ * Row mode's keys: Enter commits the whole row and Escape cancels it.
+ */
+function rowKeys(editing: LedgerEditingController) {
+  return (event: KeyboardEvent) => {
+    // An inner control that consumed the key (a select picking its option) keeps it.
+    if (event.defaultPrevented) {
+      return;
+    }
+
+    if (event.key === "Enter") {
+      event.preventDefault();
+      editing.row.stop({ commit: true });
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      editing.row.stop({ commit: false });
+    }
+  };
+}
+
+/**
+ * What both hosts draw around the column's own control: the pending presentation, the keyboard
+ * map, and the clicks kept from the row beneath, which would select it or open another editor.
+ */
+function EditorSurface({
+  ref,
+  pending,
+  onBlur,
+  onKeyDown,
+  children
+}: {
+  ref?: RefObject<HTMLDivElement | null>;
+  pending: boolean;
+  onBlur?: FocusEventHandler<HTMLDivElement>;
+  onKeyDown: (event: KeyboardEvent) => void;
+  children: ReactNode;
+}) {
+  const { labels, getStyles } = useDataTableContext();
+
+  return (
     <div
-      ref={containerRef}
+      ref={ref}
       aria-busy={pending || undefined}
       aria-label={pending ? labels.editPending : undefined}
       data-pending={pending || undefined}
+      onBlur={onBlur}
       onClick={event => event.stopPropagation()}
       onDoubleClick={event => event.stopPropagation()}
-      onKeyDown={handleKeyDown}
+      onKeyDown={onKeyDown}
       {...getStyles("cellEditor")}
     >
-      {editor}
+      {children}
       {pending && <Loader size={12} />}
     </div>
   );
