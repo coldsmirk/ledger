@@ -13,7 +13,12 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `use-styles-revision.ts` | One Styles API identity per set of resolved answers — what lets a real style change reach a memoized row without a fresh getter reaching one every render |
 | `build-columns.tsx` | Injected row-drag/selection/expander columns (and the `rowDragColumn` / `selectionColumn` / `expanderColumn` merge); `meta.filter` → `filterFn` gap-filling |
 | `use-responsive-columns.ts` | `meta.hiddenFrom` / `visibleFrom`: breakpoint-driven column presence, resolved from the Mantine theme before TanStack sees the defs |
-| `table-header.tsx` / `table-body.tsx` / `table-footer.tsx` | Renderers: header (sort/actions/resize/reorder), body (display rows, virtualization, pinned rows, group cells, skeletons), footer |
+| `table-header.tsx` / `table-body.tsx` / `table-footer.tsx` | Renderers: header (sort/actions/resize/reorder), body (the three row zones, each row's place and the frame every row reads, merged-cell gate), footer |
+| `display-rows.ts` | The body's display rows: each data row, and an expanded row's detail panel as a row of its own |
+| `data-row.tsx` / `detail-row.tsx` | A data row (its cells against the column window, or one full-width cell; its pointer handlers) and a detail panel's row |
+| `data-cell.tsx` | A data row's cell: the value or what stands in its place — group head, aggregate, instant control, open editor — and the first cell's tree indent |
+| `virtual-center-rows.tsx` | The center zone under row virtualization: TanStack Virtual's window and the spacer rows around it |
+| `loading-rows.tsx` | The skeleton rows, and the row under the rows while the next page loads or after it failed |
 | `use-cell-editing.ts` | The cell editing session: draft, write record, pending, error, commit, gate, editor registry, deferred unmount-commit |
 | `use-row-editing.ts` | The row editing session: the per-row draft store and its baseline, the atomic commit, pending, error, gate, editor registry |
 | `use-instant-editing.ts` | The instant columns' transient edits: per-target write record, in-flight request, error, editor registry |
@@ -48,7 +53,7 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `element-props.ts` | The DOM escape hatch: the `TProps \| (subject) => TProps` shape, and the merge rules that keep ledger's structural props authoritative |
 | `truncate.ts` | The hover-time truncation tooltip — measured on the element, never at render |
 | `interactive.ts` | Whether an event is the row's (or the viewport's) own — not a control's inside it, not a portal's bubbling through React — and whether a click ended a text selection: the one definition the row's pointer handlers and the active-row keyboard share |
-| `pinning.ts` / `utils.ts` | Pinned-cell geometry; CSS-variable names; `useEventCallback`; `toPx` |
+| `pinning.ts` / `utils.ts` | Pinned-cell and pinned-row geometry; CSS-variable names; `useEventCallback`; `toPx` |
 | `filter-fns.ts` | `ledger-one-of`, `ledger-date-range`, variant → filterFn map |
 | `toggle-fns.ts` / `use-row-commands.ts` | v9's sort/selection/expansion updater bodies as pure functions, and the committed controllers that apply them |
 | `ledger-commands.ts` | The internal half of `meta.ledger` (`LedgerInternalMeta`): the sorting/selection/expansion controllers ride the same object without joining the public contract |
@@ -74,7 +79,7 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 `use-committed-table.ts` is the answer for editing: a snapshot taken in an **insertion effect** (the commit phase, before every layout effect) of the rows, the leaf columns and their definitions, the visible order, and the table-level gate — the switch and the live mode's commit handler together. Two rules follow, and both are load-bearing:
 
 - **Event time reads the commit.** Every *editing* decision — the gate, `previousValue`, `validate`, where F2 enters, which column Tab moves to, whether a row is even there — resolves from the snapshot. "There" has two meanings and the snapshot keeps them apart: `row` reaches back to the pre-paginated and core models, because a session may legitimately name a row that is filtered out or has not arrived, while `onScreen` answers only for the rows that render — which is what F2 needs, since an editor nobody can see is not an entry point. Values go through the *committed column's* `accessorFn` over the committed `row.original`, never `row.getValue`, which resolves its column through the core. Display order in the snapshot is pinned-aware (`start + center + end`), like everywhere else. And Tab resolves its destination **after** its commit succeeds, never when the key was pressed: an async write leaves the keyboard free, and a real render landing while it is out can hide that column or shut its gate.
-- **Render time reads the render.** `canEditCell` in `table-body.tsx` reads the definitions and switches through the cell's own table, which is correct while a render is in progress — that *is* the render being drawn. The value a host hands `drafts.read` follows the same rule but not the same route: it comes from `cellValue(cell)`, this render's column accessor over this row's `original`, **not** `cell.getValue()`. Upstream caches a row's values on the row object and rebuilds that cache only when `data` changes, so a column whose `accessorFn` changed under identical data would go on answering with the one it had before — a plain staleness bug, quite apart from any discarded render.
+- **Render time reads the render.** `canEditCell` in `data-cell.tsx` reads the definitions and switches through the cell's own table, which is correct while a render is in progress — that *is* the render being drawn. The value a host hands `drafts.read` follows the same rule but not the same route: it comes from `cellValue(cell)`, this render's column accessor over this row's `original`, **not** `cell.getValue()`. Upstream caches a row's values on the row object and rebuilds that cache only when `data` changes, so a column whose `accessorFn` changed under identical data would go on answering with the one it had before — a plain staleness bug, quite apart from any discarded render.
 
 What this does **not** claim:
 
