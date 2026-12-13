@@ -1,5 +1,6 @@
 import type { RowData } from "@tanstack/react-table";
 
+import type { ArmedUnmountCommit, CellSession } from "./cell-session";
 import type {
   DataTableEditCommit,
   DataTableEditingCell,
@@ -8,14 +9,28 @@ import type {
 import type { CommittedTable } from "./use-committed-table";
 
 /**
- * The cell-mode editing session (docs/architecture.md — "Editing sessions live in the controller,
- * not in the editors"). Everything an editor for one cell shows, and everything the commit needs
- * to decide with, lives here: an editor is unmounted by a hidden column or a virtual scroll at any
- * moment, and a session is not. A mounted editor is a view of this plus a keyboard surface.
+ * The cell-mode editing controller: the commands, the commit and the editor registry over one
+ * cell session (`cell-session.ts`). A mounted editor is a view of the session plus a keyboard
+ * surface.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 
-import { editErrorMessage, normalizeEdit } from "./edit-meta";
+import {
+  beginSession,
+  closeLostSession,
+  disarmUnmountCommit,
+  discardDraft,
+  isSessionCell,
+  markGateLost,
+  mountedFor,
+  reconcileSession,
+  redrawEditors,
+  settledValue,
+  showError,
+  showPending,
+  useCellSession
+} from "./cell-session";
+import { editErrorMessage, validationError } from "./edit-meta";
 import { isPromiseLike, useEventCallback } from "./utils";
 
 export interface UseCellEditingInput<TData extends RowData> {
@@ -50,288 +65,119 @@ export interface CellEditingSession {
   register: (rowId: string, columnId: string, editor: LedgerCellEditor) => () => void;
 }
 
-interface CellStore {
-  rowId: string | null;
-  columnId: string | null;
-  /**
-   * The pending value; null while the session holds nothing the application has not seen.
-   */
-  draft: { value: unknown } | null;
-  /**
-   * What this session wrote, against what the data read when it went out. While it stands it is
-   * what the cell holds; the effect below retires it for good once the data moves past it.
-   */
-  written: { value: unknown; source: unknown } | null;
-  error: string | null;
-  /**
-   * The session has sent, or discarded, what it holds. A new value reopens it.
-   */
-  settled: boolean;
-  /**
-   * Eligibility was lost during this session. It latches: a gate that reopens before an in-flight
-   * write settles is the *next* session's eligibility, not a reprieve for this one.
-   */
-  gateLost: boolean;
-  /**
-   * The automatic reconciliation has already answered this session's gate closing.
-   */
-  reconciled: boolean;
-  /**
-   * The write currently out, and whether the data has moved since it left. A record is only true
-   * while the data has not moved past it, and the moving can happen *during* the request —
-   * including out and back again, which comparing at settle time could never see.
-   */
-  writing: { source: unknown; moved: boolean } | null;
+/**
+ * A write the application answered with a promise, as the session that sent it holds it.
+ */
+interface CellWrite {
+  rowId: string;
+  columnId: string;
+  source: unknown;
+  value: unknown;
+  token: number;
 }
 
-function closedStore(): CellStore {
-  return {
-    columnId: null,
-    draft: null,
-    error: null,
-    gateLost: false,
-    reconciled: false,
-    rowId: null,
-    settled: false,
-    writing: null,
-    written: null
-  };
+/**
+ * Settles a write that landed. Answers whether the cell may close, or — where the cell left the
+ * screen with a newer value — the commit of that value.
+ */
+function writeLanded(
+  session: CellSession,
+  write: CellWrite,
+  stillEditable: () => boolean,
+  commitAgain: () => boolean | Promise<boolean>
+): boolean | Promise<boolean> {
+  const { store } = session;
+  const {
+    rowId,
+    columnId,
+    source,
+    value
+  } = write;
+
+  session.inFlight = null;
+  // A custom editor is not disabled while the request is out, so the user can type straight
+  // past it. What this write carried is what the next edit departs from; a value typed since
+  // is one it never carried.
+  const carried = !store.draft || Object.is(store.draft.value, value);
+  // Unless the data moved while the request was out — then what the application holds is
+  // its own, and this write has nothing left to be true about.
+  store.written = store.writing?.moved === true ? null : { source, value };
+  store.writing = null;
+  store.settled = carried;
+
+  if (carried) {
+    store.draft = null;
+  }
+
+  showPending(session, false);
+
+  // The gate may have shut while this write was out — and a gate that reopened before it
+  // landed does not undo that. The write stands, but the session it belonged to is over, so
+  // nothing waiting to move may do so on the strength of it.
+  if (store.gateLost || !stillEditable()) {
+    markGateLost(session);
+    closeLostSession(session);
+
+    return false;
+  }
+
+  if (!carried) {
+    // Still on screen: the cell does not close, and whoever was waiting to leave it is told
+    // it is not safe to. Gone from the screen: nobody can commit it by hand any more, and an
+    // unmount commits rather than discards (docs/editing.md), so this write — which did
+    // succeed — is followed by the one it outran. That successor carries the latest value,
+    // so it settles `carried` and recurses no further.
+    return mountedFor(session, { columnId, rowId }) > 0 ? false : commitAgain();
+  }
+
+  session.requestClose();
+
+  return true;
 }
 
-export function useCellEditing<TData extends RowData>({
-  editingCell,
-  setEditingCell,
-  committed,
-  onEditCommit
-}: UseCellEditingInput<TData>): CellEditingSession {
-  const store = useRef<CellStore>(closedStore());
-  /**
-   * Bumped whenever a session starts or ends without the slice moving — a gate shutting under a
-   * controlled application that declines to close it, or an explicit start on the cell already
-   * named. Whether an editor may be on screen is part of the render output, so a change in it has
-   * to be a change in state; a ref would leave the last render standing.
-   */
-  const [epoch, setEpoch] = useState(0);
-  /**
-   * One session, one token: a settled request may only act on the session that issued it.
-   */
-  const sessionRef = useRef(0);
-  const pendingCommit = useRef<{ promise: Promise<boolean>; session: number } | null>(null);
-  const pendingRef = useRef(false);
-  /**
-   * The editors on screen, each with the cell it belongs to — see `register`.
-   */
-  const editors = useRef(new Map<LedgerCellEditor, DataTableEditingCell>());
-  /**
-   * Only the latest navigation request may win after an async commit settles.
-   */
-  const requestRef = useRef(0);
-  /**
-   * The cell that actually reached the screen — see the layout effect.
-   */
-  const renderedRef = useRef(editingCell);
-  /**
-   * The armed unmount commit, with the session and cell whose departure armed it.
-   */
-  const unmountCommit = useRef<{
-    session: number;
-    target: DataTableEditingCell;
-    timer: ReturnType<typeof setTimeout> | null;
-  } | null>(null);
+function writeFailed(session: CellSession, message: string, stillEditable: () => boolean): false {
+  session.inFlight = null;
+  session.store.writing = null;
+  showPending(session, false);
+  showError(session, message);
 
-  const disarmUnmountCommit = () => {
-    const armed = unmountCommit.current;
+  // A gate that shut while the request was out is answered now that it has landed.
+  if (session.store.gateLost || !stillEditable()) {
+    markGateLost(session);
+    closeLostSession(session);
+  }
 
-    if (armed === null) {
-      return;
-    }
+  return false;
+}
 
-    unmountCommit.current = null;
-
-    if (armed.timer !== null) {
-      clearTimeout(armed.timer);
-    }
-  };
-
-  const redraw = useCallback(() => {
-    for (const editor of editors.current.keys()) {
-      editor.redraw();
-    }
-  }, []);
-
-  /**
-   * How many editors for `target` are on screen right now.
-   */
-  const mountedFor = (target: DataTableEditingCell): number => {
-    let count = 0;
-
-    for (const owner of editors.current.values()) {
-      if (owner.rowId === target.rowId && owner.columnId === target.columnId) {
-        count += 1;
-      }
-    }
-
-    return count;
-  };
-
-  const isSession = (rowId: string, columnId: string) => store.current.rowId === rowId && store.current.columnId === columnId;
-  const isSessionRef = useRef(isSession);
-
-  /**
-   * What the cell holds as far as the application is concerned: the value this session wrote while
-   * the data has not moved past it, otherwise the data itself.
-   */
-  const settledValue = (source: unknown): unknown => {
-    const record = store.current.written;
-
-    return record && Object.is(record.source, source) ? record.value : source;
-  };
-
-  const settledValueRef = useRef(settledValue);
-
-  /**
-   * Whether the cell may still be edited right now — the gate, re-read against the commit.
-   */
-  const stillEditable = (rowId: string, columnId: string): boolean => committed.canEdit(rowId, columnId);
-
-  /**
-   * Asks for the session to close. Deliberately not a navigation request: a commit closing the
-   * cell it just wrote is the very thing a `start` waiting on that commit is waiting *for*, and
-   * cancelling the move it is about to make would strand it. Only explicit navigation — another
-   * `start`, or a `stop` — invalidates a pending one.
-   */
-  const requestClose = useEventCallback(() => setEditingCell(null));
-
-  /**
-   * Ends whatever session the store holds and opens the one for `target`, or none. Every session
-   * boundary goes through here — the render one below, and the in-place restart in `start` — so
-   * that a session ends whole: a boundary that disowned only some of what the last one held would
-   * leave the rest of it speaking for its successor. A departure that has not fired yet belongs
-   * to the session ending here, and a write still out belongs to nobody: its settlement finds a
-   * token that no longer matches and touches nothing, so the flag it would have cleared has to be
-   * cleared now or the next session opens permanently pending.
-   */
-  const beginSession = (target: DataTableEditingCell | null) => {
-    disarmUnmountCommit();
-    sessionRef.current += 1;
-    pendingCommit.current = null;
-    pendingRef.current = false;
-    store.current = target === null
-      ? closedStore()
-      : {
-          ...closedStore(),
-          columnId: target.columnId,
-          rowId: target.rowId
-        };
-  };
-
-  /**
-   * Reconciles the session with the cell that actually reached the screen. Committed in a layout
-   * effect, never during render: React may throw a tree away, and a session opened for a cell
-   * nobody saw would take the commits meant for the one on screen.
-   */
-  useLayoutEffect(() => {
-    renderedRef.current = editingCell;
-
-    const owner = store.current;
-    const moved = owner.rowId !== (editingCell?.rowId ?? null) || owner.columnId !== (editingCell?.columnId ?? null);
-
-    // Judged against what the store holds, not against a mirror of the prop: a table that renders
-    // with `editingCell` already set has a session to open on its very first pass, and comparing
-    // mirrors would call that "unmoved" and never key the store at all.
-    if (!moved) {
-      return;
-    }
-
-    beginSession(editingCell);
-  });
-
-  const setError = (message: string | null) => {
-    store.current.error = message;
-    redraw();
-  };
-
-  const setPending = (pending: boolean) => {
-    pendingRef.current = pending;
-    redraw();
-  };
-
-  /**
-   * Ends the session as a cancellation: what it held is discarded, and the close is requested.
-   */
-  const markGateLost = () => {
-    if (store.current.gateLost) {
-      return;
-    }
-
-    store.current.gateLost = true;
-    setEpoch(token => token + 1);
-  };
-
-  /**
-   * Ends a session whose eligibility is gone. Idempotent per session, which is what makes the
-   * automatic path safe to reach from the effect, from a settling write, and from an editor
-   * leaving the screen because the gate took it away — an application that ignores the close
-   * would otherwise be asked once for each. A command is never this: an Escape, a `stopEditing`,
-   * or a `startEditing` that has to leave this cell first is always a fresh request, because an
-   * owner that declined the last one still has the cell on screen. Reported back, so that a
-   * command finding the session already reconciled can ask again itself.
-   */
-  const closeLostSession = (): boolean => {
-    if (store.current.reconciled) {
-      return false;
-    }
-
-    store.current.reconciled = true;
-    store.current.draft = null;
-    store.current.error = null;
-    store.current.settled = true;
-    redraw();
-    requestClose();
-
-    return true;
-  };
-
-  const cancel = useEventCallback(() => {
-    if (pendingRef.current) {
-      return;
-    }
-
-    store.current.draft = null;
-    store.current.error = null;
-    store.current.settled = true;
-    redraw();
-    requestClose();
-  });
-
+/**
+ * The session's commit: the draft checked against the gate and `validate`, then handed to
+ * `onEditCommit`, and — answered with a promise — held as the session's write until it settles.
+ */
+function useCellCommit<TData extends RowData>(
+  session: CellSession,
+  committed: CommittedTable,
+  onEditCommit: UseCellEditingInput<TData>["onEditCommit"]
+): () => boolean | Promise<boolean> {
   const commit = useEventCallback((): boolean | Promise<boolean> => {
-    const { rowId, columnId } = store.current;
+    const { store } = session;
+    const { rowId, columnId } = store;
 
     if (rowId === null || columnId === null) {
       return true;
     }
 
-    const inFlight = pendingCommit.current;
-
-    if (inFlight && inFlight.session === sessionRef.current) {
-      return inFlight.promise;
+    if (session.inFlight && session.inFlight.session === session.token) {
+      return session.inFlight.promise;
     }
 
-    if (store.current.settled) {
-      if (store.current.gateLost) {
-        // This session was cancelled, not finished, so nothing waiting to move may proceed on
-        // the strength of it. Reconciliation has already discarded what it held and asked once
-        // for the close; this is a command, so it asks again.
-        requestClose();
-
-        return false;
-      }
-
+    if (store.settled) {
       // Nothing new to send. Still a request to leave, though: an application that ignored the
-      // first one keeps this session open, and asking again is how it is closed.
-      requestClose();
+      // first one keeps this session open, and asking again is how it is closed. A session the
+      // gate cancelled was not finished, so nothing waiting to move may proceed on it.
+      session.requestClose();
 
-      return true;
+      return !store.gateLost;
     }
 
     const row = committed.row(rowId);
@@ -341,8 +187,8 @@ export function useCellEditing<TData extends RowData>({
       // holds. Nothing about that is a gate closing, so the session is not cancelled and nothing
       // it holds is discarded; but there is nothing to write either, and an explicit stop still
       // has to be able to close a session waiting on a row that never came.
-      store.current.settled = true;
-      requestClose();
+      store.settled = true;
+      session.requestClose();
 
       return true;
     }
@@ -353,40 +199,30 @@ export function useCellEditing<TData extends RowData>({
     // unvalidated, since a closed gate is exactly what `validate` no longer guards. The session
     // is cancelled, which is not the same as finished: nothing waiting to move may do so on it.
     if (!committed.canEdit(rowId, columnId)) {
-      markGateLost();
+      markGateLost(session);
 
-      if (!closeLostSession()) {
-        requestClose();
+      if (!closeLostSession(session)) {
+        session.requestClose();
       }
 
       return false;
     }
 
     const source = committed.value(rowId, columnId);
-    const previousValue = settledValue(source);
-    const value = store.current.draft ? store.current.draft.value : previousValue;
+    const previousValue = settledValue(session, source);
+    const value = store.draft ? store.draft.value : previousValue;
 
     if (Object.is(value, previousValue)) {
-      store.current.settled = true;
-      requestClose();
+      store.settled = true;
+      session.requestClose();
 
       return true;
     }
 
-    const normalized = normalizeEdit(committed.edit(columnId));
+    const invalid = validationError(committed.edit(columnId), value, row);
 
-    try {
-      if (normalized?.validate) {
-        const validationError = normalized.validate(value, row);
-
-        if (validationError !== null) {
-          setError(validationError);
-
-          return false;
-        }
-      }
-    } catch (error) {
-      setError(editErrorMessage(error));
+    if (invalid !== null) {
+      showError(session, invalid);
 
       return false;
     }
@@ -401,160 +237,111 @@ export function useCellEditing<TData extends RowData>({
         value
       } as DataTableEditCommit<TData>);
     } catch (error) {
-      setError(editErrorMessage(error));
+      showError(session, editErrorMessage(error));
 
       return false;
     }
 
     if (!isPromiseLike(result)) {
-      store.current.written = { source, value };
-      store.current.draft = null;
-      store.current.settled = true;
-      requestClose();
+      store.written = { source, value };
+      store.draft = null;
+      store.settled = true;
+      session.requestClose();
 
       return true;
     }
 
-    const session = sessionRef.current;
-    store.current.writing = { moved: false, source };
-    setPending(true);
+    const write: CellWrite = {
+      columnId,
+      rowId,
+      source,
+      token: session.token,
+      value
+    };
+    const stillEditable = () => committed.canEdit(rowId, columnId);
+    store.writing = { moved: false, source };
+    showPending(session, true);
 
     // The in-flight slot is released inside the handlers rather than in a `finally`: the
-    // not-carried branch below commits again, and a settled request must not still be standing
-    // there for its own successor to join.
+    // not-carried branch commits again, and a settled request must not still be standing there
+    // for its own successor to join.
     const promise: Promise<boolean> = Promise.resolve(result).then(
-      () => {
-        if (session !== sessionRef.current) {
-          return false;
-        }
-
-        pendingCommit.current = null;
-        // A custom editor is not disabled while the request is out, so the user can type straight
-        // past it. What this write carried is what the next edit departs from; a value typed since
-        // is one it never carried.
-        const carried = !store.current.draft || Object.is(store.current.draft.value, value);
-        // Unless the data moved while the request was out — then what the application holds is
-        // its own, and this write has nothing left to be true about.
-        store.current.written = store.current.writing?.moved === true ? null : { source, value };
-        store.current.writing = null;
-        store.current.settled = carried;
-
-        if (carried) {
-          store.current.draft = null;
-        }
-
-        setPending(false);
-
-        // The gate may have shut while this write was out — and a gate that reopened before it
-        // landed does not undo that. The write stands, but the session it belonged to is over, so
-        // nothing waiting to move may do so on the strength of it.
-        if (store.current.gateLost || !stillEditable(rowId, columnId)) {
-          markGateLost();
-          closeLostSession();
-
-          return false;
-        }
-
-        if (!carried) {
-          // Still on screen: the cell does not close, and whoever was waiting to leave it is told
-          // it is not safe to. Gone from the screen: nobody can commit it by hand any more, and an
-          // unmount commits rather than discards (docs/editing.md), so this write — which did
-          // succeed — is followed by the one it outran. That successor carries the latest value,
-          // so it settles `carried` and recurses no further.
-          return mountedFor({ columnId, rowId }) > 0 ? false : commit();
-        }
-
-        requestClose();
-
-        return true;
-      },
-      (error: unknown) => {
-        if (session !== sessionRef.current) {
-          return false;
-        }
-
-        pendingCommit.current = null;
-        store.current.writing = null;
-        setPending(false);
-        setError(editErrorMessage(error));
-
-        // A gate that shut while the request was out is answered now that it has landed.
-        if (store.current.gateLost || !stillEditable(rowId, columnId)) {
-          markGateLost();
-          closeLostSession();
-        }
-
-        return false;
-      }
+      () => write.token === session.token && writeLanded(session, write, stillEditable, commit),
+      (error: unknown) => write.token === session.token && writeFailed(session, editErrorMessage(error), stillEditable)
     );
 
-    pendingCommit.current = { promise, session };
+    session.inFlight = { promise, session: write.token };
 
     return promise;
   });
 
-  /**
-   * Losing eligibility mid-session cancels it, and the loss latches: reopening the gate is the
-   * next session's eligibility. Automatic reconciliation is idempotent per session — an explicit
-   * Escape or `stopEditing` is always a fresh request, because an application that ignored the
-   * last one has to be asked again. It also retires the write record once the data moves past it,
-   * permanently, so data returning to what the write departed from cannot resurrect it.
-   */
-  useEffect(() => {
-    const { rowId, columnId } = store.current;
+  return commit;
+}
 
-    if (rowId === null || columnId === null) {
+/**
+ * The row's next editable cell in display order, skipping instant columns — a change there is
+ * the commit and hosts no editor for a caret to land in (docs/editing.md). Resolved from the
+ * render that reached the screen: the order, the gate and each column's editing kind all come
+ * from there, so a render nobody saw cannot decide where the caret goes, or that there is
+ * nowhere to go.
+ */
+function adjacentEditable(committed: CommittedTable, rowId: string, columnId: string, backwards: boolean): string | null {
+  const order = committed.visibleColumnIds();
+  const step = backwards ? -1 : 1;
+
+  for (let index = order.indexOf(columnId) + step; index >= 0 && index < order.length; index += step) {
+    const candidate = order[index];
+
+    if (candidate !== undefined && committed.canEdit(rowId, candidate) && !committed.isInstant(candidate)) {
+      return candidate;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Calls `then` with what a commit came to, whenever it comes; a commit that rejects despite the
+ * boolean-result contract — a custom editor's — leaves everything where it is.
+ */
+function afterCommit(outcome: boolean | Promise<boolean>, then: (succeeded: boolean) => void): void {
+  if (isPromiseLike(outcome)) {
+    void Promise.resolve(outcome).then(then, () => undefined);
+  } else {
+    then(outcome);
+  }
+}
+
+type CellNavigation = Pick<CellEditingSession, "cancel" | "clear" | "stop" | "start" | "moveTo" | "firstEditable">;
+
+/**
+ * The session's commands: where it goes, and how it leaves the cell it is on.
+ */
+function useCellNavigation(
+  session: CellSession,
+  committed: CommittedTable,
+  commit: () => boolean | Promise<boolean>,
+  setEditingCell: (cell: DataTableEditingCell | null) => void
+): CellNavigation {
+  const cancel = useEventCallback(() => {
+    if (session.pending) {
       return;
     }
 
-    // The table-level gate is answered first, and without a row: a session whose row has not
-    // arrived still loses its gate when editing is switched off or the mode's commit handler is
-    // taken away, and must not be found waiting when either comes back.
-    if (committed.tableGate()) {
-      if (committed.row(rowId) === null) {
-        // The row is not in the table: a target that has not arrived, or one the data no longer
-        // holds. Neither is an application closing a gate, so the session waits for it.
-        return;
-      }
-
-      const source = committed.value(rowId, columnId);
-      const record = store.current.written;
-
-      if (record && !Object.is(record.source, source)) {
-        store.current.written = null;
-        redraw();
-      }
-
-      // The same watch, for the write still out: it has no record to retire yet, so the movement
-      // has to be remembered until it does.
-      if (store.current.writing && !Object.is(store.current.writing.source, source)) {
-        store.current.writing.moved = true;
-      }
-
-      if (committed.canEdit(rowId, columnId)) {
-        return;
-      }
-    }
-
-    markGateLost();
-
-    // The in-flight write passed the gate before it shut; its settlement completes the cancel.
-    if (pendingRef.current) {
-      return;
-    }
-
-    closeLostSession();
+    discardDraft(session);
+    redrawEditors(session);
+    session.requestClose();
   });
 
   const clear = useEventCallback(() => {
-    if (renderedRef.current !== null) {
-      requestClose();
+    if (session.rendered !== null) {
+      session.requestClose();
     }
   });
 
   const stop = useEventCallback((options?: { commit?: boolean }) => {
     // An explicit stop overrules a move still waiting on a commit.
-    requestRef.current += 1;
+    session.navigation += 1;
 
     if (options?.commit ?? true) {
       void Promise.resolve(commit()).catch(() => false);
@@ -564,17 +351,17 @@ export function useCellEditing<TData extends RowData>({
   });
 
   const start = useEventCallback((target: DataTableEditingCell) => {
-    const request = ++requestRef.current;
-    const rendered = renderedRef.current;
+    const request = ++session.navigation;
+    const { rendered } = session;
 
     if (!rendered || (rendered.rowId === target.rowId && rendered.columnId === target.columnId)) {
-      if (isSession(target.rowId, target.columnId) && store.current.gateLost) {
+      if (isSessionCell(session, target.rowId, target.columnId) && session.store.gateLost) {
         // The session on this cell is over — its gate shut, and a controlled application declined
         // to close it. An explicit start is not that session coming back: it is the next one, so
         // it gets a new token and nothing the old one held. The slice already names this cell, so
         // no render would arrive to do it for us.
-        beginSession(target);
-        setEpoch(token => token + 1);
+        beginSession(session, target);
+        session.bumpEpoch();
       }
 
       setEditingCell(target);
@@ -582,192 +369,12 @@ export function useCellEditing<TData extends RowData>({
       return;
     }
 
-    // Not named `committed`: that is the snapshot reader this whole module decides with, and a
-    // local shadowing it inside the one function that also commits is a trap for the next reader.
-    const outcome = commit();
-
-    if (typeof outcome === "boolean") {
-      if (outcome && requestRef.current === request) {
+    afterCommit(commit(), succeeded => {
+      if (succeeded && session.navigation === request) {
         setEditingCell(target);
       }
-
-      return;
-    }
-
-    void Promise.resolve(outcome).then(
-      success => {
-        if (success && requestRef.current === request) {
-          setEditingCell(target);
-        }
-      },
-      // Custom editors may still reject despite the boolean-result contract; stay put.
-      () => false
-    );
+    });
   });
-
-  /**
-   * An editor registers while it is on screen. Its departure arms the unmount commit, deferred one
-   * tick so a remount of the same cell — StrictMode's simulated unmount, or the virtualizer
-   * re-mounting a row still in view — cancels it; only a real departure commits, and once nothing
-   * is mounted any failure degrades to discard because there is nowhere left to report it.
-   *
-   * Everything here is decided per target: an editor for one cell must not cancel another cell's
-   * departure, and the write that departure sends must not clear a cell that has since come back
-   * on screen with something new in it.
-   */
-  const register = useCallback((rowId: string, columnId: string, editor: LedgerCellEditor) => {
-    const target = { columnId, rowId };
-    const armed = unmountCommit.current;
-
-    if (armed && armed.session === sessionRef.current && armed.target.rowId === rowId && armed.target.columnId === columnId) {
-      disarmUnmountCommit();
-    }
-
-    editors.current.set(editor, target);
-
-    return () => {
-      editors.current.delete(editor);
-
-      if (mountedFor(target) > 0) {
-        return;
-      }
-
-      // An editor the gate took off the screen did not depart — the session it belonged to ended,
-      // and it has nothing left to commit on the way out.
-      if (store.current.gateLost) {
-        return;
-      }
-
-      const rendered = renderedRef.current;
-
-      if (rendered?.rowId !== rowId || rendered.columnId !== columnId) {
-        return;
-      }
-
-      // The record identifies itself, so a tick that fires late can only retire its own: two
-      // departures in one tick would otherwise have the first one clear the second's record and
-      // leave a live timer nothing can cancel.
-      const record: { session: number; target: DataTableEditingCell; timer: ReturnType<typeof setTimeout> | null } = {
-        session: sessionRef.current,
-        target,
-        timer: null
-      };
-      const { session } = record;
-
-      record.timer = setTimeout(() => {
-        if (unmountCommit.current === record) {
-          unmountCommit.current = null;
-        }
-
-        // The tick waited, and the session may have moved on: a switch commits the cell being
-        // left and opens the next one in the same render, so this departure can find a different
-        // cell in its place. Read the owner *before* reaching for a commit, which always speaks
-        // for whatever session is current — otherwise this closes the cell that replaced it.
-        if (session !== sessionRef.current || store.current.rowId !== rowId || store.current.columnId !== columnId) {
-          return;
-        }
-
-        // A session the gate cancelled has nothing left to commit on the way out, and its close
-        // has been asked for: this editor did not depart, it was taken off the screen. The
-        // cleanup that armed this tick tests the same thing, but it runs at layout time — before
-        // the reconciliation that latches the loss.
-        if (store.current.gateLost) {
-          return;
-        }
-
-        const settle = () => {
-          // Only if this is still the session that departed, and nothing has taken the cell back
-          // on screen meanwhile — a remounted editor may be holding a value this write never saw,
-          // and a failure it can show.
-          if (session !== sessionRef.current || mountedFor(target) > 0) {
-            return;
-          }
-
-          // Nothing is mounted, so a failure — a `validate` rejection, a throw, a rejected
-          // promise — has nowhere left to report itself and degrades to discard
-          // (docs/editing.md). Discarded rather than merely closed: an application that declines
-          // the close would otherwise see the draft and the message come back with the column.
-          store.current.draft = null;
-          store.current.error = null;
-          store.current.settled = true;
-          clear();
-        };
-
-        const result = commit();
-
-        if (isPromiseLike(result)) {
-          void Promise.resolve(result).then(settle, settle);
-        } else {
-          settle();
-        }
-      }, 0);
-
-      unmountCommit.current = record;
-    };
-  }, [commit, clear]);
-
-  // Stable identities all the way out: this surface goes into `meta.ledger`, which the render
-  // layer memoizes against — a fresh object or a fresh arrow here would re-render every cell in
-  // the table on every render. Each of these reads nothing but refs.
-  // `source` comes from the caller — the cell of the render doing the drawing, which is the right
-  // one for a render and cannot be a discarded pass's: an editor redraws only after it has
-  // rendered, and that render is what resolved the value it is holding.
-  const read = useCallback((rowId: string, columnId: string, source: unknown) => {
-    if (!isSessionRef.current(rowId, columnId)) {
-      return source;
-    }
-
-    return store.current.draft ? store.current.draft.value : settledValueRef.current(source);
-  }, []);
-
-  const write = useCallback((rowId: string, columnId: string, value: unknown) => {
-    if (!isSessionRef.current(rowId, columnId)) {
-      return;
-    }
-
-    store.current.draft = { value };
-    store.current.error = null;
-    // A new value is a new edit: the session is only still open past a settled commit because the
-    // application declined to close it, and what it holds now no write has carried.
-    store.current.settled = false;
-    redraw();
-  }, [redraw]);
-
-  const pending = useCallback((rowId: string, columnId: string) => isSessionRef.current(rowId, columnId) && pendingRef.current, []);
-
-  const active = useCallback(
-    // Asked during render, so a cell the store has not been keyed to yet is a session about to
-    // open, which is live by definition; only the one being tracked can have lost its gate. Keyed
-    // to the epoch: the answer lives in a ref, so this identity changing is what carries a
-    // session starting or ending into the render layer's memo.
-    (rowId: string, columnId: string) => isSessionRef.current(rowId, columnId) ? !store.current.gateLost : true,
-    // eslint-disable-next-line @eslint-react/exhaustive-deps -- the epoch is the point: see above
-    [epoch]
-  );
-  const error = useCallback((rowId: string, columnId: string) => isSessionRef.current(rowId, columnId) ? store.current.error : null, []);
-
-  /**
-   * The row's next editable cell in display order, skipping instant columns — a change there is
-   * the commit and hosts no editor for a caret to land in (docs/editing.md). Resolved from the
-   * render that reached the screen: the order, the gate and each column's editing kind all come
-   * from there, so a render nobody saw cannot decide where the caret goes, or that there is
-   * nowhere to go.
-   */
-  const adjacentEditable = (rowId: string, columnId: string | null, backwards: boolean): string | null => {
-    const order = committed.visibleColumnIds();
-    const step = backwards ? -1 : 1;
-    const from = columnId === null ? backwards ? order.length : -1 : order.indexOf(columnId);
-
-    for (let index = from + step; index >= 0 && index < order.length; index += step) {
-      const candidate = order[index];
-
-      if (candidate !== undefined && committed.canEdit(rowId, candidate) && !committed.isInstant(candidate)) {
-        return candidate;
-      }
-    }
-
-    return null;
-  };
 
   /**
    * Tab / Shift+Tab: commit, and only then move (docs/editing.md keyboard map). The neighbour is
@@ -776,35 +383,19 @@ export function useCellEditing<TData extends RowData>({
    * headed for, shut its gate, or move it somewhere else entirely.
    */
   const moveTo = useEventCallback((backwards: boolean) => {
-    const { rowId } = store.current;
-    const from = store.current.columnId;
+    const { rowId, columnId } = session.store;
 
-    if (rowId === null || from === null) {
+    if (rowId === null || columnId === null) {
       return;
     }
 
-    const settle = (succeeded: boolean) => {
-      if (!succeeded) {
-        return;
+    afterCommit(commit(), succeeded => {
+      const target = succeeded ? adjacentEditable(committed, rowId, columnId, backwards) : null;
+
+      if (target !== null) {
+        start({ columnId: target, rowId });
       }
-
-      const target = adjacentEditable(rowId, from, backwards);
-
-      if (target === null) {
-        return;
-      }
-
-      start({ columnId: target, rowId });
-    };
-
-    const result = commit();
-
-    if (isPromiseLike(result)) {
-      // Custom editors may still reject despite the boolean-result contract; stay put.
-      void Promise.resolve(result).then(settle, () => undefined);
-    } else {
-      settle(result);
-    }
+    });
   });
 
   /**
@@ -820,11 +411,208 @@ export function useCellEditing<TData extends RowData>({
       return null;
     }
 
-    const order = committed.visibleColumnIds();
-
-    return order.find(columnId => committed.canEdit(rowId, columnId) && (!skipInstant || !committed.isInstant(columnId))) ?? null;
+    return committed.visibleColumnIds().find(columnId => committed.canEdit(rowId, columnId) && (!skipInstant || !committed.isInstant(columnId))) ?? null;
   });
 
+  return {
+    cancel,
+    clear,
+    firstEditable,
+    moveTo,
+    start,
+    stop
+  };
+}
+
+/**
+ * Commits an editor's departure once its tick has passed, if it truly left: the session it
+ * belonged to is still the one on its cell, and the gate did not take it.
+ */
+function commitDeparture(
+  session: CellSession,
+  record: ArmedUnmountCommit,
+  commit: () => boolean | Promise<boolean>,
+  clear: () => void
+): void {
+  const { target } = record;
+
+  if (session.unmountCommit === record) {
+    session.unmountCommit = null;
+  }
+
+  // The tick waited, and the session may have moved on: a switch commits the cell being left
+  // and opens the next one in the same render, so this departure can find a different cell in
+  // its place. Read the owner *before* reaching for a commit, which always speaks for whatever
+  // session is current — otherwise this closes the cell that replaced it. A session the gate
+  // cancelled has nothing left to commit on the way out, and its close has been asked for: this
+  // editor did not depart, it was taken off the screen. The cleanup that armed this tick tests
+  // the same thing, but it runs at layout time — before the reconciliation that latches the loss.
+  if (record.session !== session.token || !isSessionCell(session, target.rowId, target.columnId) || session.store.gateLost) {
+    return;
+  }
+
+  const settle = () => {
+    // Only if this is still the session that departed, and nothing has taken the cell back on
+    // screen meanwhile — a remounted editor may be holding a value this write never saw, and a
+    // failure it can show.
+    if (record.session !== session.token || mountedFor(session, target) > 0) {
+      return;
+    }
+
+    // Nothing is mounted, so a failure — a `validate` rejection, a throw, a rejected promise —
+    // has nowhere left to report itself and degrades to discard (docs/editing.md). Discarded
+    // rather than merely closed: an application that declines the close would otherwise see the
+    // draft and the message come back with the column.
+    discardDraft(session);
+    clear();
+  };
+
+  const result = commit();
+
+  if (isPromiseLike(result)) {
+    void Promise.resolve(result).then(settle, settle);
+  } else {
+    settle();
+  }
+}
+
+/**
+ * An editor registers while it is on screen. Its departure arms the unmount commit, deferred one
+ * tick so a remount of the same cell — StrictMode's simulated unmount, or the virtualizer
+ * re-mounting a row still in view — cancels it; only a real departure commits, and once nothing
+ * is mounted any failure degrades to discard because there is nowhere left to report it.
+ *
+ * Everything here is decided per target: an editor for one cell must not cancel another cell's
+ * departure, and the write that departure sends must not clear a cell that has since come back
+ * on screen with something new in it.
+ */
+function useEditorRegistry(
+  session: CellSession,
+  commit: () => boolean | Promise<boolean>,
+  clear: () => void
+): CellEditingSession["register"] {
+  return useCallback((rowId: string, columnId: string, editor: LedgerCellEditor) => {
+    const target = { columnId, rowId };
+    const armed = session.unmountCommit;
+
+    if (armed && armed.session === session.token && armed.target.rowId === rowId && armed.target.columnId === columnId) {
+      disarmUnmountCommit(session);
+    }
+
+    session.editors.set(editor, target);
+
+    return () => {
+      session.editors.delete(editor);
+
+      const { rendered } = session;
+
+      // An editor the gate took off the screen did not depart — the session it belonged to
+      // ended, and it has nothing left to commit on the way out.
+      if (mountedFor(session, target) > 0 || session.store.gateLost || rendered?.rowId !== rowId || rendered.columnId !== columnId) {
+        return;
+      }
+
+      // The record identifies itself, so a tick that fires late can only retire its own: two
+      // departures in one tick would otherwise have the first one clear the second's record and
+      // leave a live timer nothing can cancel.
+      const record: ArmedUnmountCommit = {
+        session: session.token,
+        target,
+        timer: null
+      };
+
+      record.timer = setTimeout(() => commitDeparture(session, record, commit, clear), 0);
+      session.unmountCommit = record;
+    };
+  }, [session, commit, clear]);
+}
+
+type CellViews = Pick<CellEditingSession, "read" | "write" | "pending" | "active" | "error">;
+
+/**
+ * What an editor reads of the session, and the one thing it writes: its draft.
+ */
+function useCellViews(session: CellSession, epoch: number): CellViews {
+  // `source` comes from the caller — the cell of the render doing the drawing, which is the right
+  // one for a render and cannot be a discarded pass's: an editor redraws only after it has
+  // rendered, and that render is what resolved the value it is holding.
+  const read = useCallback((rowId: string, columnId: string, source: unknown) => {
+    if (!isSessionCell(session, rowId, columnId)) {
+      return source;
+    }
+
+    return session.store.draft ? session.store.draft.value : settledValue(session, source);
+  }, [session]);
+
+  const write = useCallback((rowId: string, columnId: string, value: unknown) => {
+    if (!isSessionCell(session, rowId, columnId)) {
+      return;
+    }
+
+    session.store.draft = { value };
+    session.store.error = null;
+    // A new value is a new edit: the session is only still open past a settled commit because the
+    // application declined to close it, and what it holds now no write has carried.
+    session.store.settled = false;
+    redrawEditors(session);
+  }, [session]);
+
+  const pending = useCallback((rowId: string, columnId: string) => isSessionCell(session, rowId, columnId) && session.pending, [session]);
+
+  const active = useCallback(
+    // Asked during render, so a cell the store has not been keyed to yet is a session about to
+    // open, which is live by definition; only the one being tracked can have lost its gate. Keyed
+    // to the epoch: the answer lives in the session, so this identity changing is what carries a
+    // session starting or ending into the render layer's memo.
+    (rowId: string, columnId: string) => isSessionCell(session, rowId, columnId) ? !session.store.gateLost : true,
+    // eslint-disable-next-line @eslint-react/exhaustive-deps -- the epoch is the point: see above
+    [session, epoch]
+  );
+  const error = useCallback((rowId: string, columnId: string) => isSessionCell(session, rowId, columnId) ? session.store.error : null, [session]);
+
+  return {
+    active,
+    error,
+    pending,
+    read,
+    write
+  };
+}
+
+export function useCellEditing<TData extends RowData>({
+  editingCell,
+  setEditingCell,
+  committed,
+  onEditCommit
+}: UseCellEditingInput<TData>): CellEditingSession {
+  const { session, epoch } = useCellSession(editingCell, setEditingCell);
+  const commit = useCellCommit(session, committed, onEditCommit);
+  const {
+    cancel,
+    clear,
+    firstEditable,
+    moveTo,
+    start,
+    stop
+  } = useCellNavigation(session, committed, commit, setEditingCell);
+  const register = useEditorRegistry(session, commit, clear);
+  const {
+    active,
+    error,
+    pending,
+    read,
+    write
+  } = useCellViews(session, epoch);
+
+  // No dependency array: what it watches is the gate, the definitions and the session's own data
+  // at once — nothing a list describes.
+  useEffect(() => {
+    reconcileSession(session, committed);
+  });
+
+  // Stable identities all the way out: this surface goes into `meta.ledger`, which the render
+  // layer memoizes against — a fresh object or a fresh arrow here would re-render every cell in
+  // the table on every render.
   return useMemo(
     () => {
       return {
