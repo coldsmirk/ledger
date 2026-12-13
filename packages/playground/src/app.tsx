@@ -1,4 +1,4 @@
-import type { ComponentType, LazyExoticComponent } from "react";
+import type { ComponentType, LazyExoticComponent, RefObject } from "react";
 
 import type { Copy, Lang } from "./i18n";
 
@@ -241,9 +241,17 @@ const copy: Copy<AppCopy> = {
   }
 };
 
+/**
+ * One demo: the page it has, and the component that draws it.
+ */
+interface Demo {
+  id: DemoId;
+  component: ComponentType;
+}
+
 interface DemoGroup {
   id: GroupId;
-  demos: Array<{ id: DemoId; component: ComponentType }>;
+  demos: Demo[];
 }
 
 /* Simple → complex: plain rendering, then data browsing, then structure, then scale. */
@@ -301,30 +309,18 @@ const LANGUAGE_OPTIONS: Array<{ value: Lang; label: string }> = [
   { value: "zh", label: "中文" }
 ];
 
-export function App() {
+interface DemoNavigationProps {
+  activeId: DemoId;
+  onSelect: (id: DemoId) => void;
+}
+
+/**
+ * The demos by group, simple to complex, each a link to its page.
+ */
+function DemoNavigation({ activeId, onSelect }: DemoNavigationProps) {
   const t = useCopy(copy);
-  const { lang, setLang } = useLang();
-  const [activeId, setActiveId] = useState<DemoId>("basic");
-  const [mobileNavOpened, setMobileNavOpened] = useState(false);
-  const [sourceOpened, setSourceOpened] = useState(false);
-  // Mounted from the first request on, so the drawer can play its closing transition.
-  const [sourceRequested, setSourceRequested] = useState(false);
-  const desktop = useMatches({ base: false, xs: true }, { getInitialValueInEffect: false });
-  const burgerRef = useRef<HTMLButtonElement>(null);
-  const active = ALL_DEMOS.find(demo => demo.id === activeId) ?? ALL_DEMOS[0]!;
-  const ActiveComponent = active.component;
-  const activeCopy = t.demos[active.id];
 
-  const selectDemo = (id: DemoId) => {
-    setActiveId(id);
-    setMobileNavOpened(false);
-
-    if (!desktop) {
-      burgerRef.current?.focus();
-    }
-  };
-
-  const navSections = GROUPS.map(group => (
+  return GROUPS.map(group => (
     <div key={group.id}>
       <Text c="dimmed" fw={600} px="sm" py={6} size="xs">
         {t.groups[group.id]}
@@ -339,11 +335,139 @@ export function App() {
           description={t.demos[demo.id].description}
           label={t.demos[demo.id].label}
           type="button"
-          onClick={() => selectDemo(demo.id)}
+          onClick={() => onSelect(demo.id)}
         />
       ))}
     </div>
   ));
+}
+
+interface ShellHeaderProps {
+  burgerRef: RefObject<HTMLButtonElement | null>;
+  navigationOpened: boolean;
+  onToggleNavigation: () => void;
+}
+
+/**
+ * The bar across the top: the navigation's toggle on a narrow screen, the title, and the language.
+ */
+function ShellHeader({
+  burgerRef,
+  navigationOpened,
+  onToggleNavigation
+}: ShellHeaderProps) {
+  const t = useCopy(copy);
+  const { lang, setLang } = useLang();
+
+  return (
+    <AppShell.Header>
+      <Group h="100%" px="md" wrap="nowrap">
+        <Burger
+          ref={burgerRef}
+          aria-controls="playground-navigation"
+          aria-expanded={navigationOpened}
+          aria-label={t.shell.toggleNavigation}
+          hiddenFrom="xs"
+          opened={navigationOpened}
+          size="sm"
+          onClick={onToggleNavigation}
+        />
+
+        <Text fw={600}>{t.shell.title}</Text>
+
+        {/* SegmentedControl renders radios; the wrapper needs the role for the group to be
+            named at all. */}
+        <SegmentedControl
+          aria-label={t.shell.language}
+          data={LANGUAGE_OPTIONS}
+          ml="auto"
+          role="radiogroup"
+          size="xs"
+          value={lang}
+          onChange={next => setLang(next)}
+        />
+      </Group>
+    </AppShell.Header>
+  );
+}
+
+interface DemoPageProps {
+  demo: Demo;
+  onViewSource: () => void;
+}
+
+/**
+ * The active demo's page: its title and description, the way to its source, and the demo itself.
+ */
+function DemoPage({ demo, onViewSource }: DemoPageProps) {
+  const t = useCopy(copy);
+  const demoCopy = t.demos[demo.id];
+  const DemoComponent = demo.component;
+
+  return (
+    // A definite height caps the page: every demo scrolls inside its own table.
+    <AppShell.Main style={{
+      display: "flex",
+      height: "calc(100dvh - var(--app-shell-header-offset, 0rem))",
+      overflow: "hidden"
+    }}
+    >
+      <Stack
+        gap="sm"
+        style={{
+          flex: 1,
+          minWidth: 0,
+          minHeight: 0
+        }}
+      >
+        <Group align="flex-start" gap="sm" justify="space-between" wrap="nowrap">
+          {/* The description is the elastic half: minWidth 0 lets it wrap instead of pushing
+              the button off the row, and the button never shrinks below its own label. */}
+          <div style={{ minWidth: 0 }}>
+            <Title order={3}>{demoCopy.label}</Title>
+
+            <Text c="dimmed" size="sm">
+              {demoCopy.description}
+            </Text>
+          </div>
+
+          <Button size="xs" style={{ flexShrink: 0 }} variant="default" onClick={onViewSource}>
+            {t.shell.viewSource}
+          </Button>
+        </Group>
+
+        <Suspense
+          fallback={(
+            <Center style={{ flex: 1 }}>
+              <Loader size="sm" />
+            </Center>
+          )}
+        >
+          <DemoComponent />
+        </Suspense>
+      </Stack>
+    </AppShell.Main>
+  );
+}
+
+export function App() {
+  const [activeId, setActiveId] = useState<DemoId>("basic");
+  const [mobileNavOpened, setMobileNavOpened] = useState(false);
+  const [sourceOpened, setSourceOpened] = useState(false);
+  // Mounted from the first request on, so the drawer can play its closing transition.
+  const [sourceRequested, setSourceRequested] = useState(false);
+  const desktop = useMatches({ base: false, xs: true }, { getInitialValueInEffect: false });
+  const burgerRef = useRef<HTMLButtonElement>(null);
+  const active = ALL_DEMOS.find(demo => demo.id === activeId) ?? ALL_DEMOS[0]!;
+
+  const selectDemo = (id: DemoId) => {
+    setActiveId(id);
+    setMobileNavOpened(false);
+
+    if (!desktop) {
+      burgerRef.current?.focus();
+    }
+  };
 
   return (
     <AppShell
@@ -355,34 +479,11 @@ export function App() {
         width: 240
       }}
     >
-      <AppShell.Header>
-        <Group h="100%" px="md" wrap="nowrap">
-          <Burger
-            ref={burgerRef}
-            aria-controls="playground-navigation"
-            aria-expanded={mobileNavOpened}
-            aria-label={t.shell.toggleNavigation}
-            hiddenFrom="xs"
-            opened={mobileNavOpened}
-            size="sm"
-            onClick={() => setMobileNavOpened(opened => !opened)}
-          />
-
-          <Text fw={600}>{t.shell.title}</Text>
-
-          {/* SegmentedControl renders radios; the wrapper needs the role for the group to be
-              named at all. */}
-          <SegmentedControl
-            aria-label={t.shell.language}
-            data={LANGUAGE_OPTIONS}
-            ml="auto"
-            role="radiogroup"
-            size="xs"
-            value={lang}
-            onChange={next => setLang(next)}
-          />
-        </Group>
-      </AppShell.Header>
+      <ShellHeader
+        burgerRef={burgerRef}
+        navigationOpened={mobileNavOpened}
+        onToggleNavigation={() => setMobileNavOpened(opened => !opened)}
+      />
 
       <AppShell.Navbar
         aria-hidden={!desktop && !mobileNavOpened ? true : undefined}
@@ -391,59 +492,18 @@ export function App() {
         p="xs"
       >
         {/* The navbar is a flex column; the list owns the leftover height and scrolls. */}
-        <ScrollArea style={{ flex: 1, minHeight: 0 }}>{navSections}</ScrollArea>
+        <ScrollArea style={{ flex: 1, minHeight: 0 }}>
+          <DemoNavigation activeId={activeId} onSelect={selectDemo} />
+        </ScrollArea>
       </AppShell.Navbar>
 
-      {/* A definite height caps the page: every demo scrolls inside its own table. */}
-      <AppShell.Main style={{
-        display: "flex",
-        height: "calc(100dvh - var(--app-shell-header-offset, 0rem))",
-        overflow: "hidden"
-      }}
-      >
-        <Stack
-          gap="sm"
-          style={{
-            flex: 1,
-            minWidth: 0,
-            minHeight: 0
-          }}
-        >
-          <Group align="flex-start" gap="sm" justify="space-between" wrap="nowrap">
-            {/* The description is the elastic half: minWidth 0 lets it wrap instead of pushing
-                the button off the row, and the button never shrinks below its own label. */}
-            <div style={{ minWidth: 0 }}>
-              <Title order={3}>{activeCopy.label}</Title>
-
-              <Text c="dimmed" size="sm">
-                {activeCopy.description}
-              </Text>
-            </div>
-
-            <Button
-              size="xs"
-              style={{ flexShrink: 0 }}
-              variant="default"
-              onClick={() => {
-                setSourceRequested(true);
-                setSourceOpened(true);
-              }}
-            >
-              {t.shell.viewSource}
-            </Button>
-          </Group>
-
-          <Suspense
-            fallback={(
-              <Center style={{ flex: 1 }}>
-                <Loader size="sm" />
-              </Center>
-            )}
-          >
-            <ActiveComponent />
-          </Suspense>
-        </Stack>
-      </AppShell.Main>
+      <DemoPage
+        demo={active}
+        onViewSource={() => {
+          setSourceRequested(true);
+          setSourceOpened(true);
+        }}
+      />
 
       {sourceRequested
         ? (
