@@ -292,6 +292,15 @@ const hosts: Array<[string, Host]> = [
   ]
 ];
 
+/**
+ * Each control whose pointer drag dnd-kit's sensor begins (`drag-preset.ts`), and what it is drawn
+ * in. A header's drag is ledger's own (`use-column-reorder.ts`) and captures no pointer.
+ */
+const pointerPresses: Array<[string, () => ReactNode, () => HTMLElement]> = [
+  ["a row's handle", () => <Table />, rowHandle],
+  ["a column's grip in the columns panel", () => <Panel />, panelGrip]
+];
+
 const cases = drags.flatMap(([dragName, drag]) => hosts.map(([hostName, host]) => [dragName, hostName, drag, host] as const));
 
 describe("the Escape that gives a drag up", () => {
@@ -322,5 +331,38 @@ describe("the Escape that gives a drag up", () => {
     drag.finish();
     fireEvent.keyDown(drag.target(), { key: "Escape", code: "Escape" });
     expect(onEscape).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("a pointer drag whose start fails", () => {
+  beforeEach(() => {
+    document.elementFromPoint = () => null;
+  });
+
+  afterEach(() => {
+    Reflect.deleteProperty(document, "elementFromPoint");
+    vi.restoreAllMocks();
+  });
+
+  it.each(pointerPresses)("leaves Escape to the page, pressed on %s", (_control, subject, control) => {
+    const onEscape = vi.fn();
+    render(
+      <StrictMode>
+        <MantineProvider>
+          <DocumentListener capture={false} onEscape={onEscape}>{subject()}</DocumentListener>
+        </MantineProvider>
+      </StrictMode>
+    );
+    // A pointer the browser no longer tracks — lifted, or taken by the page — is not captured.
+    vi.spyOn(Element.prototype, "setPointerCapture").mockImplementationOnce(() => {
+      throw new DOMException("No active pointer with the given id is found.", "NotFoundError");
+    });
+
+    pressAndMove(control());
+    fireEvent.keyDown(control(), { key: "Escape", code: "Escape" });
+
+    expect(onEscape).toHaveBeenCalledTimes(1);
+    expect(document.body.dataset.mantineStopPropagation).toBeUndefined();
+    release();
   });
 });

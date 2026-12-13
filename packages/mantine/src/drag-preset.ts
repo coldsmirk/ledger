@@ -3,7 +3,7 @@
  * (docs/accessibility.md#keyboard): what turns a press into a drag, which of dnd-kit's plugins run
  * beside it, and how its siblings slide.
  */
-import type { Draggable, KeyboardSensorOptions } from "@dnd-kit/dom";
+import type { DragDropManager, Draggable, KeyboardSensorOptions } from "@dnd-kit/dom";
 import type { SortableTransition } from "@dnd-kit/dom/sortable";
 import type { DragDropProvider } from "@dnd-kit/react";
 import type { ComponentProps } from "react";
@@ -50,23 +50,57 @@ function activationConstraints(event: PointerEvent) {
 }
 
 /**
- * dnd-kit's pointer sensor, its drag given up on the Escape it keeps from the page
- * (`drag-escape.ts`) rather than on the one its own listeners would hear late.
+ * The Escape a sensor keeps from the page (`drag-escape.ts`) for the drag it starts, held exactly
+ * while that drag stands.
+ *
+ * It is taken before dnd-kit's own start runs, so every way that start ends short — refused by a
+ * `beforedragstart`, aborted, its pointer not captured — lets it go through the sensor's cleanup,
+ * which each of those ends calls; and it is let go as the start returns where no drag of the
+ * source it was asked for stands, the start having returned before beginning one.
  */
-class PointerDragSensor extends PointerSensor {
-  private releaseEscape: (() => void) | undefined;
+class DragEscape {
+  private release: (() => void) | undefined;
 
-  protected override handleStart(source: Draggable, event: PointerEvent): void {
-    super.handleStart(source, event);
+  /**
+   * Runs `start`, the base sensor's start of a drag of `source`, keeping Escape for the drag it
+   * begins: the first Escape pressed while the drag stands gives it up through `giveUp`.
+   */
+  hold(manager: DragDropManager, source: Draggable, giveUp: (escape: KeyboardEvent) => void, start: () => void): void {
+    this.release = keepEscapeForDrag(giveUp);
 
-    if (!this.manager.dragOperation.status.idle) {
-      this.releaseEscape = keepEscapeForDrag(escape => this.handleCancel(escape));
+    try {
+      start();
+    } finally {
+      const { status, source: dragged } = manager.dragOperation;
+
+      if (status.idle || dragged?.id !== source.id) {
+        this.letGo();
+      }
     }
   }
 
+  /**
+   * Gives Escape back to the page, where it is held.
+   */
+  letGo(): void {
+    this.release?.();
+    this.release = undefined;
+  }
+}
+
+/**
+ * dnd-kit's pointer sensor, its drag given up on the Escape it keeps from the page rather than on
+ * the one its own listeners would hear late.
+ */
+class PointerDragSensor extends PointerSensor {
+  private readonly escape = new DragEscape();
+
+  protected override handleStart(source: Draggable, event: PointerEvent): void {
+    this.escape.hold(this.manager, source, escape => this.handleCancel(escape), () => super.handleStart(source, event));
+  }
+
   protected override cleanup(): void {
-    this.releaseEscape?.();
-    this.releaseEscape = undefined;
+    this.escape.letGo();
     super.cleanup();
   }
 }
@@ -76,19 +110,14 @@ class PointerDragSensor extends PointerSensor {
  * is.
  */
 class KeyboardDragSensor extends KeyboardSensor {
-  private releaseEscape: (() => void) | undefined;
+  private readonly escape = new DragEscape();
 
   protected override handleStart(event: KeyboardEvent, source: Draggable, options: KeyboardSensorOptions | undefined): void {
-    super.handleStart(event, source, options);
-
-    if (!this.manager.dragOperation.status.idle) {
-      this.releaseEscape = keepEscapeForDrag(escape => this.handleEnd(escape, true));
-    }
+    this.escape.hold(this.manager, source, escape => this.handleEnd(escape, true), () => super.handleStart(event, source, options));
   }
 
   protected override cleanup(): void {
-    this.releaseEscape?.();
-    this.releaseEscape = undefined;
+    this.escape.letGo();
     super.cleanup();
   }
 }
