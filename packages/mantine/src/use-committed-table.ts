@@ -1,7 +1,7 @@
 import type { RowData } from "@tanstack/react-table";
 
-import type { EditGate } from "./edit-meta";
-import type { Cell, Column, Row, TableInstance } from "./types";
+import type { ColumnEdit, EditGate } from "./edit-meta";
+import type { Column, Row, TableInstance } from "./types";
 
 /**
  * What the last committed render resolved, kept where a later render cannot rewrite it.
@@ -25,8 +25,6 @@ import type { Cell, Column, Row, TableInstance } from "./types";
 import { useCallback, useMemo, useRef } from "react";
 
 import { canEditWith, normalizeEdit } from "./edit-meta";
-
-type ColumnEdit = NonNullable<Cell<any, unknown>["column"]["columnDef"]["meta"]>["edit"];
 
 export type CaptureCommitted<TData extends RowData> = (table: TableInstance<TData>, gate: EditGate) => void;
 

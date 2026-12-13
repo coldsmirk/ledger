@@ -32,9 +32,12 @@ export function editErrorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-export function normalizeEdit(
-  edit: NonNullable<Cell<any, unknown>["column"]["columnDef"]["meta"]>["edit"]
-): NormalizedEdit | null {
+/**
+ * A column's `meta.edit`, in whichever form it was declared.
+ */
+export type ColumnEdit = NonNullable<Cell<any, unknown>["column"]["columnDef"]["meta"]>["edit"];
+
+export function normalizeEdit(edit: ColumnEdit): NormalizedEdit | null {
   if (!edit) {
     return null;
   }
@@ -58,6 +61,20 @@ export function normalizeEdit(
     enabled: edit.enabled,
     validate: edit.validate as NormalizedEdit["validate"]
   };
+}
+
+/**
+ * What a column's `validate` says of a value: `null` where it passes, its message — or what it
+ * threw — where it does not. Every editing path asks it the same way.
+ */
+export function validationError(edit: ColumnEdit, value: unknown, row: Row<any>): string | null {
+  const validate = normalizeEdit(edit)?.validate;
+
+  try {
+    return validate ? validate(value, row) : null;
+  } catch (error) {
+    return editErrorMessage(error);
+  }
 }
 
 /**

@@ -21,7 +21,7 @@ import type { CommittedTable } from "./use-committed-table";
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { editErrorMessage, normalizeEdit } from "./edit-meta";
+import { editErrorMessage, validationError } from "./edit-meta";
 import { useEventCallback } from "./utils";
 
 export interface UseRowEditingInput<TData extends RowData> {
@@ -661,19 +661,7 @@ export function useRowEditing<TData extends RowData>({
 
     // First validation failure focuses its editor and blocks the whole row.
     for (const columnId of editableColumnIds) {
-      const normalized = normalizeEdit(committed.edit(columnId));
-
-      if (!normalized?.validate) {
-        continue;
-      }
-
-      let message: string | null;
-
-      try {
-        message = normalized.validate(values[columnId], row);
-      } catch (error) {
-        message = editErrorMessage(error);
-      }
+      const message = validationError(committed.edit(columnId), values[columnId], row);
 
       if (message !== null) {
         reportRowError(rowId, columnId, message);

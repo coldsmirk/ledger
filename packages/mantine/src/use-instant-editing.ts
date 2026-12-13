@@ -1,6 +1,6 @@
 import type { RowData } from "@tanstack/react-table";
 
-import type { DataTableEditCommit, LedgerCellEditor, LedgerInstantEditingController, Row } from "./types";
+import type { DataTableEditCommit, LedgerCellEditor, LedgerInstantEditingController } from "./types";
 import type { CommittedTable } from "./use-committed-table";
 
 /**
@@ -18,7 +18,7 @@ import type { CommittedTable } from "./use-committed-table";
  */
 import { useCallback, useEffect, useMemo, useRef } from "react";
 
-import { editErrorMessage, normalizeEdit } from "./edit-meta";
+import { editErrorMessage, validationError } from "./edit-meta";
 import { isPromiseLike, useEventCallback } from "./utils";
 
 export interface UseInstantEditingInput<TData extends RowData> {
@@ -157,20 +157,6 @@ function refuseShutGate(store: TargetStore, rowId: string, columnId: string): fa
   }
 
   return false;
-}
-
-/**
- * What the column's `validate` says of the value: `null` where it passes, its message — or what
- * it threw — where it does not.
- */
-function validationError(committed: CommittedTable, columnId: string, value: unknown, row: Row<any>): string | null {
-  const validate = normalizeEdit(committed.edit(columnId))?.validate;
-
-  try {
-    return validate ? validate(value, row) : null;
-  } catch (error) {
-    return editErrorMessage(error);
-  }
 }
 
 /**
@@ -321,7 +307,7 @@ export function useInstantEditing<TData extends RowData>({
 
     target.error = null;
 
-    const invalid = validationError(committed, columnId, value, row);
+    const invalid = validationError(committed.edit(columnId), value, row);
 
     if (invalid !== null) {
       return refuse(target, invalid);
