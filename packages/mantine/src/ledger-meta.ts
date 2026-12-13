@@ -210,7 +210,8 @@ export interface LedgerMeta<TData extends RowData> {
    */
   selectAllScope: "page" | "all";
   /**
-   * Human-readable row label accessor for announcements (`UseDataTableOptions.getRowLabel`).
+   * Human-readable label for a row in screen-reader announcements and on its drag handle
+   * (`UseDataTableOptions.getRowLabel`).
    */
   getRowLabel?: (row: Row<TData>) => string;
   /**
