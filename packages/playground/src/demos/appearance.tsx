@@ -62,6 +62,8 @@ const copy = {
   }
 };
 
+type AppearanceCopy = typeof copy.en;
+
 const helper = createColumnHelper<Product>();
 
 /* The five sizes, as the segmented control offers them. */
@@ -72,23 +74,54 @@ const ROW_HEIGHTS = ["auto", "32", "40", "48"] as const;
 
 type RowHeightChoice = (typeof ROW_HEIGHTS)[number];
 
-export function AppearanceDemo() {
-  const t = useCopy(copy);
-  const { lang } = useLang();
-  const data = useMemo(() => makeProducts(lang, 40), [lang]);
-  const [borders, setBorders] = useState("frame");
-  const [rounded, setRounded] = useState(true);
-  const [closingLine, setClosingLine] = useState(false);
-  const [striped, setStriped] = useState(false);
-  const [hover, setHover] = useState(true);
-  const [size, setSize] = useState<MantineSize>("sm");
-  const [rowHeight, setRowHeight] = useState<RowHeightChoice>("auto");
-  const [loading, setLoading] = useState(false);
-  const [empty, setEmpty] = useState(false);
-  const [tintedHeader, setTintedHeader] = useState(false);
-  const [showHeader, setShowHeader] = useState(true);
+/* The three border shapes, expressed by the Mantine border props. */
+type BorderPreset = "frame" | "grid" | "horizontal";
 
-  const columns = useMemo(() => [
+/**
+ * Everything the bar sets about the table's look and state.
+ */
+interface Appearance {
+  borders: BorderPreset;
+  rounded: boolean;
+  closingLine: boolean;
+  striped: boolean;
+  hover: boolean;
+  size: MantineSize;
+  rowHeight: RowHeightChoice;
+  loading: boolean;
+  empty: boolean;
+  tintedHeader: boolean;
+  showHeader: boolean;
+}
+
+/**
+ * The settings a switch turns on and off; each is labelled by the copy entry of its own name.
+ */
+type AppearanceSwitch = "rounded" | "closingLine" | "striped" | "hover" | "loading" | "empty" | "tintedHeader" | "showHeader";
+
+const INITIAL_APPEARANCE: Appearance = {
+  borders: "frame",
+  rounded: true,
+  closingLine: false,
+  striped: false,
+  hover: true,
+  size: "sm",
+  rowHeight: "auto",
+  loading: false,
+  empty: false,
+  tintedHeader: false,
+  showHeader: true
+};
+
+/* The switches of the look, before the size controls, and of the state, after them. */
+const LOOK_SWITCHES: AppearanceSwitch[] = ["rounded", "closingLine", "striped", "hover"];
+const STATE_SWITCHES: AppearanceSwitch[] = ["loading", "empty", "tintedHeader", "showHeader"];
+
+/**
+ * The product columns the demo draws: text, numbers aligned to the end, and a status badge.
+ */
+function productColumns(t: AppearanceCopy) {
+  return [
     helper.accessor("sku", { header: "SKU", size: 120 }),
     helper.accessor("name", { header: t.name, size: 180 }),
     helper.accessor("spec", { header: t.spec, size: 110 }),
@@ -113,128 +146,111 @@ export function AppearanceDemo() {
         </Badge>
       )
     })
-  ], [t]);
-
-  /* The three border shapes, expressed by the Mantine border props. */
-  const borderPresets = [
-    { value: "frame", label: t.frame },
-    { value: "grid", label: t.grid },
-    { value: "horizontal", label: t.horizontal }
   ];
+}
+
+interface AppearanceControlsProps {
+  appearance: Appearance;
+  onChange: (change: Partial<Appearance>) => void;
+}
+
+/**
+ * The bar above the table: the border shape, the look's switches, the size and the row height,
+ * then the state's switches.
+ */
+function AppearanceControls({ appearance, onChange }: AppearanceControlsProps) {
+  const t = useCopy(copy);
+
+  const switches = (keys: AppearanceSwitch[]) => keys.map(key => (
+    <Switch
+      key={key}
+      checked={appearance[key]}
+      label={t[key]}
+      size="xs"
+      onChange={event => onChange({ [key]: event.currentTarget.checked })}
+    />
+  ));
+
+  return (
+    <Group gap="lg">
+      <SegmentedControl
+        aria-label={t.borders}
+        role="radiogroup"
+        size="xs"
+        value={appearance.borders}
+        data={[
+          { value: "frame", label: t.frame },
+          { value: "grid", label: t.grid },
+          { value: "horizontal", label: t.horizontal }
+        ]}
+        onChange={value => onChange({ borders: value as BorderPreset })}
+      />
+
+      {switches(LOOK_SWITCHES)}
+
+      <SegmentedControl
+        aria-label={t.size}
+        data={SIZES}
+        role="radiogroup"
+        size="xs"
+        value={appearance.size}
+        onChange={value => onChange({ size: value as MantineSize })}
+      />
+
+      <SegmentedControl
+        aria-label={t.rowHeight}
+        role="radiogroup"
+        size="xs"
+        value={appearance.rowHeight}
+        data={ROW_HEIGHTS.map(choice => {
+          return {
+            value: choice,
+            label: choice === "auto" ? t.rowHeightAuto : `${choice}px`
+          };
+        })}
+        onChange={value => onChange({ rowHeight: value as RowHeightChoice })}
+      />
+
+      {switches(STATE_SWITCHES)}
+    </Group>
+  );
+}
+
+export function AppearanceDemo() {
+  const t = useCopy(copy);
+  const { lang } = useLang();
+  const data = useMemo(() => makeProducts(lang, 40), [lang]);
+  const columns = useMemo(() => productColumns(t), [t]);
+  const [appearance, setAppearance] = useState(INITIAL_APPEARANCE);
 
   return (
     <>
-      <Group gap="lg">
-        <SegmentedControl
-          aria-label={t.borders}
-          data={borderPresets}
-          role="radiogroup"
-          size="xs"
-          value={borders}
-          onChange={setBorders}
-        />
-
-        <Switch
-          checked={rounded}
-          label={t.rounded}
-          size="xs"
-          onChange={event => setRounded(event.currentTarget.checked)}
-        />
-
-        <Switch
-          checked={closingLine}
-          label={t.closingLine}
-          size="xs"
-          onChange={event => setClosingLine(event.currentTarget.checked)}
-        />
-
-        <Switch
-          checked={striped}
-          label={t.striped}
-          size="xs"
-          onChange={event => setStriped(event.currentTarget.checked)}
-        />
-
-        <Switch
-          checked={hover}
-          label={t.hover}
-          size="xs"
-          onChange={event => setHover(event.currentTarget.checked)}
-        />
-
-        <SegmentedControl
-          aria-label={t.size}
-          data={SIZES}
-          role="radiogroup"
-          size="xs"
-          value={size}
-          onChange={value => setSize(value as MantineSize)}
-        />
-
-        <SegmentedControl
-          aria-label={t.rowHeight}
-          role="radiogroup"
-          size="xs"
-          value={rowHeight}
-          data={ROW_HEIGHTS.map(choice => {
-            return {
-              value: choice,
-              label: choice === "auto" ? t.rowHeightAuto : `${choice}px`
-            };
-          })}
-          onChange={value => setRowHeight(value as RowHeightChoice)}
-        />
-
-        <Switch
-          checked={loading}
-          label={t.loading}
-          size="xs"
-          onChange={event => setLoading(event.currentTarget.checked)}
-        />
-
-        <Switch
-          checked={empty}
-          label={t.empty}
-          size="xs"
-          onChange={event => setEmpty(event.currentTarget.checked)}
-        />
-
-        <Switch
-          checked={tintedHeader}
-          label={t.tintedHeader}
-          size="xs"
-          onChange={event => setTintedHeader(event.currentTarget.checked)}
-        />
-
-        <Switch
-          checked={showHeader}
-          label={t.showHeader}
-          size="xs"
-          onChange={event => setShowHeader(event.currentTarget.checked)}
-        />
-      </Group>
+      <AppearanceControls
+        appearance={appearance}
+        onChange={change => setAppearance(previous => { return { ...previous, ...change }; })}
+      />
 
       <DataTable
         tabularNums
         // The header tint has no prop by design (it would not match Mantine's own bare
         // `<thead>`); it is a CSS variable an application sets, reached here through the
         // Styles API's root slot. See app.css.
-        classNames={{ root: tintedHeader ? "app-tinted-header" : "" }}
+        classNames={{ root: appearance.tintedHeader ? "app-tinted-header" : "" }}
         columns={columns}
-        data={empty ? [] : data}
+        data={appearance.empty ? [] : data}
         flex={1}
         getRowId={product => product.id}
-        highlightOnHover={hover}
-        loading={loading}
+        highlightOnHover={appearance.hover}
+        loading={appearance.loading}
         mih={0}
-        radius={rounded ? "md" : undefined}
-        rowHeight={rowHeight === "auto" ? undefined : Number(rowHeight)}
-        size={size}
-        striped={striped}
-        withBottomBorder={closingLine}
-        withColumnBorders={borders === "grid"}
-        withColumnHeaders={showHeader}
-        withTableBorder={borders !== "horizontal"}
+        radius={appearance.rounded ? "md" : undefined}
+        rowHeight={appearance.rowHeight === "auto" ? undefined : Number(appearance.rowHeight)}
+        size={appearance.size}
+        striped={appearance.striped}
+        withBottomBorder={appearance.closingLine}
+        withColumnBorders={appearance.borders === "grid"}
+        withColumnHeaders={appearance.showHeader}
+        withTableBorder={appearance.borders !== "horizontal"}
       />
     </>
   );
