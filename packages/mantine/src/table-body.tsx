@@ -3,6 +3,7 @@ import type { Virtualizer } from "@tanstack/react-virtual";
 import type { MouseEvent, ReactNode, RefObject } from "react";
 
 import type { LoadMoreRow } from "./load-more-retry";
+import type { RowNaming } from "./row-name";
 import type { RowReorderTarget } from "./row-order";
 import type { RowReorderChannel, RowReorderSource } from "./row-reorder";
 import type { ScrollSnapshotData } from "./scroll-snapshot";
@@ -37,7 +38,8 @@ import { warnOnce } from "./env";
 import { ExpanderCell } from "./expander";
 import { endsTextSelection, isOwnEvent } from "./interactive";
 import { pinnedCellStyle, pinnedEdge } from "./pinning";
-import { liftedBy } from "./row-reorder";
+import { nameRow } from "./row-name";
+import { liftedBy, RowNameContext } from "./row-reorder";
 import { resolveInitialVirtualRestore } from "./scroll-snapshot";
 import { MIN_TARGET_SIZE, SIZES } from "./size";
 import { computeTreePositions } from "./tree-positions";
@@ -463,6 +465,10 @@ interface DataRowProps {
   selected: boolean;
   active: boolean;
   /**
+   * The row's spoken name, which its drag handle is named by — set only while rows can be dragged.
+   */
+  name: string | undefined;
+  /**
    * The row can be the current row, and so be activated (`enableActiveRow`'s predicate).
    */
   activatable: boolean;
@@ -522,6 +528,7 @@ function DataRowImpl({
   dropSide,
   selected,
   active,
+  name,
   activatable,
   expanded,
   canExpand,
@@ -656,7 +663,7 @@ function DataRowImpl({
               </div>
             </MantineTable.Td>
           )
-        : renderRowCells()}
+        : <RowNameContext value={name}>{renderRowCells()}</RowNameContext>}
     </MantineTable.Tr>
   );
 
@@ -1143,6 +1150,10 @@ export interface TableBodyProps {
    */
   reorderSource: RowReorderSource | null;
   reorderTarget: RowReorderTarget | null;
+  /**
+   * What the rows are named by, for their drag handles — `null` while rows cannot be dragged.
+   */
+  rowNaming: RowNaming<any> | null;
   renderFullWidthRow?: (row: Row<any>) => ReactNode | null | undefined;
   skeletonRowCount: number;
   onVirtualizerChange: (virtualizer: Virtualizer<HTMLDivElement, Element> | null) => void;
@@ -1159,6 +1170,7 @@ export function TableBody({
   loadMoreRow,
   reorderSource,
   reorderTarget,
+  rowNaming,
   renderFullWidthRow,
   skeletonRowCount,
   onVirtualizerChange
@@ -1358,6 +1370,10 @@ export function TableBody({
       : "";
     const treeMeta = treePositions?.get(row.id);
     const fullWidthContent = renderFullWidthRow?.(row) ?? null;
+    // The row's place among the rows on screen, pinned ones first — what a nameless row is called by.
+    const rowsBefore = options.pinnedPosition === "top"
+      ? 0
+      : options.pinnedPosition === "bottom" ? topRows.length + centerRows.length : topRows.length;
 
     return (
       <DataRow
@@ -1379,6 +1395,7 @@ export function TableBody({
         fullWidthContent={fullWidthContent}
         last={last}
         measureRef={options.measureRef}
+        name={rowNaming === null ? undefined : nameRow(row, rowsBefore + dataIndex, rowNaming)}
         pinKey={pinKey}
         pinnedOffset={options.pinnedOffset}
         pinnedPosition={options.pinnedPosition}

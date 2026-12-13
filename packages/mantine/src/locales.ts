@@ -49,7 +49,8 @@ export const zhCN: Required<DataTableLabels> = {
   columnWidthFit: "适应内容",
 
   resizeColumn: "拖动调整列宽；双击自适应内容",
-  reorderColumn: "拖拽调整列顺序",
+
+  reorderItem: item => `拖拽调整“${item}”的顺序`,
 
   dragRoleDescription: "可拖动项",
   reorderInstructions: "按空格键或回车键拿起，按方向键移动，再按空格键或回车键放下，按 Esc 键取消",
@@ -83,7 +84,6 @@ export const zhCN: Required<DataTableLabels> = {
   editColumn: column => `编辑${column}`,
   editPending: "保存中",
 
-  reorderRow: "拖拽调整行顺序",
   rowOrderingUnavailable: "清除排序、筛选和分组后才能调整行顺序",
   rowReorderLifted: row => `已拿起“${row}”`,
   rowReorderTarget: (row, side) => side === "before"

@@ -104,7 +104,7 @@ describe("minimum target sizes (WCAG 2.5.8)", () => {
       { wrapper }
     );
 
-    const dragHandle = screen.getAllByLabelText("Drag to reorder row")[0] as HTMLElement;
+    const dragHandle = screen.getAllByLabelText(/^Drag to reorder /)[0] as HTMLElement;
     expect(dragHandle.style.getPropertyValue("--ai-size")).toBe("calc(1.5rem * var(--mantine-scale))");
     expect(dragHandle.querySelector("svg")?.getAttribute("width")).toBe(glyph);
 
@@ -158,7 +158,7 @@ describe("minimum target sizes (WCAG 2.5.8)", () => {
     const searchClear = screen.getByLabelText("Clear filter");
     expect(searchClear.style.getPropertyValue("--cb-size")).toBe("calc(1.5rem * var(--mantine-scale))");
 
-    const columnHandle = screen.getAllByLabelText("Drag to reorder column")[0] as HTMLElement;
+    const columnHandle = screen.getAllByLabelText(/^Drag to reorder /)[0] as HTMLElement;
     expect(columnHandle.style.getPropertyValue("--ai-size")).toBe("calc(1.5rem * var(--mantine-scale))");
     standalone.unmount();
 

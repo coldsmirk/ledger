@@ -17,10 +17,10 @@ import type { DataTableContextValue } from "./context";
 import type { DataAttributes, DataTableElementProps } from "./element-props";
 import type { DataTableIcons } from "./icons";
 import type { DataTableLabels } from "./labels";
+import type { RowNaming } from "./row-name";
 import type { DataTableScrollSnapshot } from "./scroll-snapshot";
 import type { VirtualizationConfig } from "./table-body";
 import type {
-  Column,
   DataTableHandle,
   DataTableScrollbars,
   DataTableScrollOptions,
@@ -71,6 +71,7 @@ import { resolveLabels } from "./labels";
 import { ledgerCommands } from "./ledger-commands";
 import { useLoadMoreRetry } from "./load-more-retry";
 import { DataTablePagination, DEFAULT_PAGE_SIZE_OPTIONS, PaginationBar } from "./pagination-bar";
+import { nameRow } from "./row-name";
 import { RowReorderScope, useRowReorder } from "./row-reorder";
 import { captureScrollSnapshot, readScrollSnapshot } from "./scroll-snapshot";
 import { DataTableSearch } from "./search";
@@ -620,10 +621,6 @@ export interface DisplaySnapshot<TData extends RowData> {
    */
   pageRows: Array<Row<TData>>;
   /**
-   * The leading data column, whose accessor names a row for the announcement.
-   */
-  leadingColumn: Column<TData, unknown> | null;
-  /**
    * Detail panels are on, so an expanded row owns a synthetic display item of its own.
    */
   withDetailPanels: boolean;
@@ -647,45 +644,6 @@ export function resolveVirtualDisplayIndex<TData extends RowData>(
     .findIndex(displayRow => displayRow.kind === "data" && displayRow.row.id === rowId);
 
   return index === -1 ? null : index;
-}
-
-/**
- * Resolves the spoken name of a row for active-row and reorder announcements:
- * 1. `getRowLabel(row)` when non-empty after trimming;
- * 2. the leading visible data column's accessor value when it is a non-empty string or finite
- * number — never `String(object)` (`[object Object]`) and never `row.id`;
- * 3. `labels.rowLabel(displayIndex + 1)`.
- */
-function resolveRowLabel<TData extends RowData>(
-  row: Row<TData>,
-  displayIndex: number,
-  leadingColumn: Column<TData, unknown> | null,
-  getRowLabel: ((row: Row<TData>) => string) | undefined,
-  labels: DataTableLabels
-): string {
-  if (getRowLabel) {
-    const explicit = getRowLabel(row).trim();
-
-    if (explicit !== "") {
-      return explicit;
-    }
-  }
-
-  if (leadingColumn?.accessorFn) {
-    const value = leadingColumn.accessorFn(row.original, row.index);
-
-    if (typeof value === "string") {
-      const trimmed = value.trim();
-
-      if (trimmed !== "") {
-        return trimmed;
-      }
-    } else if (typeof value === "number" && Number.isFinite(value)) {
-      return String(value);
-    }
-  }
-
-  return labels.rowLabel(displayIndex + 1);
 }
 
 function DataTableFromOptions<TData extends RowData>({ props }: { props: DataTableProps<TData> }) {
@@ -1173,6 +1131,17 @@ function DataTableCore<TData extends RowData>({
     () => visibleLeafColumns.find(column => !isInternalColumn(column.id) && column.accessorFn !== undefined) ?? null,
     [visibleLeafColumns]
   );
+  const getRowLabel = ledger?.getRowLabel;
+  const rowNaming = useMemo<RowNaming<TData>>(
+    () => {
+      return {
+        getRowLabel,
+        leadingColumn,
+        labels
+      };
+    },
+    [getRowLabel, leadingColumn, labels]
+  );
 
   /**
    * One object so a `useEventCallback` closure carries the whole display in a single binding:
@@ -1185,14 +1154,13 @@ function DataTableCore<TData extends RowData>({
       return {
         bottomRows,
         centerRows,
-        leadingColumn,
         ordered: rowPinningActive ? [...topRows, ...centerRows, ...bottomRows] : centerRows,
         pageRows,
         topRows,
         withDetailPanels
       };
     },
-    [topRows, centerRows, bottomRows, pageRows, leadingColumn, rowPinningActive, withDetailPanels]
+    [topRows, centerRows, bottomRows, pageRows, rowPinningActive, withDetailPanels]
   );
   // The empty and error panels are a row of their own, after the body's last.
   const bodyAriaRowCount
@@ -1487,7 +1455,7 @@ function DataTableCore<TData extends RowData>({
       return;
     }
 
-    const { ordered, leadingColumn: leading } = displaySnapshot;
+    const { ordered } = displaySnapshot;
     const index = ordered.findIndex(row => row.id === activeRowId);
 
     if (index === -1) {
@@ -1496,10 +1464,8 @@ function DataTableCore<TData extends RowData>({
       return;
     }
 
-    // Through `getRowLabel`, else the leading column's own accessor (never `row.getValue`, which
-    // resolves through the shared core's cache), else `labels.rowLabel` (use-committed-table.ts).
     const row = ordered[index] as Row<TData>;
-    const rowName = resolveRowLabel(row, index, leading, ledger?.getRowLabel, labels);
+    const rowName = nameRow(row, index, rowNaming);
 
     if (isTree) {
       const positions = computeTreePositions(ordered, ledger?.expansionConfig.getRowTreeMeta);
@@ -1524,7 +1490,7 @@ function DataTableCore<TData extends RowData>({
     // paging changes the current row's position, the total, and even whether it is still on the
     // page, and hiding or reordering a column can rename the row without moving it. An id-only
     // dependency would leave the last announcement standing after any of that.
-  }, [activeRowId, activeRowEnabled, displaySnapshot, labels, announceActiveRow]);
+  }, [activeRowId, activeRowEnabled, displaySnapshot, leadingColumn, labels, announceActiveRow]);
 
   const handleActiveRowKeyDown = useEventCallback((event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!activeRowEnabled || !setActiveRow) {
@@ -1798,13 +1764,11 @@ function DataTableCore<TData extends RowData>({
   const reorderAnnouncer = useDragAnnouncer();
   const rowReorderInstructionsId = `${instanceId}-row-reorder-instructions`;
 
-  // The same naming the active-row announcement uses: `getRowLabel`, else a scalar leading cell,
-  // else `labels.rowLabel(displayIndex + 1)` — never `[object Object]` or an opaque `row.id`.
+  // The same naming the active-row announcement uses (`row-name.ts`).
   const nameReorderRow = useEventCallback((row: Row<TData>) => {
     const index = displaySnapshot.ordered.findIndex(candidate => candidate.id === row.id);
-    const displayIndex = index === -1 ? row.index : index;
 
-    return resolveRowLabel(row, displayIndex, displaySnapshot.leadingColumn, ledger?.getRowLabel, labels);
+    return nameRow(row, index === -1 ? row.index : index, rowNaming);
   });
   const centerRowsForReorder = useEventCallback(() => displaySnapshot.centerRows);
   const scrollReorderTargetIntoView = useEventCallback((rowId: string) => scrollRowIntoView(rowId));
@@ -1942,6 +1906,7 @@ function DataTableCore<TData extends RowData>({
           renderFullWidthRow={renderFullWidthRow as ((row: Row<any>) => ReactNode | null | undefined) | undefined}
           reorderSource={rowOrderingEnabled ? rowReorder.source : null}
           reorderTarget={rowOrderingEnabled ? rowReorder.target : null}
+          rowNaming={rowOrderingEnabled ? rowNaming : null}
           skeletonRowCount={skeletonRowCount}
           table={erasedTable}
           viewportRef={viewportRef}

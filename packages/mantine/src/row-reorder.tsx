@@ -37,7 +37,7 @@ import type {
 
 import { DragDropProvider, useDraggable } from "@dnd-kit/react";
 import { ActionIcon, Portal, Tooltip } from "@mantine/core";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { createContext, use, useEffect, useMemo, useRef, useState } from "react";
 
 import { useDataTableContext } from "./context";
 import { keepEscapeForDrag } from "./drag-escape";
@@ -775,6 +775,12 @@ function RowReorderOverlay({ session }: { session: RowReorderSession }) {
 }
 
 /**
+ * The spoken name of the row a handle is drawn in (`row-name.ts`), handed down by the row.
+ */
+export const RowNameContext = createContext<string | undefined>(undefined);
+RowNameContext.displayName = "@coldsmirk/ledger-mantine/RowNameContext";
+
+/**
  * The keys a lifted row's handle answers beside `Space`/`Enter`; an idle handle leaves them to
  * the page. `Tab` drops, as it drops a column panel's grip (dnd-kit's keyboard sensor), and the
  * focus stays on the handle; `Escape` is the lift's before the handle hears it (`drag-escape.ts`).
@@ -821,6 +827,7 @@ export function RowDragCell<TData extends RowData>({ row, table }: { row: Row<TD
   } = useDataTableContext();
   const rowOrdering = table.options.meta?.ledger?.rowOrdering;
   const orderable = rowOrdering?.orderable === true;
+  const rowName = use(RowNameContext);
 
   // A pinned row's order is pinning state, not data order (docs/rows.md#row-ordering): it cannot
   // be lifted and is never a drop target, so it carries no handle at all. Gated on the switch,
@@ -854,7 +861,7 @@ export function RowDragCell<TData extends RowData>({ row, table }: { row: Row<TD
       ref={ref}
       aria-describedby={orderable ? rowReorderInstructionsId : undefined}
       aria-disabled={!orderable || undefined}
-      aria-label={labels.reorderRow}
+      aria-label={rowName === undefined ? undefined : labels.reorderItem(rowName)}
       aria-pressed={lifted || undefined}
       aria-roledescription={labels.dragRoleDescription}
       color="gray"

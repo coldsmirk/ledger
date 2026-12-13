@@ -347,7 +347,7 @@ export interface UseDataTableOptions<TData extends RowData> {
   getRowId?: (originalRow: TData, index: number, parent?: Row<TData>) => string;
   /**
    * Human-readable label for a row in screen-reader announcements (active-row navigation and row
-   * reordering). When omitted or blank, ledger reads the leading data column if it holds a
+   * reordering) and on its drag handle. When omitted or blank, ledger reads the leading data column if it holds a
    * non-empty string or finite number, else falls back to `labels.rowLabel(displayIndex + 1)`.
    */
   getRowLabel?: (row: Row<TData>) => string;

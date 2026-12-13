@@ -1,4 +1,4 @@
-import type { ColumnDef, DataTableRowReorder } from "./types";
+import type { ColumnDef, DataTableRowReorder, UseDataTableOptions } from "./types";
 
 import { MantineProvider } from "@mantine/core";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
@@ -66,7 +66,7 @@ function view(options: {
   );
 }
 
-const handles = () => screen.queryAllByLabelText("Drag to reorder row") as HTMLButtonElement[];
+const handles = () => screen.queryAllByLabelText(/^Drag to reorder /) as HTMLButtonElement[];
 const handle = (index: number) => handles()[index] as HTMLButtonElement;
 const announcer = () => document.querySelector("[role=\"status\"]") as HTMLElement;
 const rowOf = (element: HTMLElement) => element.closest("tr") as HTMLTableRowElement;
@@ -318,7 +318,7 @@ describe("keyboard reordering", () => {
       </StrictMode>
     );
 
-    const first = screen.getAllByLabelText(zhCN.reorderRow)[0] as HTMLButtonElement;
+    const first = screen.getByLabelText(zhCN.reorderItem("Wireless Mouse")) as HTMLButtonElement;
     expect(first.getAttribute("aria-roledescription")).toBe(zhCN.dragRoleDescription);
 
     fireEvent.keyDown(first, { key: " " });
@@ -371,8 +371,7 @@ describe("keyboard reordering", () => {
       </StrictMode>
     );
 
-    const handlesZh = screen.getAllByLabelText(zhCN.reorderRow) as HTMLButtonElement[];
-    const childHandle = handlesZh[1] as HTMLButtonElement;
+    const childHandle = screen.getByLabelText(zhCN.reorderItem("心内科")) as HTMLButtonElement;
 
     fireEvent.keyDown(childHandle, { key: " " });
     expect(announcer().textContent).toBe("已拿起“心内科”");
@@ -451,6 +450,65 @@ describe("keyboard reordering", () => {
 });
 
 describe("the handle", () => {
+  // Each case: what the table is given beyond its rows, and the names its handles carry, in the
+  // consumer's own words for the grip.
+  const namings: Array<[string, Partial<UseDataTableOptions<Item>>, string[]]> = [
+    ["getRowLabel", { getRowLabel: row => `Item ${row.original.id}` }, ["Move Item 1", "Move Item 2", "Move Item 3"]],
+    ["its leading cell", {}, ["Move Wireless Mouse", "Move Projector", "Move Webcam"]],
+    [
+      "its place among the rows shown, where its leading cell holds no text",
+      {
+        columns: [
+          {
+            id: "tags",
+            accessorFn: item => { return { id: item.id }; },
+            header: "Tags",
+            cell: () => null
+          },
+          ...columns
+        ]
+      },
+      ["Move Row 1", "Move Row 2", "Move Row 3"]
+    ],
+    [
+      "its place among the rows shown, a row pinned above counted",
+      {
+        columns: [
+          {
+            id: "tags",
+            accessorFn: item => { return { id: item.id }; },
+            header: "Tags",
+            cell: () => null
+          },
+          ...columns
+        ],
+        enableRowPinning: true,
+        defaultRowPinning: { top: ["3"], bottom: [] }
+      },
+      ["Move Row 2", "Move Row 3"]
+    ]
+  ];
+
+  it.each(namings)("names a handle by the row it moves: by %s", (_by, options, names) => {
+    render(
+      <StrictMode>
+        <MantineProvider>
+          <DataTable
+            enableRowOrdering
+            columns={columns}
+            data={items}
+            getRowId={getRowId}
+            labels={{ reorderItem: item => `Move ${item}` }}
+            onRowReorder={vi.fn()}
+            {...options}
+          />
+        </MantineProvider>
+      </StrictMode>
+    );
+
+    expect(screen.getAllByLabelText(/^Move /).map(handle => handle.getAttribute("aria-label"))).toEqual(names);
+  });
+
   it("names a handle that can be dragged for assistive technology, with no tooltip to stand under the pointer", () => {
     render(view({ onRowReorder: vi.fn() }));
 

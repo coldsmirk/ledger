@@ -1648,7 +1648,6 @@ describe("DataTable", () => {
     const snapshot = {
       bottomRows: table.getBottomRows(),
       centerRows: table.getCenterRows(),
-      leadingColumn: null,
       ordered: [...table.getTopRows(), ...table.getCenterRows()],
       pageRows: table.getRowModel().rows,
       topRows: table.getTopRows(),

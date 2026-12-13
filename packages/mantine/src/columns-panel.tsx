@@ -478,7 +478,7 @@ function ColumnsPanelItemContent<TData extends RowData>({
           ref={sortable.handleRef}
           aria-describedby={sortable.disabled ? undefined : sortable.instructionsId}
           aria-disabled={sortable.disabled || undefined}
-          aria-label={labels.reorderColumn}
+          aria-label={labels.reorderItem(title)}
           aria-pressed={sortable.isDragging || undefined}
           aria-roledescription={labels.dragRoleDescription}
           className="ledger-columns-panel-handle"

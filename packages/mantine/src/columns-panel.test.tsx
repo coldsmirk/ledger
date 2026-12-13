@@ -87,7 +87,7 @@ const visibilityBox = (title: string) => within(rowFor(title)).getByRole<HTMLInp
 
 const widthInput = (title: string) => within(rowFor(title)).getByLabelText<HTMLInputElement>("Width");
 
-const grip = (title: string, name = "Drag to reorder column") => within(rowFor(title)).getByLabelText(name);
+const grip = (title: string, name = `Drag to reorder ${title}`) => within(rowFor(title)).getByLabelText(name);
 
 const status = () => document.querySelector(".ledger-columns-panel [role=\"status\"]")?.textContent;
 
@@ -373,10 +373,26 @@ describe("DataTable.ColumnsPanel", () => {
     render(<Panel enableColumnOrdering columns={columnsWithFixed} />, { wrapper });
 
     expect(titles()).toEqual(["Name", "Email", "Age"]);
-    expect(within(rowFor("Name")).queryByLabelText("Drag to reorder column")).toBeNull();
-    expect(within(rowFor("Email")).getByLabelText("Drag to reorder column")).toBeTruthy();
-    expect(within(rowFor("Age")).getByLabelText("Drag to reorder column")).toBeTruthy();
+    expect(within(rowFor("Name")).queryByLabelText("Drag to reorder Name")).toBeNull();
+    expect(within(rowFor("Email")).getByLabelText("Drag to reorder Email")).toBeTruthy();
+    expect(within(rowFor("Age")).getByLabelText("Drag to reorder Age")).toBeTruthy();
     expect(document.querySelectorAll(".ledger-columns-panel-handle")).toHaveLength(2);
+  });
+
+  it("names a grip by the column it moves, as its header reads, in the consumer's words", () => {
+    const named: Array<ColumnDef<Person, any>> = [
+      {
+        accessorKey: "name",
+        header: () => <span>Full name</span>,
+        meta: { label: "Full name" }
+      },
+      { accessorKey: "email", header: "Email" },
+      { id: "age", accessorKey: "age" }
+    ];
+    render(<Panel enableColumnOrdering columns={named} panelLabels={{ reorderItem: item => `Move ${item}` }} />, { wrapper });
+
+    expect(screen.getAllByLabelText(/^Move /).map(handle => handle.getAttribute("aria-label")))
+      .toEqual(["Move Full name", "Move Email", "Move age"]);
   });
 
   it("names a grip that can be dragged for assistive technology, with no tooltip to stand under the pointer", () => {
@@ -416,7 +432,7 @@ describe("DataTable.ColumnsPanel", () => {
     {
       locale: "en",
       labels: undefined,
-      gripName: "Drag to reorder column",
+      gripName: "Drag to reorder Full name",
       title: "Full name",
       lifted: "Full name lifted, position 1 of 3",
       dropped: "Full name dropped at position 1 of 3"
@@ -424,7 +440,7 @@ describe("DataTable.ColumnsPanel", () => {
     {
       locale: "zh-CN",
       labels: zhCN,
-      gripName: zhCN.reorderColumn,
+      gripName: zhCN.reorderItem("姓名"),
       title: "姓名",
       lifted: "已拿起“姓名”，位于第 1 位，共 3 项",
       dropped: "已放下“姓名”，现位于第 1 位，共 3 项"

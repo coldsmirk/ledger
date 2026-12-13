@@ -92,10 +92,16 @@ export interface DataTableLabels {
 
   /* Column interactions */
   resizeColumn: string;
-  reorderColumn: string;
 
-  // Drag reordering: the columns panel, the header, and rows moved along one list. Optional, so a
-  // label set written before they existed still holds; one left out speaks `defaultLabels`' words.
+  /* Drag reordering: the columns panel, the header, and rows moved along one list */
+  /**
+   * Names every grip that can be dragged by what it moves, as a person reads it: `item` is a row's
+   * label (`getRowLabel` → scalar leading cell → `rowLabel`) or a column's header.
+   */
+  reorderItem: (item: string) => string;
+
+  // Optional, so a label set written before they existed still holds; one left out speaks
+  // `defaultLabels`' words.
   /**
    * The `aria-roledescription` of every grip that can be dragged.
    */
@@ -169,11 +175,6 @@ export interface DataTableLabels {
 
   /* Row ordering (enableRowOrdering) */
   /**
-   * Names every drag handle; the row a handle belongs to is evident from its position, so the
-   * label states the action, matching `selectRow` / `expandRow`.
-   */
-  reorderRow: string;
-  /**
    * Why the handles are disabled — shown as their tooltip while sorting, a filter, a search or
    * grouping controls the visible order.
    */
@@ -243,7 +244,8 @@ export const defaultLabels: Required<DataTableLabels> = {
   columnWidthFit: "Fit",
 
   resizeColumn: "Drag to resize; double-click to fit content",
-  reorderColumn: "Drag to reorder column",
+
+  reorderItem: item => `Drag to reorder ${item}`,
 
   dragRoleDescription: "draggable",
   reorderInstructions: "Press Space or Enter to lift, use the arrow keys to move, press Space or Enter again to drop, or press Escape to cancel",
@@ -277,7 +279,6 @@ export const defaultLabels: Required<DataTableLabels> = {
   editColumn: column => `Edit ${column}`,
   editPending: "Saving",
 
-  reorderRow: "Drag to reorder row",
   rowOrderingUnavailable: "Clear sorting, filters, and grouping to reorder rows",
   rowReorderLifted: row => `${row} lifted`,
   rowReorderTarget: (row, side) => side === "before"
