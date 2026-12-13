@@ -51,6 +51,64 @@ interface ResizeSession {
   cleanup: () => void;
 }
 
+/**
+ * Whether the handle for `columnId` is still on screen in the table `handle` belongs to, the
+ * question `ResizeSession.onScreen` answers.
+ */
+function columnOnScreen(handle: HTMLElement, columnId: string): () => boolean {
+  // The table this handle belongs to. `.ledger-main` is structural — it is there for as long
+  // as the table is — so it survives the header re-rendering under the drag, while the
+  // handle itself does not.
+  const root = handle.closest(".ledger-main");
+  const handleSelector = `.ledger-header [data-ledger-column-id="${CSS.escape(columnId)}"] [data-ledger-resizer]`;
+
+  return () => root !== null && root.isConnected && root.querySelector(handleSelector) !== null;
+}
+
+/**
+ * The width a drag that started at `startX` gives the column with the pointer at `clientX`, held
+ * to the column's constraints.
+ */
+function draggedWidth(spec: ResizerSpec, session: ResizeSession, clientX: number): number {
+  const delta = (clientX - session.startX) * (session.rtl ? -1 : 1);
+
+  return Math.min(Math.max(Math.round(spec.width + delta), spec.minSize), spec.maxSize);
+}
+
+/**
+ * Listens on window for the rest of a drag: every move goes to `move`, and the drag ends at
+ * `end` — kept on pointerup, restored on Escape or pointercancel. Returns what releases the
+ * listeners.
+ */
+function listenToDrag(
+  move: (event: globalThis.PointerEvent) => void,
+  end: (restore: boolean) => void
+): () => void {
+  const onPointerUp = () => end(false);
+
+  // The browser aborted the pointer stream (touch pan takeover, OS gesture) — no
+  // pointerup will follow, so treat it like Escape and restore.
+  const onPointerCancel = () => end(true);
+
+  const onKeyDown = (key: globalThis.KeyboardEvent) => {
+    if (key.key === "Escape") {
+      end(true);
+    }
+  };
+
+  addEventListener("pointermove", move);
+  addEventListener("pointerup", onPointerUp);
+  addEventListener("pointercancel", onPointerCancel);
+  addEventListener("keydown", onKeyDown);
+
+  return () => {
+    removeEventListener("pointermove", move);
+    removeEventListener("pointerup", onPointerUp);
+    removeEventListener("pointercancel", onPointerCancel);
+    removeEventListener("keydown", onKeyDown);
+  };
+}
+
 export function useColumnResize(
   setColumnSizing: (updater: (previous: ColumnSizingState) => ColumnSizingState) => void
 ): ColumnResize {
@@ -63,13 +121,9 @@ export function useColumnResize(
     session.current = null;
   }, []);
 
-  const getResizerProps: ColumnResize["getResizerProps"] = ({
-    columnId,
-    width,
-    minSize,
-    maxSize,
-    sizingEntry
-  }) => {
+  const getResizerProps: ColumnResize["getResizerProps"] = spec => {
+    const { columnId, sizingEntry } = spec;
+
     return {
       onPointerDown: event => {
         if (event.button !== 0 || session.current) {
@@ -82,12 +136,6 @@ export function useColumnResize(
         // Captured now: React clears `currentTarget` once the dispatch returns, and the handlers
         // below outlive it.
         const handle = event.currentTarget;
-        const rtl = getComputedStyle(handle).direction === "rtl";
-        // The table this handle belongs to. `.ledger-main` is structural — it is there for as long
-        // as the table is — so it survives the header re-rendering under the drag, while the
-        // handle itself does not.
-        const root = handle.closest(".ledger-main");
-        const handleSelector = `.ledger-header [data-ledger-column-id="${CSS.escape(columnId)}"] [data-ledger-resizer]`;
 
         const endSession = (restore: boolean) => {
           const { current } = session;
@@ -126,41 +174,18 @@ export function useColumnResize(
             return;
           }
 
-          const delta = (move.clientX - current.startX) * (current.rtl ? -1 : 1);
-          const next = Math.min(Math.max(Math.round(width + delta), minSize), maxSize);
+          const next = draggedWidth(spec, current, move.clientX);
 
           setColumnSizing(previous => previous[columnId] === next ? previous : { ...previous, [columnId]: next });
         };
 
-        const onPointerUp = () => endSession(false);
-
-        // The browser aborted the pointer stream (touch pan takeover, OS gesture) — no
-        // pointerup will follow, so treat it like Escape and restore.
-        const onPointerCancel = () => endSession(true);
-
-        const onKeyDown = (key: globalThis.KeyboardEvent) => {
-          if (key.key === "Escape") {
-            endSession(true);
-          }
-        };
-
         session.current = {
           startX: event.clientX,
-          rtl,
-          onScreen: () => root !== null && root.isConnected && root.querySelector(handleSelector) !== null,
-          cleanup: () => {
-            removeEventListener("pointermove", onPointerMove);
-            removeEventListener("pointerup", onPointerUp);
-            removeEventListener("pointercancel", onPointerCancel);
-            removeEventListener("keydown", onKeyDown);
-          }
+          rtl: getComputedStyle(handle).direction === "rtl",
+          onScreen: columnOnScreen(handle, columnId),
+          cleanup: listenToDrag(onPointerMove, endSession)
         };
         setResizingId(columnId);
-
-        addEventListener("pointermove", onPointerMove);
-        addEventListener("pointerup", onPointerUp);
-        addEventListener("pointercancel", onPointerCancel);
-        addEventListener("keydown", onKeyDown);
       }
     };
   };
