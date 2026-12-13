@@ -20,7 +20,7 @@ const DEFAULT_SLICES: readonly DataTablePersistableSlice[] = [
   "columnPinning"
 ];
 
-type PersistedState = Partial<Record<DataTablePersistableSlice, unknown>>;
+export type PersistedState = Partial<Record<DataTablePersistableSlice, unknown>>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

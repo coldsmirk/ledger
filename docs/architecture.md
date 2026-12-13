@@ -7,7 +7,8 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | Module | Responsibility |
 | --- | --- |
 | `types.ts` | Public type surface + the `ColumnMeta` / `TableMeta` declaration merging |
-| `use-data-table.ts` | The behavior core: slices, mode translation, row-model wiring, `meta.ledger`, `tableOptions` merge |
+| `use-data-table.ts` | The behavior core: the options' defaults, mode translation, row-model wiring, the editing controller, the row-ordering gate, the injected columns' pinning, `meta.ledger`, `tableOptions` merge |
+| `table-slices.ts` | The table's state slices, grouped by what they decide (query, layout, rows, editing), the filter slices' set broadcast, and the targets a reset restores |
 | `use-slice.ts` | One state slice: `useUncontrolled` + TanStack `functionalUpdate`, resolved-value callbacks |
 | `data-table.tsx` | The factory component: option/presentation partition, Styles API, the header/body split (two synced tables), column CSS variables, infinite loading, scroll edges, imperative handle |
 | `use-styles-revision.ts` | One Styles API identity per set of resolved answers — what lets a real style change reach a memoized row without a fresh getter reaching one every render |
