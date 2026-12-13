@@ -322,7 +322,9 @@ const MENU_NAMES_EN = {
 
 type MenuId = keyof typeof MENU_NAMES_EN;
 
-const MENU_NAMES: Copy<Record<MenuId, string>> = {
+type MenuNames = Record<MenuId, string>;
+
+const MENU_NAMES: Copy<MenuNames> = {
   en: MENU_NAMES_EN,
   zh: {
     dashboard: "仪表盘",
@@ -355,233 +357,261 @@ const MENU_NAMES: Copy<Record<MenuId, string>> = {
 };
 
 /**
+ * An action under a menu page: a button its permission guards, never a page of its own.
+ */
+function menuAction(
+  name: MenuNames,
+  id: MenuId,
+  permission: string,
+  order: number,
+  status: MenuItem["status"] = "enabled"
+): MenuItem {
+  return {
+    id,
+    name: name[id],
+    kind: "action",
+    permission,
+    order,
+    status,
+    visible: true,
+    updatedAt: "2025-06-30"
+  };
+}
+
+/**
+ * The dashboard: one page at the top level, with no children.
+ */
+function dashboardMenu(name: MenuNames): MenuItem {
+  return {
+    id: "dashboard",
+    name: name.dashboard,
+    kind: "menu",
+    path: "/dashboard",
+    component: "views/dashboard/index",
+    permission: "dashboard:view",
+    icon: "gauge",
+    order: 1,
+    status: "enabled",
+    visible: true,
+    updatedAt: "2025-07-02"
+  };
+}
+
+/**
+ * System administration: users, roles, menus and departments, each page with the actions its
+ * permissions guard.
+ */
+function systemMenu(name: MenuNames): MenuItem {
+  return {
+    id: "system",
+    name: name.system,
+    kind: "directory",
+    path: "/system",
+    icon: "settings",
+    order: 2,
+    status: "enabled",
+    visible: true,
+    updatedAt: "2025-07-11",
+    children: [
+      {
+        id: "system-users",
+        name: name["system-users"],
+        kind: "menu",
+        path: "/system/users",
+        component: "views/system/users/index",
+        permission: "system:user:list",
+        icon: "users",
+        order: 1,
+        status: "enabled",
+        visible: true,
+        updatedAt: "2025-07-11",
+        children: [
+          menuAction(name, "system-users-create", "system:user:create", 1),
+          menuAction(name, "system-users-update", "system:user:update", 2),
+          menuAction(name, "system-users-delete", "system:user:delete", 3, "disabled"),
+          menuAction(name, "system-users-reset", "system:user:reset-password", 4)
+        ]
+      },
+      {
+        id: "system-roles",
+        name: name["system-roles"],
+        kind: "menu",
+        path: "/system/roles",
+        component: "views/system/roles/index",
+        permission: "system:role:list",
+        icon: "shield",
+        order: 2,
+        status: "enabled",
+        visible: true,
+        updatedAt: "2025-06-19",
+        children: [
+          menuAction(name, "system-roles-create", "system:role:create", 1),
+          menuAction(name, "system-roles-grant", "system:role:grant", 2),
+          menuAction(name, "system-roles-delete", "system:role:delete", 3)
+        ]
+      },
+      {
+        id: "system-menus",
+        name: name["system-menus"],
+        kind: "menu",
+        path: "/system/menus",
+        component: "views/system/menus/index",
+        permission: "system:menu:list",
+        icon: "list-tree",
+        order: 3,
+        status: "enabled",
+        visible: true,
+        updatedAt: "2025-07-08",
+        children: [
+          menuAction(name, "system-menus-create", "system:menu:create", 1),
+          menuAction(name, "system-menus-update", "system:menu:update", 2),
+          menuAction(name, "system-menus-delete", "system:menu:delete", 3, "disabled")
+        ]
+      },
+      {
+        id: "system-departments",
+        name: name["system-departments"],
+        kind: "menu",
+        path: "/system/departments",
+        component: "views/system/departments/index",
+        permission: "system:department:list",
+        icon: "building",
+        order: 4,
+        status: "enabled",
+        visible: true,
+        updatedAt: "2025-05-27"
+      }
+    ]
+  };
+}
+
+/**
+ * Content: articles with their publishing actions, categories, and comment review.
+ */
+function contentMenu(name: MenuNames): MenuItem {
+  return {
+    id: "content",
+    name: name.content,
+    kind: "directory",
+    path: "/content",
+    icon: "notebook",
+    order: 3,
+    status: "enabled",
+    visible: true,
+    updatedAt: "2025-06-24",
+    children: [
+      {
+        id: "content-articles",
+        name: name["content-articles"],
+        kind: "menu",
+        path: "/content/articles",
+        component: "views/content/articles/index",
+        permission: "content:article:list",
+        icon: "article",
+        order: 1,
+        status: "enabled",
+        visible: true,
+        updatedAt: "2025-06-24",
+        children: [
+          menuAction(name, "content-articles-publish", "content:article:publish", 1),
+          menuAction(name, "content-articles-retract", "content:article:retract", 2)
+        ]
+      },
+      {
+        id: "content-categories",
+        name: name["content-categories"],
+        kind: "menu",
+        path: "/content/categories",
+        component: "views/content/categories/index",
+        permission: "content:category:list",
+        icon: "category",
+        order: 2,
+        status: "enabled",
+        visible: true,
+        updatedAt: "2025-04-15"
+      },
+      {
+        id: "content-comments",
+        name: name["content-comments"],
+        kind: "menu",
+        path: "/content/comments",
+        component: "views/content/comments/index",
+        permission: "content:comment:review",
+        icon: "message",
+        order: 3,
+        status: "disabled",
+        visible: true,
+        updatedAt: "2025-03-02"
+      }
+    ]
+  };
+}
+
+/**
+ * Monitoring: online users, the audit log, and a services page kept out of the navigation.
+ */
+function monitorMenu(name: MenuNames): MenuItem {
+  return {
+    id: "monitor",
+    name: name.monitor,
+    kind: "directory",
+    path: "/monitor",
+    icon: "activity",
+    order: 4,
+    status: "enabled",
+    visible: true,
+    updatedAt: "2025-07-15",
+    children: [
+      {
+        id: "monitor-online",
+        name: name["monitor-online"],
+        kind: "menu",
+        path: "/monitor/online",
+        component: "views/monitor/online/index",
+        permission: "monitor:online:list",
+        icon: "user-check",
+        order: 1,
+        status: "enabled",
+        visible: true,
+        updatedAt: "2025-07-15"
+      },
+      {
+        id: "monitor-logs",
+        name: name["monitor-logs"],
+        kind: "menu",
+        path: "/monitor/logs",
+        component: "views/monitor/logs/index",
+        permission: "monitor:log:list",
+        icon: "history",
+        order: 2,
+        status: "enabled",
+        visible: true,
+        updatedAt: "2025-07-01"
+      },
+      {
+        id: "monitor-services",
+        name: name["monitor-services"],
+        kind: "menu",
+        path: "/monitor/services",
+        component: "views/monitor/services/index",
+        permission: "monitor:service:list",
+        icon: "server",
+        order: 3,
+        status: "enabled",
+        visible: false,
+        updatedAt: "2025-06-06"
+      }
+    ]
+  };
+}
+
+/**
  * A hand-crafted admin-panel menu tree — realistic RBAC shapes beat generated noise here.
  */
 export function makeMenus(lang: Lang): MenuItem[] {
   const name = MENU_NAMES[lang];
 
-  const action = (
-    id: MenuId,
-    permission: string,
-    order: number,
-    status: MenuItem["status"] = "enabled"
-  ): MenuItem => {
-    return {
-      id,
-      name: name[id],
-      kind: "action",
-      permission,
-      order,
-      status,
-      visible: true,
-      updatedAt: "2025-06-30"
-    };
-  };
-
-  return [
-    {
-      id: "dashboard",
-      name: name.dashboard,
-      kind: "menu",
-      path: "/dashboard",
-      component: "views/dashboard/index",
-      permission: "dashboard:view",
-      icon: "gauge",
-      order: 1,
-      status: "enabled",
-      visible: true,
-      updatedAt: "2025-07-02"
-    },
-    {
-      id: "system",
-      name: name.system,
-      kind: "directory",
-      path: "/system",
-      icon: "settings",
-      order: 2,
-      status: "enabled",
-      visible: true,
-      updatedAt: "2025-07-11",
-      children: [
-        {
-          id: "system-users",
-          name: name["system-users"],
-          kind: "menu",
-          path: "/system/users",
-          component: "views/system/users/index",
-          permission: "system:user:list",
-          icon: "users",
-          order: 1,
-          status: "enabled",
-          visible: true,
-          updatedAt: "2025-07-11",
-          children: [
-            action("system-users-create", "system:user:create", 1),
-            action("system-users-update", "system:user:update", 2),
-            action("system-users-delete", "system:user:delete", 3, "disabled"),
-            action("system-users-reset", "system:user:reset-password", 4)
-          ]
-        },
-        {
-          id: "system-roles",
-          name: name["system-roles"],
-          kind: "menu",
-          path: "/system/roles",
-          component: "views/system/roles/index",
-          permission: "system:role:list",
-          icon: "shield",
-          order: 2,
-          status: "enabled",
-          visible: true,
-          updatedAt: "2025-06-19",
-          children: [
-            action("system-roles-create", "system:role:create", 1),
-            action("system-roles-grant", "system:role:grant", 2),
-            action("system-roles-delete", "system:role:delete", 3)
-          ]
-        },
-        {
-          id: "system-menus",
-          name: name["system-menus"],
-          kind: "menu",
-          path: "/system/menus",
-          component: "views/system/menus/index",
-          permission: "system:menu:list",
-          icon: "list-tree",
-          order: 3,
-          status: "enabled",
-          visible: true,
-          updatedAt: "2025-07-08",
-          children: [
-            action("system-menus-create", "system:menu:create", 1),
-            action("system-menus-update", "system:menu:update", 2),
-            action("system-menus-delete", "system:menu:delete", 3, "disabled")
-          ]
-        },
-        {
-          id: "system-departments",
-          name: name["system-departments"],
-          kind: "menu",
-          path: "/system/departments",
-          component: "views/system/departments/index",
-          permission: "system:department:list",
-          icon: "building",
-          order: 4,
-          status: "enabled",
-          visible: true,
-          updatedAt: "2025-05-27"
-        }
-      ]
-    },
-    {
-      id: "content",
-      name: name.content,
-      kind: "directory",
-      path: "/content",
-      icon: "notebook",
-      order: 3,
-      status: "enabled",
-      visible: true,
-      updatedAt: "2025-06-24",
-      children: [
-        {
-          id: "content-articles",
-          name: name["content-articles"],
-          kind: "menu",
-          path: "/content/articles",
-          component: "views/content/articles/index",
-          permission: "content:article:list",
-          icon: "article",
-          order: 1,
-          status: "enabled",
-          visible: true,
-          updatedAt: "2025-06-24",
-          children: [
-            action("content-articles-publish", "content:article:publish", 1),
-            action("content-articles-retract", "content:article:retract", 2)
-          ]
-        },
-        {
-          id: "content-categories",
-          name: name["content-categories"],
-          kind: "menu",
-          path: "/content/categories",
-          component: "views/content/categories/index",
-          permission: "content:category:list",
-          icon: "category",
-          order: 2,
-          status: "enabled",
-          visible: true,
-          updatedAt: "2025-04-15"
-        },
-        {
-          id: "content-comments",
-          name: name["content-comments"],
-          kind: "menu",
-          path: "/content/comments",
-          component: "views/content/comments/index",
-          permission: "content:comment:review",
-          icon: "message",
-          order: 3,
-          status: "disabled",
-          visible: true,
-          updatedAt: "2025-03-02"
-        }
-      ]
-    },
-    {
-      id: "monitor",
-      name: name.monitor,
-      kind: "directory",
-      path: "/monitor",
-      icon: "activity",
-      order: 4,
-      status: "enabled",
-      visible: true,
-      updatedAt: "2025-07-15",
-      children: [
-        {
-          id: "monitor-online",
-          name: name["monitor-online"],
-          kind: "menu",
-          path: "/monitor/online",
-          component: "views/monitor/online/index",
-          permission: "monitor:online:list",
-          icon: "user-check",
-          order: 1,
-          status: "enabled",
-          visible: true,
-          updatedAt: "2025-07-15"
-        },
-        {
-          id: "monitor-logs",
-          name: name["monitor-logs"],
-          kind: "menu",
-          path: "/monitor/logs",
-          component: "views/monitor/logs/index",
-          permission: "monitor:log:list",
-          icon: "history",
-          order: 2,
-          status: "enabled",
-          visible: true,
-          updatedAt: "2025-07-01"
-        },
-        {
-          id: "monitor-services",
-          name: name["monitor-services"],
-          kind: "menu",
-          path: "/monitor/services",
-          component: "views/monitor/services/index",
-          permission: "monitor:service:list",
-          icon: "server",
-          order: 3,
-          status: "enabled",
-          visible: false,
-          updatedAt: "2025-06-06"
-        }
-      ]
-    }
-  ];
+  return [dashboardMenu(name), systemMenu(name), contentMenu(name), monitorMenu(name)];
 }
 
 const REGION_ROOTS: Copy<string[]> = {
