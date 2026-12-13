@@ -1,4 +1,5 @@
 import type { ExpandedState, RowData, RowSelectionState } from "@tanstack/react-table";
+import type { RefObject } from "react";
 
 import type { SelectionRules } from "./toggle-fns";
 import type { Row, TableInstance } from "./types";
@@ -92,6 +93,126 @@ function rule(option: unknown): (row: Row<any>) => boolean {
   return () => option !== false;
 }
 
+/**
+ * The rows and rules a committed render drew.
+ *
+ * Every read here is an identity check on a memoized answer, so a commit costs O(1). The display
+ * order in particular is memoized upstream on the three things that move it — the pre-paginated
+ * rows, `paginateExpandedRows`, and `expanded` in the mode that interleaves descendants — so an
+ * unrelated state tick never walks the rows (a guardrail test pins it).
+ */
+function snapshotRows<TData extends RowData>(table: TableInstance<TData>): RowSnapshot {
+  const { options } = table;
+  const canExpand = (row: Row<any>): boolean => options.getRowCanExpand?.(row as never) ?? ((options.enableExpanding ?? true) && row.subRows.length > 0);
+  const rowModelRows = table.getRowModel().rowsById as Record<string, Row<any>>;
+
+  return {
+    displayOrder: table.getRowsInDisplayOrder() as Array<Row<any>>,
+    expandableRowIds: () => Object.values(rowModelRows).filter(row => canExpand(row)).map(row => row.id),
+    flatRows: table.getPreGroupedRowModel().flatRows as Array<Row<any>>,
+    pageRows: table.getRowModel().rows as Array<Row<any>>,
+    rangeEnabled: options.enableRowRangeSelection !== false,
+    rowsById: table.getCoreRowModel().rowsById as Record<string, Row<any>>,
+    rules: {
+      canMultiSelect: rule(options.enableMultiRowSelection),
+      canSelect: rule(options.enableRowSelection),
+      canSelectSubRows: rule(options.enableSubRowSelection)
+    }
+  };
+}
+
+/**
+ * The checkboxes' controller. `anchorId` is the Shift anchor: v9 keeps it on the core instance
+ * (`_lastSelectedRowId`), which is the one object a discarded render also writes.
+ */
+function selectionController(
+  snapshot: RefObject<RowSnapshot>,
+  anchorId: RefObject<string | null>,
+  setRowSelection: SliceSetter<RowSelectionState>
+): LedgerSelectionController {
+  return {
+    toggle: (row, checked, range) => {
+      const {
+        displayOrder,
+        rules,
+        rangeEnabled
+      } = snapshot.current;
+
+      if (!rules.canSelect(row)) {
+        return;
+      }
+
+      const anchor = anchorId.current;
+      const anchorIndex = anchor === null ? -1 : displayOrder.findIndex(candidate => candidate.id === anchor);
+      const rowIndex = displayOrder.findIndex(candidate => candidate.id === row.id);
+      const rangeRow = displayOrder[rowIndex];
+
+      // Both endpoints must still be in the order on screen and both must accept company,
+      // or the interaction falls back to an ordinary toggle — v9's own conditions.
+      const asRange
+        = range
+          && rangeEnabled
+          && anchorIndex !== -1
+          && rowIndex !== -1
+          && rangeRow !== undefined
+          && rules.canMultiSelect(displayOrder[anchorIndex] as Row<any>)
+          && rules.canMultiSelect(row);
+
+      if (asRange) {
+        setRowSelection(previous => nextRangeSelection(previous, displayOrder, {
+          anchorIndex,
+          rowIndex,
+          value: checked
+        }, rules));
+      } else {
+        setRowSelection(previous => nextRowSelection(previous, row, checked, rules));
+      }
+
+      anchorId.current = row.id;
+    },
+    toggleAll: (scope, value) => {
+      const {
+        pageRows,
+        flatRows,
+        rowsById,
+        rules
+      } = snapshot.current;
+      anchorId.current = null;
+
+      setRowSelection(previous => scope === "page"
+        ? nextPageSelection(previous, pageRows, value, rules)
+        : nextAllSelection(previous, flatRows, rowsById, value, rules));
+    }
+  };
+}
+
+/**
+ * The chevrons' controller.
+ */
+function expansionController(
+  snapshot: RefObject<RowSnapshot>,
+  setExpanded: SliceSetter<ExpandedState>
+): LedgerExpansionController {
+  return {
+    toggle: (rowId, expanded, canExpand) => {
+      const target = !expanded;
+
+      if (target && !canExpand) {
+        return;
+      }
+
+      setExpanded(previous => nextExpanded(previous, rowId, target, snapshot.current.expandableRowIds));
+    },
+    toggleAll: (value, canSomeExpand) => {
+      if (value && !canSomeExpand) {
+        return;
+      }
+
+      setExpanded(() => value ? true : Object.create(null) as ExpandedState);
+    }
+  };
+}
+
 export type CaptureRows<TData extends RowData> = (table: TableInstance<TData>) => void;
 
 export function useRowCommands<TData extends RowData>(
@@ -99,124 +220,14 @@ export function useRowCommands<TData extends RowData>(
   setExpanded: SliceSetter<ExpandedState>
 ): readonly [LedgerSelectionController, LedgerExpansionController, CaptureRows<TData>] {
   const snapshot = useRef<RowSnapshot>(EMPTY);
-  /**
-   * The Shift anchor. v9 keeps it on the core instance (`_lastSelectedRowId`), which is the one
-   * object a discarded render also writes.
-   */
   const anchorId = useRef<string | null>(null);
 
   const capture = useCallback<CaptureRows<TData>>(table => {
-    const { options } = table;
-    const canExpand = (row: Row<any>): boolean => options.getRowCanExpand?.(row as never) ?? ((options.enableExpanding ?? true) && row.subRows.length > 0);
-    const rowModelRows = table.getRowModel().rowsById as Record<string, Row<any>>;
-
-    // Every read here is an identity check on a memoized answer, so a commit costs O(1). The
-    // display order in particular is memoized upstream on the three things that move it — the
-    // pre-paginated rows, `paginateExpandedRows`, and `expanded` in the mode that interleaves
-    // descendants — so an unrelated state tick never walks the rows (a guardrail test pins it).
-    snapshot.current = {
-      displayOrder: table.getRowsInDisplayOrder() as Array<Row<any>>,
-      expandableRowIds: () => Object.values(rowModelRows).filter(row => canExpand(row)).map(row => row.id),
-      flatRows: table.getPreGroupedRowModel().flatRows as Array<Row<any>>,
-      pageRows: table.getRowModel().rows as Array<Row<any>>,
-      rangeEnabled: options.enableRowRangeSelection !== false,
-      rowsById: table.getCoreRowModel().rowsById as Record<string, Row<any>>,
-      rules: {
-        canMultiSelect: rule(options.enableMultiRowSelection),
-        canSelect: rule(options.enableRowSelection),
-        canSelectSubRows: rule(options.enableSubRowSelection)
-      }
-    };
+    snapshot.current = snapshotRows(table);
   }, []);
 
-  const selection = useMemo<LedgerSelectionController>(
-    () => {
-      return {
-        toggle: (row, checked, range) => {
-          const {
-            displayOrder,
-            rules,
-            rangeEnabled
-          } = snapshot.current;
-
-          if (!rules.canSelect(row)) {
-            return;
-          }
-
-          const anchor = anchorId.current;
-          const anchorIndex = anchor === null ? -1 : displayOrder.findIndex(candidate => candidate.id === anchor);
-          const rowIndex = displayOrder.findIndex(candidate => candidate.id === row.id);
-          const rangeRow = displayOrder[rowIndex];
-
-          // Both endpoints must still be in the order on screen and both must accept company,
-          // or the interaction falls back to an ordinary toggle — v9's own conditions.
-          const asRange
-            = range
-              && rangeEnabled
-              && anchorIndex !== -1
-              && rowIndex !== -1
-              && rangeRow !== undefined
-              && rules.canMultiSelect(displayOrder[anchorIndex] as Row<any>)
-              && rules.canMultiSelect(row);
-
-          if (asRange) {
-            setRowSelection(previous => nextRangeSelection(
-              previous,
-              displayOrder,
-              {
-                anchorIndex,
-                rowIndex,
-                value: checked
-              },
-              rules
-            ));
-          } else {
-            setRowSelection(previous => nextRowSelection(previous, row, checked, rules));
-          }
-
-          anchorId.current = row.id;
-        },
-        toggleAll: (scope, value) => {
-          const {
-            pageRows,
-            flatRows,
-            rowsById,
-            rules
-          } = snapshot.current;
-          anchorId.current = null;
-
-          setRowSelection(previous => scope === "page"
-            ? nextPageSelection(previous, pageRows, value, rules)
-            : nextAllSelection(previous, flatRows, rowsById, value, rules));
-        }
-      };
-    },
-    [setRowSelection]
-  );
-
-  const expansion = useMemo<LedgerExpansionController>(
-    () => {
-      return {
-        toggle: (rowId, expanded, canExpand) => {
-          const target = !expanded;
-
-          if (target && !canExpand) {
-            return;
-          }
-
-          setExpanded(previous => nextExpanded(previous, rowId, target, snapshot.current.expandableRowIds));
-        },
-        toggleAll: (value, canSomeExpand) => {
-          if (value && !canSomeExpand) {
-            return;
-          }
-
-          setExpanded(() => value ? true : Object.create(null) as ExpandedState);
-        }
-      };
-    },
-    [setExpanded]
-  );
+  const selection = useMemo(() => selectionController(snapshot, anchorId, setRowSelection), [setRowSelection]);
+  const expansion = useMemo(() => expansionController(snapshot, setExpanded), [setExpanded]);
 
   return [selection, expansion, capture] as const;
 }
