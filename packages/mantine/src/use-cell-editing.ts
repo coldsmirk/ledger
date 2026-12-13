@@ -193,7 +193,7 @@ function useCellCommit<TData extends RowData>(
     // unvalidated, since a closed gate is exactly what `validate` no longer guards. The session
     // is cancelled, which is not the same as finished: nothing waiting to move may do so on it.
     if (!committed.canEdit(rowId, columnId)) {
-      return cancelShutSession(session);
+      return cancelLostSession(session);
     }
 
     const source = committed.value(rowId, columnId);
@@ -252,10 +252,10 @@ function settleUnwritten(session: CellSession): true {
 }
 
 /**
- * Cancels the session whose gate shut under it, and asks to leave the cell where the controlled
- * application has not closed it already.
+ * Cancels the session whose gate was lost under it, and asks to leave the cell where the
+ * controlled application has not closed it already.
  */
-function cancelShutSession(session: CellSession): false {
+function cancelLostSession(session: CellSession): false {
   markGateLost(session);
 
   if (!closeLostSession(session)) {
