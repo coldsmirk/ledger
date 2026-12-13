@@ -45,22 +45,14 @@ const levelColor: Record<LogEntry["level"], string> = {
 
 const helper = createColumnHelper<LogEntry>();
 
-export function VirtualizedDemo() {
-  const t = useCopy(copy);
-  const { lang } = useLang();
-  // The whole stream is generated once per language (unique ids); "loading more" reveals the
-  // next slice.
-  const all = useMemo(() => makeLogs(lang, TOTAL), [lang]);
-  const [visibleCount, setVisibleCount] = useState(PAGE);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [lineNumber, setLineNumber] = useState<number | string>(7500);
-  const [activeRowId, setActiveRowId] = useState<string | null>(null);
-  const [pendingRowId, setPendingRowId] = useState<string | null>(null);
-  const handle = useRef<DataTableHandle<LogEntry>>(null);
+type VirtualizedCopy = typeof copy.en;
 
-  const data = useMemo(() => all.slice(0, visibleCount), [all, visibleCount]);
-
-  const columns = useMemo(() => [
+/**
+ * The audit log's columns: the time, the level as a badge, who did what to which target, from
+ * where.
+ */
+function logColumns(t: VirtualizedCopy) {
+  return [
     helper.accessor("time", {
       header: t.time,
       size: 170
@@ -90,7 +82,17 @@ export function VirtualizedDemo() {
       header: t.ip,
       size: 150
     })
-  ], [t]);
+  ];
+}
+
+/**
+ * The stream revealed a page at a time: what is loaded so far, whether the next page is on its
+ * way, the request for it, and the way to reveal far enough to hold the entry at an index.
+ */
+function useRevealedStream(all: LogEntry[]) {
+  const [visibleCount, setVisibleCount] = useState(PAGE);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const data = useMemo(() => all.slice(0, visibleCount), [all, visibleCount]);
 
   const loadMore = () => {
     if (loadingMore || visibleCount >= TOTAL) {
@@ -104,6 +106,39 @@ export function VirtualizedDemo() {
     }, 600);
   };
 
+  const reveal = (index: number) => {
+    if (index >= visibleCount) {
+      setVisibleCount(Math.min(TOTAL, (Math.floor(index / PAGE) + 1) * PAGE));
+    }
+  };
+
+  return {
+    data,
+    loadingMore,
+    loadMore,
+    reveal
+  };
+}
+
+export function VirtualizedDemo() {
+  const t = useCopy(copy);
+  const { lang } = useLang();
+  // The whole stream is generated once per language (unique ids); "loading more" reveals the
+  // next slice.
+  const all = useMemo(() => makeLogs(lang, TOTAL), [lang]);
+  const {
+    data,
+    loadingMore,
+    loadMore,
+    reveal
+  } = useRevealedStream(all);
+  const [lineNumber, setLineNumber] = useState<number | string>(7500);
+  const [activeRowId, setActiveRowId] = useState<string | null>(null);
+  const [pendingRowId, setPendingRowId] = useState<string | null>(null);
+  const handle = useRef<DataTableHandle<LogEntry>>(null);
+
+  const columns = useMemo(() => logColumns(t), [t]);
+
   const jumpToLine = () => {
     const index = Math.min(Math.max(Number(lineNumber) || 1, 1), TOTAL) - 1;
     const entry = all[index];
@@ -114,10 +149,7 @@ export function VirtualizedDemo() {
 
     // A row outside the loaded slice cannot be scrolled to yet — reveal enough of the stream
     // first and let the effect below do the scrolling once the row actually exists.
-    if (index >= visibleCount) {
-      setVisibleCount(Math.min(TOTAL, (Math.floor(index / PAGE) + 1) * PAGE));
-    }
-
+    reveal(index);
     setActiveRowId(entry.id);
     setPendingRowId(entry.id);
   };
