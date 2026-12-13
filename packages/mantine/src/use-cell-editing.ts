@@ -184,10 +184,7 @@ function useCellCommit<TData extends RowData>(
       // holds. Nothing about that is a gate closing, so the session is not cancelled and nothing
       // it holds is discarded; but there is nothing to write either, and an explicit stop still
       // has to be able to close a session waiting on a row that never came.
-      store.settled = true;
-      session.requestClose();
-
-      return true;
+      return settleUnwritten(session);
     }
 
     // Eligibility is re-read here, not trusted from when the session opened: `enableEditing` can
@@ -196,13 +193,7 @@ function useCellCommit<TData extends RowData>(
     // unvalidated, since a closed gate is exactly what `validate` no longer guards. The session
     // is cancelled, which is not the same as finished: nothing waiting to move may do so on it.
     if (!committed.canEdit(rowId, columnId)) {
-      markGateLost(session);
-
-      if (!closeLostSession(session)) {
-        session.requestClose();
-      }
-
-      return false;
+      return cancelShutSession(session);
     }
 
     const source = committed.value(rowId, columnId);
@@ -210,10 +201,7 @@ function useCellCommit<TData extends RowData>(
     const value = store.draft ? store.draft.value : previousValue;
 
     if (Object.is(value, previousValue)) {
-      store.settled = true;
-      session.requestClose();
-
-      return true;
+      return settleUnwritten(session);
     }
 
     const invalid = validationError(committed.edit(columnId), value, row);
@@ -239,15 +227,6 @@ function useCellCommit<TData extends RowData>(
       return false;
     }
 
-    if (!isPromiseLike(result)) {
-      store.written = { source, value };
-      store.draft = null;
-      store.settled = true;
-      session.requestClose();
-
-      return true;
-    }
-
     const write: CellWrite = {
       columnId,
       rowId,
@@ -255,24 +234,76 @@ function useCellCommit<TData extends RowData>(
       token: session.token,
       value
     };
-    const stillEditable = () => committed.canEdit(rowId, columnId);
-    store.writing = { moved: false, source };
-    showPending(session, true);
 
-    // The in-flight slot is released inside the handlers rather than in a `finally`: the
-    // not-carried branch commits again, and a settled request must not still be standing there
-    // for its own successor to join.
-    const promise: Promise<boolean> = Promise.resolve(result).then(
-      () => write.token === session.token && writeLanded(session, write, stillEditable, commit),
-      (error: unknown) => write.token === session.token && writeFailed(session, editErrorMessage(error), stillEditable)
-    );
-
-    session.inFlight = { promise, session: write.token };
-
-    return promise;
+    return takeAnswer(session, committed, write, result, commit);
   });
 
   return commit;
+}
+
+/**
+ * Settles the session with nothing to write, and asks to leave the cell.
+ */
+function settleUnwritten(session: CellSession): true {
+  session.store.settled = true;
+  session.requestClose();
+
+  return true;
+}
+
+/**
+ * Cancels the session whose gate shut under it, and asks to leave the cell where the controlled
+ * application has not closed it already.
+ */
+function cancelShutSession(session: CellSession): false {
+  markGateLost(session);
+
+  if (!closeLostSession(session)) {
+    session.requestClose();
+  }
+
+  return false;
+}
+
+/**
+ * What a commit comes to once `onEditCommit` answered `write`: a write done at once closes the
+ * cell, and a promise is held as the session's write, the commit answering as it settles.
+ * `commitAgain` is the session's commit, which a write outrun by a later draft calls once more.
+ */
+function takeAnswer(
+  session: CellSession,
+  committed: CommittedTable,
+  write: CellWrite,
+  answer: void | Promise<void>,
+  commitAgain: () => boolean | Promise<boolean>
+): boolean | Promise<boolean> {
+  const { store } = session;
+  const { source, value } = write;
+
+  if (!isPromiseLike(answer)) {
+    store.written = { source, value };
+    store.draft = null;
+    store.settled = true;
+    session.requestClose();
+
+    return true;
+  }
+
+  const stillEditable = () => committed.canEdit(write.rowId, write.columnId);
+  store.writing = { moved: false, source };
+  showPending(session, true);
+
+  // The in-flight slot is released inside the handlers rather than in a `finally`: the
+  // not-carried branch commits again, and a settled request must not still be standing there
+  // for its own successor to join.
+  const promise: Promise<boolean> = Promise.resolve(answer).then(
+    () => write.token === session.token && writeLanded(session, write, stillEditable, commitAgain),
+    (error: unknown) => write.token === session.token && writeFailed(session, editErrorMessage(error), stillEditable)
+  );
+
+  session.inFlight = { promise, session: write.token };
+
+  return promise;
 }
 
 /**
@@ -309,17 +340,13 @@ function afterCommit(outcome: boolean | Promise<boolean>, then: (succeeded: bool
   }
 }
 
-type CellNavigation = Pick<CellEditingSession, "cancel" | "clear" | "stop" | "start" | "moveTo" | "firstEditable">;
+type CellLeaving = Pick<CellEditingSession, "cancel" | "clear" | "stop">;
 
 /**
- * The session's commands: where it goes, and how it leaves the cell it is on.
+ * The session's commands that leave the cell it is on: given up, closed, or stopped with a
+ * commit or without one.
  */
-function useCellNavigation(
-  session: CellSession,
-  committed: CommittedTable,
-  commit: () => boolean | Promise<boolean>,
-  setEditingCell: (cell: DataTableEditingCell | null) => void
-): CellNavigation {
+function useCellLeaving(session: CellSession, commit: () => boolean | Promise<boolean>): CellLeaving {
   const cancel = useEventCallback(() => {
     if (session.pending) {
       return;
@@ -347,6 +374,25 @@ function useCellNavigation(
     }
   });
 
+  return {
+    cancel,
+    clear,
+    stop
+  };
+}
+
+type CellMoves = Pick<CellEditingSession, "start" | "moveTo" | "firstEditable">;
+
+/**
+ * The session's commands that move it: to a cell, to the row's next or previous editable one, and
+ * the cell F2 enters a row at.
+ */
+function useCellMoves(
+  session: CellSession,
+  committed: CommittedTable,
+  commit: () => boolean | Promise<boolean>,
+  setEditingCell: (cell: DataTableEditingCell | null) => void
+): CellMoves {
   const start = useEventCallback((target: DataTableEditingCell) => {
     const request = ++session.navigation;
     const { rendered } = session;
@@ -412,12 +458,9 @@ function useCellNavigation(
   });
 
   return {
-    cancel,
-    clear,
     firstEditable,
     moveTo,
-    start,
-    stop
+    start
   };
 }
 
@@ -587,11 +630,13 @@ export function useCellEditing<TData extends RowData>({
   const {
     cancel,
     clear,
+    stop
+  } = useCellLeaving(session, commit);
+  const {
     firstEditable,
     moveTo,
-    start,
-    stop
-  } = useCellNavigation(session, committed, commit, setEditingCell);
+    start
+  } = useCellMoves(session, committed, commit, setEditingCell);
   const register = useEditorRegistry(session, commit, clear);
   const {
     active,
