@@ -137,22 +137,26 @@ async function fetchPeople(dataset: Person[], query: PeopleQuery): Promise<Peopl
 
 const helper = createColumnHelper<Person>();
 
-export function ServerSideDemo() {
-  const t = useCopy(copy);
-  const { lang } = useLang();
-  const dataset = useMemo(() => makePeople(lang, 437), [lang]);
-  const [sorting, setSorting] = useState<SortingState>([
-    {
-      id: "joinedAt",
-      desc: true
-    }
-  ]);
-  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
-  const [globalFilter, setGlobalFilter] = useState("");
-  const [pagination, setPagination] = useState<PaginationState>({
-    pageIndex: 0,
-    pageSize: 10
-  });
+/**
+ * The request line a query is sent as, one parameter to each part of the table's state.
+ */
+function requestLine(query: PeopleQuery): string {
+  const parts = [
+    `page=${query.pageIndex + 1}`,
+    `size=${query.pageSize}`,
+    query.sorting.length > 0 ? `sort=${query.sorting.map(rule => `${rule.id}:${rule.desc ? "desc" : "asc"}`).join(",")}` : null,
+    query.globalFilter.trim() === "" ? null : `q=${query.globalFilter.trim()}`,
+    ...query.columnFilters.map(filter => `${filter.id}=${Array.isArray(filter.value) ? filter.value.join("|") : String(filter.value)}`)
+  ];
+
+  return `GET /api/people?${parts.filter(Boolean).join("&")}`;
+}
+
+/**
+ * The page the backend answered for the latest query, whether a request is out, and how many
+ * have been answered.
+ */
+function usePeoplePage(dataset: Person[], query: PeopleQuery) {
   const [page, setPage] = useState<PeoplePage>({
     rows: [],
     total: 0
@@ -160,7 +164,42 @@ export function ServerSideDemo() {
   const [loading, setLoading] = useState(true);
   const [requests, setRequests] = useState(0);
 
-  const columns = useMemo(() => [
+  useEffect(() => {
+    let cancelled = false;
+
+    setLoading(true);
+
+    void fetchPeople(dataset, query).then(result => {
+      // The guard is the point: filters race each other, and the last request must win.
+      if (cancelled) {
+        return;
+      }
+
+      setPage(result);
+      setLoading(false);
+      setRequests(count => count + 1);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [dataset, query]);
+
+  return {
+    page,
+    loading,
+    requests
+  };
+}
+
+type ServerSideCopy = typeof copy.en;
+
+/**
+ * The people columns for a server page: filters whose options are declared, since a page holds
+ * one slice of the rows, and sorting left off where the backend does not sort.
+ */
+function peopleColumns(t: ServerSideCopy, lang: Lang) {
+  return [
     helper.accessor("name", {
       header: t.name,
       minSize: 120,
@@ -209,35 +248,42 @@ export function ServerSideDemo() {
       size: 130,
       sortDescFirst: true
     })
-  ], [t, lang]);
+  ];
+}
 
-  useEffect(() => {
-    let cancelled = false;
+export function ServerSideDemo() {
+  const t = useCopy(copy);
+  const { lang } = useLang();
+  const dataset = useMemo(() => makePeople(lang, 437), [lang]);
+  const [sorting, setSorting] = useState<SortingState>([
+    {
+      id: "joinedAt",
+      desc: true
+    }
+  ]);
+  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
+  const [globalFilter, setGlobalFilter] = useState("");
+  const [pagination, setPagination] = useState<PaginationState>({
+    pageIndex: 0,
+    pageSize: 10
+  });
 
-    setLoading(true);
-
-    void fetchPeople(dataset, {
+  const query = useMemo<PeopleQuery>(() => {
+    return {
       sorting,
       columnFilters,
       globalFilter,
       pageIndex: pagination.pageIndex,
       pageSize: pagination.pageSize,
       collation: COLLATION[lang]
-    }).then(result => {
-      // The guard is the point: filters race each other, and the last request must win.
-      if (cancelled) {
-        return;
-      }
-
-      setPage(result);
-      setLoading(false);
-      setRequests(count => count + 1);
-    });
-
-    return () => {
-      cancelled = true;
     };
-  }, [dataset, lang, sorting, columnFilters, globalFilter, pagination]);
+  }, [sorting, columnFilters, globalFilter, pagination, lang]);
+  const {
+    page,
+    loading,
+    requests
+  } = usePeoplePage(dataset, query);
+  const columns = useMemo(() => peopleColumns(t, lang), [t, lang]);
 
   const table = useDataTable({
     data: page.rows,
@@ -263,18 +309,6 @@ export function ServerSideDemo() {
     onPaginationChange: setPagination
   });
 
-  const queryLine = useMemo(() => {
-    const parts = [
-      `page=${pagination.pageIndex + 1}`,
-      `size=${pagination.pageSize}`,
-      sorting.length > 0 ? `sort=${sorting.map(rule => `${rule.id}:${rule.desc ? "desc" : "asc"}`).join(",")}` : null,
-      globalFilter.trim() === "" ? null : `q=${globalFilter.trim()}`,
-      ...columnFilters.map(filter => `${filter.id}=${Array.isArray(filter.value) ? filter.value.join("|") : String(filter.value)}`)
-    ];
-
-    return `GET /api/people?${parts.filter(Boolean).join("&")}`;
-  }, [pagination, sorting, globalFilter, columnFilters]);
-
   return (
     <Stack
       gap="xs"
@@ -293,7 +327,7 @@ export function ServerSideDemo() {
 
       {/* What the table's state resolves to on the wire: sorting, filtering and paging are
           nothing but query parameters once the row models stop running. */}
-      <Code block>{queryLine}</Code>
+      <Code block>{requestLine(query)}</Code>
 
       <DataTable
         striped
