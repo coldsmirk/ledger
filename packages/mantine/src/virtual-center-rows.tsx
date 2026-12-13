@@ -36,22 +36,17 @@ interface VirtualCenterRowsProps {
 }
 
 /**
- * Owns TanStack Virtual for the center zone. Mounted only once `estimateSettled` is true, so a
- * CSS-variable `rowHeight` probe settles on commit 1 before `resolveInitialVirtualRestore` and
- * `useVirtualizer` run for the first time — preserving `initialScroll` offsets, measurements, and
- * unmeasured-row estimates without a spurious `measure()` pass, while still isolating scroll-tick
- * re-renders from the rest of `TableBody`.
+ * TanStack Virtual over the center zone's rows: started from `initialScroll`, handed to the
+ * parent through `onVirtualizerChange`, and measured again when the estimate changes.
  */
-export function VirtualCenterRows({
+function useCenterVirtualizer({
   centerDisplayRows,
   estimateHeight,
   overscan,
   initialScroll,
   viewportRef,
-  hidden,
-  onVirtualizerChange,
-  renderDisplayRow
-}: VirtualCenterRowsProps) {
+  onVirtualizerChange
+}: Omit<VirtualCenterRowsProps, "hidden" | "renderDisplayRow">): Virtualizer<HTMLDivElement, Element> {
   /**
    * `getItemKey` sits in virtual-core's `getMeasurementOptions` memo **by reference**, and that
    * memo feeds `getMeasurements`. A fresh closure per render therefore invalidates the whole
@@ -112,6 +107,24 @@ export function VirtualCenterRows({
     previousEstimateRef.current = estimateHeight;
     virtualizer.measure();
   }, [estimateHeight, virtualizer]);
+
+  return virtualizer;
+}
+
+/**
+ * Owns TanStack Virtual for the center zone. Mounted only once `estimateSettled` is true, so a
+ * CSS-variable `rowHeight` probe settles on commit 1 before `resolveInitialVirtualRestore` and
+ * `useVirtualizer` run for the first time — preserving `initialScroll` offsets, measurements, and
+ * unmeasured-row estimates without a spurious `measure()` pass, while still isolating scroll-tick
+ * re-renders from the rest of `TableBody`.
+ */
+export function VirtualCenterRows({
+  hidden,
+  renderDisplayRow,
+  ...options
+}: VirtualCenterRowsProps) {
+  const { centerDisplayRows } = options;
+  const virtualizer = useCenterVirtualizer(options);
 
   if (hidden) {
     return null;
