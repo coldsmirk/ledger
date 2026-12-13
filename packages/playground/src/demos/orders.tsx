@@ -80,14 +80,23 @@ const statusColor: Record<Order["status"], string> = {
 
 const helper = createColumnHelper<Order>();
 
-export function OrdersDemo() {
-  const t = useCopy(copy);
-  const { lang } = useLang();
-  const data = useMemo(() => makeOrders(lang, 200), [lang]);
-  const [activeOrder, setActiveOrder] = useState<string | null>(null);
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; order: Order } | null>(null);
+type OrdersCopy = typeof copy.en;
 
-  const columns = useMemo(() => [
+/**
+ * Where the context menu stands, and the order it was opened on.
+ */
+interface ContextMenuPlace {
+  x: number;
+  y: number;
+  order: Order;
+}
+
+/**
+ * The order columns: text, select, multi-select, range and date-range filters, a badge for the
+ * status, and the amount's total over the filtered rows in its footer.
+ */
+function orderColumns(t: OrdersCopy) {
+  return [
     helper.accessor("orderNo", {
       header: t.orderNo,
       size: 150,
@@ -158,7 +167,80 @@ export function OrdersDemo() {
       sortDescFirst: true,
       meta: { filter: "date-range" }
     })
-  ], [t]);
+  ];
+}
+
+interface OrderContextMenuProps {
+  place: ContextMenuPlace | null;
+  onClose: () => void;
+  onView: (orderNo: string | null) => void;
+}
+
+/**
+ * A row's actions at the pointer.
+ *
+ * `onRowContextMenu` is the literal pointer event, so the app owns preventDefault and the
+ * menu's placement — ledger neither renders a menu nor assumes you want one.
+ */
+function OrderContextMenu({
+  place,
+  onClose,
+  onView
+}: OrderContextMenuProps) {
+  const t = useCopy(copy);
+
+  return (
+    <Menu
+      withinPortal
+      opened={place !== null}
+      position="bottom-start"
+      shadow="md"
+      width={180}
+      onClose={onClose}
+    >
+      {/* A zero-size anchor that only places the dropdown at the pointer: not a control (the row
+          is what was clicked), so it is hidden from assistive technology along with the trigger
+          attributes Menu.Target gives it. */}
+      <Menu.Target>
+        <div
+          aria-hidden
+          style={{
+            position: "fixed",
+            left: place?.x ?? 0,
+            top: place?.y ?? 0,
+            width: 1,
+            height: 1
+          }}
+        />
+      </Menu.Target>
+
+      <Menu.Dropdown>
+        <Menu.Label>{place?.order.orderNo}</Menu.Label>
+
+        <Menu.Item onClick={() => onView(place?.order.orderNo ?? null)}>
+          {t.view}
+        </Menu.Item>
+
+        <Menu.Item onClick={() => void navigator.clipboard?.writeText(place?.order.orderNo ?? "")}>
+          {t.copyNo}
+        </Menu.Item>
+
+        <Menu.Item color="red" disabled={place?.order.status === "cancelled"}>
+          {t.cancel}
+        </Menu.Item>
+      </Menu.Dropdown>
+    </Menu>
+  );
+}
+
+export function OrdersDemo() {
+  const t = useCopy(copy);
+  const { lang } = useLang();
+  const data = useMemo(() => makeOrders(lang, 200), [lang]);
+  const [activeOrder, setActiveOrder] = useState<string | null>(null);
+  const [contextMenu, setContextMenu] = useState<ContextMenuPlace | null>(null);
+
+  const columns = useMemo(() => orderColumns(t), [t]);
 
   return (
     <>
@@ -166,48 +248,7 @@ export function OrdersDemo() {
         {activeOrder === null ? t.hint : t.current(activeOrder)}
       </Text>
 
-      {/* `onRowContextMenu` is the literal pointer event, so the app owns preventDefault and the
-          menu's placement — ledger neither renders a menu nor assumes you want one. */}
-      <Menu
-        withinPortal
-        opened={contextMenu !== null}
-        position="bottom-start"
-        shadow="md"
-        width={180}
-        onClose={() => setContextMenu(null)}
-      >
-        {/* A zero-size anchor that only places the dropdown at the pointer: not a control (the row
-            is what was clicked), so it is hidden from assistive technology along with the trigger
-            attributes Menu.Target gives it. */}
-        <Menu.Target>
-          <div
-            aria-hidden
-            style={{
-              position: "fixed",
-              left: contextMenu?.x ?? 0,
-              top: contextMenu?.y ?? 0,
-              width: 1,
-              height: 1
-            }}
-          />
-        </Menu.Target>
-
-        <Menu.Dropdown>
-          <Menu.Label>{contextMenu?.order.orderNo}</Menu.Label>
-
-          <Menu.Item onClick={() => setActiveOrder(contextMenu?.order.orderNo ?? null)}>
-            {t.view}
-          </Menu.Item>
-
-          <Menu.Item onClick={() => void navigator.clipboard?.writeText(contextMenu?.order.orderNo ?? "")}>
-            {t.copyNo}
-          </Menu.Item>
-
-          <Menu.Item color="red" disabled={contextMenu?.order.status === "cancelled"}>
-            {t.cancel}
-          </Menu.Item>
-        </Menu.Dropdown>
-      </Menu>
+      <OrderContextMenu place={contextMenu} onClose={() => setContextMenu(null)} onView={setActiveOrder} />
 
       <DataTable
         enableActiveRow
