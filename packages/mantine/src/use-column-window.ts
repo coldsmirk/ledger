@@ -243,6 +243,24 @@ function centerOffsets(centerColumnIds: readonly string[], widths: Record<string
   return offsets;
 }
 
+/**
+ * The window a measured range gives the CURRENT columns: the range may predate a width or
+ * composition change by one commit, so it is clamped to them, and the spaces always sum with
+ * the rendered columns to the exact zone total.
+ */
+function windowOver(range: CenterRange, offsets: readonly number[]): ColumnWindow {
+  const count = offsets.length - 1;
+  const start = Math.min(range.start, count - 1);
+  const end = Math.max(start + 1, Math.min(range.end, count));
+
+  return {
+    end,
+    leadingSpace: offsets[start] ?? 0,
+    start,
+    trailingSpace: (offsets[count] ?? 0) - (offsets[end] ?? 0)
+  };
+}
+
 export function useColumnWindow({
   enabled,
   overscan,
@@ -324,24 +342,7 @@ export function useColumnWindow({
   const count = centerColumnIds.length;
 
   return useMemo(
-    () => {
-      if (!enabled || count === 0) {
-        return null;
-      }
-
-      // Clamped against the CURRENT columns: the measured range may predate a width or
-      // composition change by one commit, and the spaces must always sum with the rendered
-      // columns to the exact zone total.
-      const start = Math.min(range.start, count - 1);
-      const end = Math.max(start + 1, Math.min(range.end, count));
-
-      return {
-        end,
-        leadingSpace: offsets[start] ?? 0,
-        start,
-        trailingSpace: (offsets[count] ?? 0) - (offsets[end] ?? 0)
-      };
-    },
+    () => enabled && count > 0 ? windowOver(range, offsets) : null,
     [enabled, count, range, offsets]
   );
 }
