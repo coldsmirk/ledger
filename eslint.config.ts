@@ -1,6 +1,6 @@
 // Sealed shared config (github.com/coldsmirk/canon): React rules on, `lib` for the strict
-// publishable package.json checks, plus ledger's own layers over non-test sources: the size of a
-// module and of a function in the published package, and the browser floor in every package.
+// publishable package.json checks, plus ledger's own layers over every package's non-test
+// sources: the size of a module and of a function, and the browser floor.
 // CSS is linted separately by Stylelint (see stylelint.config.ts).
 import type { Linter } from "eslint";
 
@@ -9,18 +9,16 @@ import compat from "eslint-plugin-compat";
 
 import { BROWSER_FLOOR_CONFIG_PATH } from "./browser-floor";
 
-const BROWSER_SOURCE_FILES = ["packages/*/src/**/*.{ts,tsx}"];
-const BROWSER_SOURCE_IGNORES = ["packages/*/src/**/*.test.{ts,tsx}"];
-const PACKAGE_SOURCE_FILES = ["packages/mantine/src/**/*.{ts,tsx}"];
-const PACKAGE_SOURCE_IGNORES = ["packages/mantine/src/**/*.test.{ts,tsx}"];
+const SOURCE_FILES = ["packages/*/src/**/*.{ts,tsx}"];
+const SOURCE_IGNORES = ["packages/*/src/**/*.test.{ts,tsx}"];
 
 const ledgerConfigs: readonly Linter.Config[] = [
   {
     // A module holds one concern and a function takes one job: past these sizes, every line
     // counted, either is cut along what it holds, never allowed away in a file or on a line.
     name: "ledger/size",
-    files: PACKAGE_SOURCE_FILES,
-    ignores: PACKAGE_SOURCE_IGNORES,
+    files: SOURCE_FILES,
+    ignores: SOURCE_IGNORES,
     rules: {
       "max-lines": [
         "error",
@@ -40,8 +38,8 @@ const ledgerConfigs: readonly Linter.Config[] = [
   },
   {
     name: "ledger/browser-floor-compat",
-    files: BROWSER_SOURCE_FILES,
-    ignores: BROWSER_SOURCE_IGNORES,
+    files: SOURCE_FILES,
+    ignores: SOURCE_IGNORES,
     plugins: {
       compat
     },
@@ -56,8 +54,8 @@ const ledgerConfigs: readonly Linter.Config[] = [
   },
   {
     name: "ledger/browser-floor-unicorn",
-    files: BROWSER_SOURCE_FILES,
-    ignores: BROWSER_SOURCE_IGNORES,
+    files: SOURCE_FILES,
+    ignores: SOURCE_IGNORES,
     rules: {
       // `AbortSignal.any()` — Chrome/Edge 116, Safari/iOS 17.4.
       "unicorn/prefer-abort-signal-any": "off",
