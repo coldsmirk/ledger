@@ -589,13 +589,8 @@ describe("inline editing", () => {
       inFlight.resolve();
       await inFlight.promise;
     });
-    await act(async () => {
-      await new Promise(resolve => {
-        setTimeout(resolve, 0);
-      });
-    });
 
-    expect(committed).toEqual(["First", "Second"]);
+    await waitFor(() => expect(committed).toEqual(["First", "Second"]));
   });
 
   it("keeps the cell on screen when a transition to another one never commits", async () => {

@@ -5,7 +5,7 @@ import type { ColumnDef, DataTableHandle } from "./types";
 import { MantineProvider } from "@mantine/core";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createRef, StrictMode } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { DataTable } from "./data-table";
 import { zhCN } from "./locales";
@@ -284,17 +284,22 @@ describe("filter popover", () => {
     fireEvent.click(screen.getByLabelText("Filter Name"));
     await waitFor(() => expect(document.querySelector(".ledger-filter-popover input")).toBeTruthy());
     const input = document.querySelector(".ledger-filter-popover input") as HTMLInputElement;
-    fireEvent.change(input, { target: { value: "Alice" } });
+    vi.useFakeTimers();
 
-    act(() => handle.current?.table.resetColumnFilters());
+    try {
+      fireEvent.change(input, { target: { value: "Alice" } });
 
-    expect(input.value).toBe("");
+      act(() => handle.current?.table.resetColumnFilters());
 
-    await act(() => new Promise<void>(resolve => {
-      setTimeout(resolve, 250);
-    }));
+      expect(input.value).toBe("");
 
-    expect(document.querySelectorAll(".ledger-tbody .ledger-row")).toHaveLength(3);
+      // Past the input's debounce, where the text typed would have been applied.
+      act(() => vi.advanceTimersByTime(250));
+
+      expect(document.querySelectorAll(".ledger-tbody .ledger-row")).toHaveLength(3);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("degrades a server-mode multi-select to text without carrying an array into the input", async () => {

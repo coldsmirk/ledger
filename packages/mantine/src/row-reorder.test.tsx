@@ -76,24 +76,22 @@ Element.prototype.scrollIntoView ??= () => undefined;
 const FRAME_MS = 16;
 
 /**
- * Lets `ms` of real time pass a frame at a time, each inside `act`: a render a timer schedules
+ * Advances the fake clock by `ms` a frame at a time, each inside `act`: a render a timer schedules
  * happens before the next frame, as in a browser, so a transition that mounts on the frame after
- * a delay has mounted. One `act` around the whole wait would flush that render only as it ends.
+ * a delay has mounted. One `act` around the whole advance would flush that render only as it ends.
  */
-async function elapse(ms: number): Promise<void> {
+function advanceByFrames(ms: number): void {
   for (let passed = 0; passed < ms; passed += FRAME_MS) {
-    await act(() => new Promise<void>(resolve => {
-      setTimeout(resolve, FRAME_MS);
-    }));
+    act(() => vi.advanceTimersByTime(FRAME_MS));
   }
 }
 
 /**
- * Past a Mantine tooltip's 500 ms `openDelay` and its transition's entry: a tooltip that would open
- * is in the DOM by then.
+ * Past a Mantine tooltip's 500 ms `openDelay` and its transition's entry, on the fake clock: a
+ * tooltip that would open is in the DOM by then.
  */
-async function waitPastTooltipOpening(): Promise<void> {
-  await elapse(700);
+function passTooltipOpening(): void {
+  advanceByFrames(700);
 }
 
 describe("row ordering gate", () => {
@@ -476,7 +474,7 @@ describe("keyboard reordering", () => {
 });
 
 describe("the handle", () => {
-  it("names a handle that can be dragged for assistive technology, with no tooltip to stand under the pointer", async () => {
+  it("names a handle that can be dragged for assistive technology, with no tooltip to stand under the pointer", () => {
     render(view({ onRowReorder: vi.fn() }));
 
     const first = handle(0);
@@ -486,13 +484,19 @@ describe("the handle", () => {
     expect(instructions?.textContent).toContain("Press Space or Enter to lift");
     expect(first.hasAttribute("title")).toBe(false);
 
-    fireEvent.mouseEnter(first);
-    fireEvent.focus(first);
-    await waitPastTooltipOpening();
+    vi.useFakeTimers();
 
-    // Under jsdom a tooltip carries an inline `display: none`: only a query that counts hidden
-    // elements would find one.
-    expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
+    try {
+      fireEvent.mouseEnter(first);
+      fireEvent.focus(first);
+      passTooltipOpening();
+
+      // Under jsdom a tooltip carries an inline `display: none`: only a query that counts hidden
+      // elements would find one.
+      expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("says on a handle that cannot be dragged why, as its tooltip", async () => {

@@ -828,21 +828,25 @@ describe("DataTable", () => {
     expect(document.querySelectorAll(".ledger-tbody .ledger-row")).toHaveLength(2);
   });
 
-  it("never fires onEndReached from an unlaid-out (zero-height) viewport", async () => {
+  it("never fires onEndReached from an unlaid-out (zero-height) viewport", () => {
     // Regression: a viewport that has not been laid out reads as distance 0 from the bottom
     // and used to trigger a phantom page load on mount.
     const onEndReached = vi.fn();
+    vi.useFakeTimers();
 
-    render(
-      <DataTable columns={columns} data={people} getRowId={getRowId} onEndReached={onEndReached} />,
-      { wrapper }
-    );
+    try {
+      render(
+        <DataTable columns={columns} data={people} getRowId={getRowId} onEndReached={onEndReached} />,
+        { wrapper }
+      );
 
-    await new Promise(resolve => {
-      setTimeout(resolve, 40);
-    });
+      // The table looks for the end a frame after it renders.
+      act(() => vi.advanceTimersToNextFrame());
 
-    expect(onEndReached).not.toHaveBeenCalled();
+      expect(onEndReached).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("renders header and body as separate presentational tables under one ARIA table", () => {

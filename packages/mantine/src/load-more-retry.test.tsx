@@ -127,13 +127,10 @@ function layOut() {
 
 /**
  * Lets the table look for the end as it does: a frame after it renders, and as its viewport scrolls.
+ * The frame is the fake clock's.
  */
-async function lookForTheEnd() {
-  await act(async () => {
-    await new Promise(resolve => {
-      setTimeout(resolve, 40);
-    });
-  });
+function lookForTheEnd() {
+  act(() => vi.advanceTimersToNextFrame());
   fireEvent.scroll(viewport());
 }
 
@@ -248,19 +245,20 @@ describe("the retry of a next page that could not be read", () => {
       loadMoreError: false
     };
 
-    it.each(askingHosts)("%s", async (_host, asking, failing) => {
+    it.each(askingHosts)("%s", (_host, asking, failing) => {
       const restore = layOut();
+      vi.useFakeTimers();
 
       try {
         const onEndReached = vi.fn();
         const { rerender } = render(table(settled, onEndReached), { wrapper });
 
         // The first arrival at the end asks once for its data, and a failure asks nothing more.
-        await lookForTheEnd();
+        lookForTheEnd();
         expect(onEndReached).toHaveBeenCalledTimes(1);
         rerender(table(asking, onEndReached));
         rerender(table(failing, onEndReached));
-        await lookForTheEnd();
+        lookForTheEnd();
         expect(onEndReached).toHaveBeenCalledTimes(1);
 
         // A retry that fails asks once, and leaves its row idle and focused until it is pressed.
@@ -270,7 +268,7 @@ describe("the retry of a next page that could not be read", () => {
         expect(onEndReached).toHaveBeenCalledTimes(2);
         rerender(table(asking, onEndReached));
         rerender(table(failing, onEndReached));
-        await lookForTheEnd();
+        lookForTheEnd();
         expect(onEndReached).toHaveBeenCalledTimes(2);
         expect(retryButton()).toBe(retry);
         expect(document.activeElement).toBe(retry);
@@ -281,10 +279,11 @@ describe("the retry of a next page that could not be read", () => {
         expect(onEndReached).toHaveBeenCalledTimes(3);
         rerender(table(asking, onEndReached));
         rerender(table(answered, onEndReached));
-        await lookForTheEnd();
-        await lookForTheEnd();
+        lookForTheEnd();
+        lookForTheEnd();
         expect(onEndReached).toHaveBeenCalledTimes(4);
       } finally {
+        vi.useRealTimers();
         restore();
       }
     });

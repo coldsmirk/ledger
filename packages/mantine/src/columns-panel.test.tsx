@@ -127,31 +127,30 @@ async function liftByKeyboard(title: string): Promise<HTMLElement> {
 const FRAME_MS = 16;
 
 /**
- * Lets `ms` of real time pass a frame at a time, each inside `act`: a render a timer schedules
+ * Advances the fake clock by `ms` a frame at a time, each inside `act`: a render a timer schedules
  * happens before the next frame, as in a browser, so a transition that mounts on the frame after
- * a delay has mounted. One `act` around the whole wait would flush that render only as it ends.
+ * a delay has mounted. One `act` around the whole advance would flush that render only as it ends.
  */
-async function elapse(ms: number): Promise<void> {
+function advanceByFrames(ms: number): void {
   for (let passed = 0; passed < ms; passed += FRAME_MS) {
-    await act(() => new Promise<void>(resolve => {
-      setTimeout(resolve, FRAME_MS);
-    }));
+    act(() => vi.advanceTimersByTime(FRAME_MS));
   }
 }
 
 /**
- * Past a Mantine tooltip's 500 ms `openDelay` and its transition's entry: a tooltip that would open
- * is in the DOM by then.
+ * Past a Mantine tooltip's 500 ms `openDelay` and its transition's entry, on the fake clock: a
+ * tooltip that would open is in the DOM by then.
  */
-async function waitPastTooltipOpening(): Promise<void> {
-  await elapse(700);
+function passTooltipOpening(): void {
+  advanceByFrames(700);
 }
 
 /**
- * Past the popover's 150 ms closing transition: a popover that closed is gone from the DOM by then.
+ * Past the popover's 150 ms closing transition, on the fake clock: a popover that closed is gone
+ * from the DOM by then.
  */
-async function waitPastPopoverClosing(): Promise<void> {
-  await elapse(400);
+function passPopoverClosing(): void {
+  advanceByFrames(400);
 }
 
 function release(): void {
@@ -380,7 +379,7 @@ describe("DataTable.ColumnsPanel", () => {
     expect(document.querySelectorAll(".ledger-columns-panel-handle")).toHaveLength(2);
   });
 
-  it("names a grip that can be dragged for assistive technology, with no tooltip to stand under the pointer", async () => {
+  it("names a grip that can be dragged for assistive technology, with no tooltip to stand under the pointer", () => {
     render(<Panel enableColumnOrdering />, { wrapper });
 
     const handle = grip("Name");
@@ -390,13 +389,19 @@ describe("DataTable.ColumnsPanel", () => {
     expect(instructions?.textContent).toContain("Press Space or Enter to lift");
     expect(handle.hasAttribute("title")).toBe(false);
 
-    fireEvent.mouseEnter(handle);
-    fireEvent.focus(handle);
-    await waitPastTooltipOpening();
+    vi.useFakeTimers();
 
-    // Under jsdom a tooltip carries an inline `display: none`: only a query that counts hidden
-    // elements would find one.
-    expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
+    try {
+      fireEvent.mouseEnter(handle);
+      fireEvent.focus(handle);
+      passTooltipOpening();
+
+      // Under jsdom a tooltip carries an inline `display: none`: only a query that counts hidden
+      // elements would find one.
+      expect(screen.queryByRole("tooltip", { hidden: true })).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("holds a lone column's grip without letting it drag", () => {
@@ -590,11 +595,18 @@ describe("Escape giving a drag of the panel up", () => {
     await waitFor(() => expect(rows()).toHaveLength(3));
 
     const handle = await liftByKeyboard("Email");
-    fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
-    await waitFor(() => expect(status()).toBe("Reorder canceled, Email returned to position 2"));
-    await waitPastPopoverClosing();
+    vi.useFakeTimers();
 
-    expect(rows()).toHaveLength(3);
+    try {
+      fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
+      expect(status()).toBe("Reorder canceled, Email returned to position 2");
+      passPopoverClosing();
+    } finally {
+      vi.useRealTimers();
+    }
+
+    // Still open past its closing: its rows stay once dnd-kit has put the lifted one back.
+    await waitFor(() => expect(rows()).toHaveLength(3));
 
     fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
     await waitFor(() => expect(rows()).toHaveLength(0));
@@ -629,11 +641,18 @@ describe("Escape giving a drag of the panel up", () => {
     handle.focus();
     pressAndMove(handle);
     await waitFor(() => expect(handle.getAttribute("aria-pressed")).toBe("true"));
-    fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
-    await waitFor(() => expect(status()).toBe("Reorder canceled, Email returned to position 2"));
-    await waitPastPopoverClosing();
+    vi.useFakeTimers();
 
-    expect(rows()).toHaveLength(3);
+    try {
+      fireEvent.keyDown(handle, { key: "Escape", code: "Escape" });
+      expect(status()).toBe("Reorder canceled, Email returned to position 2");
+      passPopoverClosing();
+    } finally {
+      vi.useRealTimers();
+    }
+
+    // Still open past its closing: its rows stay once dnd-kit has put the lifted one back.
+    await waitFor(() => expect(rows()).toHaveLength(3));
     release();
   });
 

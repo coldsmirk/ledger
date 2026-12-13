@@ -2,7 +2,7 @@ import type { FilterFn, SortingState } from "@tanstack/react-table";
 
 import type { ColumnDef } from "./types";
 
-import { act, renderHook } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { EXPANDER_COLUMN_ID, ROW_DRAG_COLUMN_ID, SELECTION_COLUMN_ID } from "./build-columns";
@@ -351,11 +351,7 @@ describe("useDataTable", () => {
     act(() => result.current.setGlobalFilter("ali"));
     result.current.getRowModel();
 
-    await act(() => new Promise<void>(resolve => {
-      queueMicrotask(resolve);
-    }));
-
-    expect(result.current.state.pagination.pageIndex).toBe(0);
+    await waitFor(() => expect(result.current.state.pagination.pageIndex).toBe(0));
     expect(result.current.options.autoResetAll).toBeUndefined();
     expect(result.current.options.autoResetPageIndex).toBe(false);
     expect(result.current.options.autoResetExpanded).toBe(true);
