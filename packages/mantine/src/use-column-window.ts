@@ -12,7 +12,7 @@ import type { Header } from "./types";
  * virtualizer would hold a parallel copy of the horizontal geometry that resize, responsive
  * breakpoints, and grow redistribution would each have to invalidate by hand.
  */
-import { createElement, startTransition, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createElement, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { useEventCallback } from "./utils";
 
@@ -42,12 +42,18 @@ export interface ColumnWindowInput {
   pinnedEndWidth: number;
 }
 
-export interface ColumnWindow {
-  /**
-   * The rendered center slice, `[start, end)` over the center zone.
-   */
+/**
+ * A slice `[start, end)` of the center zone's columns.
+ */
+interface CenterRange {
   start: number;
   end: number;
+}
+
+/**
+ * The rendered center slice and the space its two sides leave out.
+ */
+export interface ColumnWindow extends CenterRange {
   /**
    * Widths of the not-rendered runs — the two spacer `<col>`s.
    */
@@ -124,7 +130,7 @@ export function measureColumnWindow(input: {
   pinnedStartWidth: number;
   pinnedEndWidth: number;
   overscan: number;
-}): { start: number; end: number } {
+}): CenterRange {
   const count = input.offsets.length - 1;
   // RTL viewports report a negative scrollLeft; the window only needs the distance scrolled.
   const from = Math.abs(input.scrollLeft);
@@ -138,71 +144,42 @@ export function measureColumnWindow(input: {
   };
 }
 
-export function useColumnWindow({
-  enabled,
-  overscan,
-  viewport,
-  centerColumnIds,
-  widths,
-  pinnedStartWidth,
-  pinnedEndWidth
-}: ColumnWindowInput): ColumnWindow | null {
-  // Prefix sums over the center zone: offsets[i] is where column i starts, offsets at the end
-  // is the zone's total width.
-  const offsets = useMemo(
-    () => {
-      const out: number[] = [0];
-      let sum = 0;
+interface ChasedRange {
+  /**
+   * The committed range — what the table renders.
+   */
+  range: CenterRange;
+  /**
+   * Brings the range to `next`: at once, or as the chase's next transition where `chase` holds.
+   */
+  moveTo: (next: CenterRange, chase: boolean) => void;
+  /**
+   * Marks the transition in flight as committed, so the next chased move may start another.
+   */
+  landed: () => void;
+}
 
-      for (const id of centerColumnIds) {
-        sum += widths[id] ?? 0;
-        out.push(sum);
-      }
-
-      return out;
-    },
-    [centerColumnIds, widths]
-  );
-
-  const [range, setRange] = useState({ end: 0, start: 0 });
-
-  // Chase state: at most one transition is ever in flight, and the freshest target rides a ref
-  // so that flight lands on the newest window it can. Restarting the transition per scroll
-  // event instead would starve it — a smooth scroll fires one event per frame, each restart
-  // abandons the sliced render, and nothing commits until the scrolling stops.
-  const chaseTarget = useRef<{ start: number; end: number } | null>(null);
+/**
+ * The committed center range and the chase that carries it after a scroll.
+ *
+ * At most one transition is ever in flight, and the freshest target rides a ref so that flight
+ * lands on the newest window it can. Restarting the transition per scroll event instead would
+ * starve it — a smooth scroll fires one event per frame, each restart abandons the sliced
+ * render, and nothing commits until the scrolling stops.
+ */
+function useChasedRange(): ChasedRange {
+  const [range, setRange] = useState<CenterRange>({ end: 0, start: 0 });
+  const chaseTarget = useRef<CenterRange | null>(null);
   const transitionPending = useRef(false);
-  const lastScrollLeft = useRef(0);
 
-  const measure = useEventCallback((defer: boolean) => {
-    if (!enabled || !viewport || centerColumnIds.length === 0) {
-      return;
-    }
-
-    const scrollLeft = Math.abs(viewport.scrollLeft);
-    const strip = Math.max(0, viewport.clientWidth - pinnedStartWidth - pinnedEndWidth);
-    // A discrete leap (scrollToColumn, a scrollbar jump) has no continuation to starve and no
-    // shear to fear — one event, and the mirror already ran ahead of this listener — while a
-    // transition would leave the landing blank for a render. It applies synchronously.
-    const jumped = Math.abs(scrollLeft - lastScrollLeft.current) > strip;
-    lastScrollLeft.current = scrollLeft;
-
-    const next = measureColumnWindow({
-      clientWidth: viewport.clientWidth,
-      offsets,
-      overscan,
-      pinnedEndWidth,
-      pinnedStartWidth,
-      scrollLeft: viewport.scrollLeft
-    });
-
+  const moveTo = useEventCallback((next: CenterRange, chase: boolean) => {
     // The committed window shares nothing with where the viewport now is — the visible strip
     // is already fully blank, so a transition has nothing left to keep responsive. Committing
     // synchronously puts content under the pointer now; this is what keeps a fast scrollbar
     // drag showing bands instead of white.
     const blank = next.start >= range.end || next.end <= range.start;
 
-    if (!defer || jumped || blank) {
+    if (!chase || blank) {
       chaseTarget.current = null;
       setRange(previous => previous.start === next.start && previous.end === next.end ? previous : next);
 
@@ -229,9 +206,9 @@ export function useColumnWindow({
     transitionPending.current = true;
     // Read at processing time, so the flight lands on the newest target. ALWAYS a fresh
     // object, even when a synchronous commit got there first (`chaseTarget` null) and the
-    // values repeat: `transitionPending` is only cleared by the commit effect below, so a
-    // flight that bailed out of committing would jam the chase shut for good — the jitter
-    // deadlock a scrollbar drag reliably found.
+    // values repeat: `transitionPending` is only cleared by `landed`, so a flight that bailed
+    // out of committing would jam the chase shut for good — the jitter deadlock a scrollbar
+    // drag reliably found.
     startTransition(() => {
       setRange(previous => {
         return { ...chaseTarget.current ?? previous };
@@ -239,13 +216,83 @@ export function useColumnWindow({
     });
   });
 
+  const landed = useCallback(() => {
+    transitionPending.current = false;
+  }, []);
+
+  return {
+    landed,
+    moveTo,
+    range
+  };
+}
+
+/**
+ * Prefix sums over the center zone: `offsets[i]` is where column `i` starts, and the last entry
+ * is the zone's total width.
+ */
+function centerOffsets(centerColumnIds: readonly string[], widths: Record<string, number>): number[] {
+  const offsets: number[] = [0];
+  let sum = 0;
+
+  for (const id of centerColumnIds) {
+    sum += widths[id] ?? 0;
+    offsets.push(sum);
+  }
+
+  return offsets;
+}
+
+export function useColumnWindow({
+  enabled,
+  overscan,
+  viewport,
+  centerColumnIds,
+  widths,
+  pinnedStartWidth,
+  pinnedEndWidth
+}: ColumnWindowInput): ColumnWindow | null {
+  const offsets = useMemo(() => centerOffsets(centerColumnIds, widths), [centerColumnIds, widths]);
+  const {
+    range,
+    moveTo,
+    landed
+  } = useChasedRange();
+  const lastScrollLeft = useRef(0);
+
+  const measure = useEventCallback((defer: boolean) => {
+    if (!enabled || !viewport || centerColumnIds.length === 0) {
+      return;
+    }
+
+    const scrollLeft = Math.abs(viewport.scrollLeft);
+    const strip = Math.max(0, viewport.clientWidth - pinnedStartWidth - pinnedEndWidth);
+    // A discrete leap (scrollToColumn, a scrollbar jump) has no continuation to starve and no
+    // shear to fear — one event, and the mirror already ran ahead of this listener — while a
+    // transition would leave the landing blank for a render. It applies synchronously.
+    const jumped = Math.abs(scrollLeft - lastScrollLeft.current) > strip;
+    lastScrollLeft.current = scrollLeft;
+
+    moveTo(
+      measureColumnWindow({
+        clientWidth: viewport.clientWidth,
+        offsets,
+        overscan,
+        pinnedEndWidth,
+        pinnedStartWidth,
+        scrollLeft: viewport.scrollLeft
+      }),
+      defer && !jumped
+    );
+  });
+
   // The chase step: a commit landed, so re-measure from the live scroll position — a smooth
   // scroll has moved on while the transition rendered, and the next hop starts from here.
   // Terminates because the measure above no-ops once the window matches the scroll.
   useEffect(() => {
-    transitionPending.current = false;
+    landed();
     measure(true);
-  }, [range, measure]);
+  }, [range, landed, measure]);
 
   // A layout effect so the first real window replaces the minimal initial render before paint.
   // Subscriptions only — re-measuring on geometry changes is the next effect's job, so a width
