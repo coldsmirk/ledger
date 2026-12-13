@@ -425,7 +425,6 @@ function ColumnsPanelItemContent<TData extends RowData>({
   sortable
 }: ColumnsPanelItemContentProps<TData>) {
   const title = columnHeaderText(column);
-  const pinned = column.getIsPinned();
   const grouped = column.getIsGrouped();
   const canPin = column.getCanPin();
   // Ledger's own gate — the TanStack `columnResizingFeature` (and `getCanResize`) is unregistered.
@@ -433,36 +432,9 @@ function ColumnsPanelItemContent<TData extends RowData>({
     = table.options.meta?.ledger?.enableColumnResizing === true
       && columnEnableResizing(column.columnDef) !== false;
   const canGroup = table.options.enableGrouping === true && column.getCanGroup();
-
-  // The field holds the OVERRIDE; empty falls back to whatever the definition prescribes — fitting
-  // the content under `meta.autosize`, else the author's `size`, else growing where none is
-  // declared. The placeholder shows that fallback rather than a blanket "auto", which would
-  // misdescribe every column that declares a size or fits its content.
-  // Author sizing comes from the RAW registry, never `columnDef.size`: TanStack merges its
-  // `size: 150` default into every resolved definition, which would make "unsized"
-  // unrepresentable (docs/sizing.md).
   // Read through the slice atom, not `table.state`: `.state` exists only on the hook's wrapper,
   // while a panel hosted in a header cell receives the core instance — atoms live on both.
   const width = table.atoms.columnSizing.get()[column.id];
-  const declaredWidth = rawColumnSizing(column.columnDef)?.size ?? table.options.defaultColumn?.size;
-  const widthPlaceholder = column.columnDef.meta?.autosize === true
-    ? labels.columnWidthFit
-    : declaredWidth === undefined ? labels.columnWidthAuto : String(declaredWidth);
-
-  const handleWidthChange = (value: number | string) => {
-    table.setColumnSizing(previous => {
-      // Cleared: drop the entry entirely rather than zeroing it — the same move the resize drag
-      // makes on Escape (use-column-resize.ts), and the only state the width engine reads as
-      // "no override" (docs/sizing.md).
-      if (value === "") {
-        const { [column.id]: _dropped, ...rest } = previous;
-
-        return rest;
-      }
-
-      return { ...previous, [column.id]: Number(value) };
-    });
-  };
 
   return (
     <Group
@@ -473,25 +445,7 @@ function ColumnsPanelItemContent<TData extends RowData>({
       gap="xs"
       wrap="nowrap"
     >
-      {sortable !== undefined && (
-        <ActionIcon
-          ref={sortable.handleRef}
-          aria-describedby={sortable.disabled ? undefined : sortable.instructionsId}
-          aria-disabled={sortable.disabled || undefined}
-          aria-label={labels.reorderItem(title)}
-          aria-pressed={sortable.isDragging || undefined}
-          aria-roledescription={labels.dragRoleDescription}
-          className="ledger-columns-panel-handle"
-          color="gray"
-          size={MIN_TARGET_SIZE}
-          // Inline: Mantine's button ships an unlayered `cursor: pointer`, which beats any
-          // cursor the stylesheet's layer could give the grip (docs/styling.md).
-          style={{ cursor: sortable.disabled ? "default" : sortable.isDragging ? "grabbing" : "grab" }}
-          variant="subtle"
-        >
-          <icons.reorderColumn size={14} />
-        </ActionIcon>
-      )}
+      {sortable !== undefined && <ColumnGrip icons={icons} labels={labels} sortable={sortable} title={title} />}
 
       {/* miw={0} is load-bearing: a flex item defaults to `min-width: auto`, so the nowrap title
           would set an unshrinkable floor — long names would shove the rest of the row instead of
@@ -523,73 +477,195 @@ function ColumnsPanelItemContent<TData extends RowData>({
 
       {(canResize || canGroup || canPin) && (
         <div className="ledger-columns-panel-controls">
-          {/* startValue mirrors the placeholder: stepping an empty field materializes the
-              declared width as the override and counts on from there, instead of jumping to
-              minSize the way the default (0, clamped) would. */}
-          {canResize && (
-            <NumberInput
-              aria-label={labels.columnWidth}
-              classNames={{ input: "ledger-columns-panel-width-input" }}
-              max={column.columnDef.maxSize}
-              min={column.columnDef.minSize}
-              placeholder={widthPlaceholder}
-              size="xs"
-              startValue={declaredWidth}
-              step={10}
-              value={width ?? ""}
-              w={widthFieldWidth}
-              onChange={handleWidthChange}
-            />
-          )}
-
-          {canGroup && (
-            <Tooltip label={grouped ? labels.ungroupColumn : labels.groupByColumn} openDelay={500}>
-              <ActionIcon
-                aria-label={grouped ? labels.ungroupColumn : labels.groupByColumn}
-                aria-pressed={grouped}
-                size="input-xs"
-                variant={grouped ? "light" : "subtle"}
-                onClick={() => column.toggleGrouping()}
-              >
-                <icons.groupByColumn />
-              </ActionIcon>
-            </Tooltip>
-          )}
-
-          {/* One radio group, not three toggle buttons: the pin state is a single choice of
-              position, and the selected segment says which without a tooltip. Each glyph rides a
-              <Center> (Mantine's own recipe for icon segments): left inline, the svg would sit on
-              the text baseline and hang above the segment's midline by the descender's height.
-              The label key serves twice — the visually hidden accessible name and the Tooltip
-              label. */}
-          {canPin && (
-            <SegmentedControl
-              size="xs"
-              value={pinSegments.find(segment => segment.position === pinned)?.value ?? "center"}
-              data={pinSegments.map(({ value, key }) => {
-                const Glyph = icons[key];
-
-                return {
-                  value,
-                  label: (
-                    <Tooltip label={labels[key]} openDelay={500}>
-                      {/* h=18: the 14px glyph alone would size the control at 26px next to the
-                          width input's 30 — 18 plus the segment's own chrome lands both at 30. */}
-                      <Center h={18}>
-                        <Glyph size={14} />
-                        <VisuallyHidden>{labels[key]}</VisuallyHidden>
-                      </Center>
-                    </Tooltip>
-                  )
-                };
-              })}
-              onChange={value => {
-                column.pin(pinSegments.find(segment => segment.value === value)?.position ?? false);
-              }}
-            />
-          )}
+          {canResize && <ColumnWidthField column={column} labels={labels} table={table} width={width} />}
+          {canGroup && <GroupToggle column={column} grouped={grouped} icons={icons} labels={labels} />}
+          {canPin && <PinControl column={column} icons={icons} labels={labels} />}
         </div>
       )}
     </Group>
+  );
+}
+
+interface ColumnGripProps {
+  title: string;
+  labels: Required<DataTableLabels>;
+  icons: DataTableIcons;
+  sortable: ColumnsPanelItemSortable;
+}
+
+/**
+ * The grip a column is dragged or lifted by, named for the column it moves.
+ */
+function ColumnGrip({
+  title,
+  labels,
+  icons,
+  sortable
+}: ColumnGripProps) {
+  return (
+    <ActionIcon
+      ref={sortable.handleRef}
+      aria-describedby={sortable.disabled ? undefined : sortable.instructionsId}
+      aria-disabled={sortable.disabled || undefined}
+      aria-label={labels.reorderItem(title)}
+      aria-pressed={sortable.isDragging || undefined}
+      aria-roledescription={labels.dragRoleDescription}
+      className="ledger-columns-panel-handle"
+      color="gray"
+      size={MIN_TARGET_SIZE}
+      // Inline: Mantine's button ships an unlayered `cursor: pointer`, which beats any
+      // cursor the stylesheet's layer could give the grip (docs/styling.md).
+      style={{ cursor: sortable.disabled ? "default" : sortable.isDragging ? "grabbing" : "grab" }}
+      variant="subtle"
+    >
+      <icons.reorderColumn size={14} />
+    </ActionIcon>
+  );
+}
+
+interface ColumnWidthFieldProps<TData extends RowData> {
+  column: Column<TData, unknown>;
+  table: TableInstance<TData>;
+  labels: Required<DataTableLabels>;
+  /**
+   * The column's `columnSizing` override, absent where it has none.
+   */
+  width: number | undefined;
+}
+
+/**
+ * The keyboard's route to a column's width: the field holding its `columnSizing` override.
+ */
+function ColumnWidthField<TData extends RowData>({
+  column,
+  table,
+  labels,
+  width
+}: ColumnWidthFieldProps<TData>) {
+  // The field holds the OVERRIDE; empty falls back to whatever the definition prescribes — fitting
+  // the content under `meta.autosize`, else the author's `size`, else growing where none is
+  // declared. The placeholder shows that fallback rather than a blanket "auto", which would
+  // misdescribe every column that declares a size or fits its content.
+  // Author sizing comes from the RAW registry, never `columnDef.size`: TanStack merges its
+  // `size: 150` default into every resolved definition, which would make "unsized"
+  // unrepresentable (docs/sizing.md).
+  const declaredWidth = rawColumnSizing(column.columnDef)?.size ?? table.options.defaultColumn?.size;
+  const placeholder = column.columnDef.meta?.autosize === true
+    ? labels.columnWidthFit
+    : declaredWidth === undefined ? labels.columnWidthAuto : String(declaredWidth);
+
+  const handleChange = (value: number | string) => {
+    table.setColumnSizing(previous => {
+      // Cleared: drop the entry entirely rather than zeroing it — the same move the resize drag
+      // makes on Escape (use-column-resize.ts), and the only state the width engine reads as
+      // "no override" (docs/sizing.md).
+      if (value === "") {
+        const { [column.id]: _dropped, ...rest } = previous;
+
+        return rest;
+      }
+
+      return { ...previous, [column.id]: Number(value) };
+    });
+  };
+
+  // startValue mirrors the placeholder: stepping an empty field materializes the declared width
+  // as the override and counts on from there, instead of jumping to minSize the way the default
+  // (0, clamped) would.
+  return (
+    <NumberInput
+      aria-label={labels.columnWidth}
+      classNames={{ input: "ledger-columns-panel-width-input" }}
+      max={column.columnDef.maxSize}
+      min={column.columnDef.minSize}
+      placeholder={placeholder}
+      size="xs"
+      startValue={declaredWidth}
+      step={10}
+      value={width ?? ""}
+      w={widthFieldWidth}
+      onChange={handleChange}
+    />
+  );
+}
+
+interface GroupToggleProps<TData extends RowData> {
+  column: Column<TData, unknown>;
+  grouped: boolean;
+  labels: Required<DataTableLabels>;
+  icons: DataTableIcons;
+}
+
+/**
+ * The toggle that groups the rows by a column, or stops grouping by it.
+ */
+function GroupToggle<TData extends RowData>({
+  column,
+  grouped,
+  labels,
+  icons
+}: GroupToggleProps<TData>) {
+  const label = grouped ? labels.ungroupColumn : labels.groupByColumn;
+
+  return (
+    <Tooltip label={label} openDelay={500}>
+      <ActionIcon
+        aria-label={label}
+        aria-pressed={grouped}
+        size="input-xs"
+        variant={grouped ? "light" : "subtle"}
+        onClick={() => column.toggleGrouping()}
+      >
+        <icons.groupByColumn />
+      </ActionIcon>
+    </Tooltip>
+  );
+}
+
+interface PinControlProps<TData extends RowData> {
+  column: Column<TData, unknown>;
+  labels: Required<DataTableLabels>;
+  icons: DataTableIcons;
+}
+
+/**
+ * Where a column is pinned, as one radio group, not three toggle buttons: the pin state is a
+ * single choice of position, and the selected segment says which without a tooltip. Each glyph
+ * rides a <Center> (Mantine's own recipe for icon segments): left inline, the svg would sit on the
+ * text baseline and hang above the segment's midline by the descender's height. The label key
+ * serves twice — the visually hidden accessible name and the Tooltip label.
+ */
+function PinControl<TData extends RowData>({
+  column,
+  labels,
+  icons
+}: PinControlProps<TData>) {
+  const pinned = column.getIsPinned();
+
+  return (
+    <SegmentedControl
+      size="xs"
+      value={pinSegments.find(segment => segment.position === pinned)?.value ?? "center"}
+      data={pinSegments.map(({ value, key }) => {
+        const Glyph = icons[key];
+
+        return {
+          value,
+          label: (
+            <Tooltip label={labels[key]} openDelay={500}>
+              {/* h=18: the 14px glyph alone would size the control at 26px next to the width
+                  input's 30 — 18 plus the segment's own chrome lands both at 30. */}
+              <Center h={18}>
+                <Glyph size={14} />
+                <VisuallyHidden>{labels[key]}</VisuallyHidden>
+              </Center>
+            </Tooltip>
+          )
+        };
+      })}
+      onChange={value => {
+        column.pin(pinSegments.find(segment => segment.value === value)?.position ?? false);
+      }}
+    />
   );
 }
