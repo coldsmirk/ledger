@@ -71,18 +71,14 @@ const SCENARIOS: Scenario[] = ["normal", "loading", "empty", "no-results", "erro
 
 const helper = createColumnHelper<Person>();
 
-export function StatesDemo() {
-  const t = useCopy(copy);
-  const { lang } = useLang();
-  const [scenario, setScenario] = useState<Scenario>("normal");
-  const [keepStale, setKeepStale] = useState(true);
-  const [customEmpty, setCustomEmpty] = useState(false);
-  const [recoveries, setRecoveries] = useState(0);
-  const data = useMemo(() => makePeople(lang, 12), [lang]);
+type StatesCopy = typeof copy.en;
 
-  const columns = useMemo(() => [
-    // Two grow columns rather than one: a lone grow column absorbs the entire surplus, which on
-    // a wide page turns an e-mail cell into half the table.
+/**
+ * The member columns, with two grow columns rather than one: a lone grow column absorbs the
+ * entire surplus, which on a wide page turns an e-mail cell into half the table.
+ */
+function memberColumns(t: StatesCopy) {
+  return [
     helper.accessor("name", {
       header: t.name,
       minSize: 110
@@ -105,7 +101,40 @@ export function StatesDemo() {
       header: t.joinedAt,
       size: 130
     })
-  ], [t]);
+  ];
+}
+
+/**
+ * The application's own empty state: a heading, a sentence, and the act that fills the table.
+ */
+function MembersEmptyState({ onInvite }: { onInvite: () => void }) {
+  const t = useCopy(copy);
+
+  return (
+    <Stack align="center" gap="xs" py="xl">
+      <Text fw={600}>{t.emptyTitle}</Text>
+
+      <Text c="dimmed" size="sm">
+        {t.emptyBody}
+      </Text>
+
+      <Button size="xs" variant="light" onClick={onInvite}>
+        {t.emptyAction}
+      </Button>
+    </Stack>
+  );
+}
+
+export function StatesDemo() {
+  const t = useCopy(copy);
+  const { lang } = useLang();
+  const [scenario, setScenario] = useState<Scenario>("normal");
+  const [keepStale, setKeepStale] = useState(true);
+  const [customEmpty, setCustomEmpty] = useState(false);
+  const [recoveries, setRecoveries] = useState(0);
+  const data = useMemo(() => makePeople(lang, 12), [lang]);
+
+  const columns = useMemo(() => memberColumns(t), [t]);
 
   const recover = () => {
     setRecoveries(count => count + 1);
@@ -165,6 +194,7 @@ export function StatesDemo() {
         enableGlobalFilter
         columns={columns}
         data={shownData}
+        emptyState={customEmpty ? <MembersEmptyState onInvite={recover} /> : undefined}
         error={scenario === "error"}
         flex={1}
         getRowId={person => person.id}
@@ -173,21 +203,6 @@ export function StatesDemo() {
         loadingMore={askingMore}
         loadMoreError={scenario === "load-more-error"}
         mih={0}
-        emptyState={customEmpty
-          ? (
-              <Stack align="center" gap="xs" py="xl">
-                <Text fw={600}>{t.emptyTitle}</Text>
-
-                <Text c="dimmed" size="sm">
-                  {t.emptyBody}
-                </Text>
-
-                <Button size="xs" variant="light" onClick={recover}>
-                  {t.emptyAction}
-                </Button>
-              </Stack>
-            )
-          : undefined}
         onEndReached={scenario === "load-more-error" ? askForMoreAgain : undefined}
         onRetry={recover}
       />
