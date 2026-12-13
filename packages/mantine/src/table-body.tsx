@@ -265,9 +265,10 @@ interface RowPlace extends DisplayRowRenderOptions {
 }
 
 /**
- * The body's zones as the rows' places count them.
+ * What a row's place is counted from: the body's zones, the header rows above them, the trailing
+ * row below them, and whether the places are numbered for assistive technology.
  */
-interface BodyLayout {
+interface RowPlacing {
   zones: ZoneRows;
   /**
    * aria-rowindex numbers header rows first (docs/virtualization.md) — none when they are off.
@@ -285,7 +286,7 @@ function placeRow(options: DisplayRowRenderOptions, {
   headerRowCount,
   trailingRowCount,
   virtualEnabled
-}: BodyLayout): RowPlace {
+}: RowPlacing): RowPlace {
   const zone: Zone = options.pinnedPosition ?? "center";
   const { displayRows, rows } = zones;
   const displayRowsBefore = zone === "top"
@@ -471,7 +472,7 @@ export function TableBody(props: TableBodyProps) {
   // retroactively jump to `initialScroll` even if `VirtualCenterRows` waits a commit for the probe.
   const [mountedWithCenterRows] = useState(() => centerDisplayRows.length > 0);
 
-  const layout: BodyLayout = {
+  const placing: RowPlacing = {
     headerRowCount: withColumnHeaders ? table.getHeaderGroups().length : 0,
     trailingRowCount: loadMoreRow ? 1 : 0,
     virtualEnabled: virtualization !== null,
@@ -481,7 +482,7 @@ export function TableBody(props: TableBodyProps) {
   const showSkeleton = loading && totalDisplayRowCount === 0;
 
   const renderDisplayRow = (displayRow: DisplayRow<any>, options: DisplayRowRenderOptions): ReactNode => {
-    const place = placeRow(options, layout);
+    const place = placeRow(options, placing);
 
     return displayRow.kind === "detail"
       ? renderDetailRow(displayRow.row, displayRow.key, place, frame)
@@ -491,7 +492,7 @@ export function TableBody(props: TableBodyProps) {
   return (
     <MantineTable.Tbody {...getStyles("tbody")}>
       {showSkeleton
-        ? <SkeletonRows ariaRowIndexStart={layout.virtualEnabled ? layout.headerRowCount + 1 : undefined} cols={cols} rowCount={props.skeletonRowCount} />
+        ? <SkeletonRows ariaRowIndexStart={placing.virtualEnabled ? placing.headerRowCount + 1 : undefined} cols={cols} rowCount={props.skeletonRowCount} />
         : topDisplayRows.map((displayRow, displayIndex) => renderDisplayRow(displayRow, {
             displayIndex,
             measureRef: pinnedRowOffsets.registerTopRow(displayIndex),
@@ -523,7 +524,7 @@ export function TableBody(props: TableBodyProps) {
 
       {!showSkeleton && loadMoreRow && (
         <LoadMoreRowView
-          ariaRowIndex={layout.virtualEnabled ? layout.headerRowCount + totalDisplayRowCount + 1 : undefined}
+          ariaRowIndex={placing.virtualEnabled ? placing.headerRowCount + totalDisplayRowCount + 1 : undefined}
           colSpan={cols.length}
           loadMoreRow={loadMoreRow}
         />
