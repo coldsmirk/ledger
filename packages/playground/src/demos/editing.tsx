@@ -40,6 +40,8 @@ const copy = {
   }
 };
 
+type EditingCopy = typeof copy.en;
+
 const helper = createColumnHelper<Product>();
 
 /**
@@ -47,24 +49,12 @@ const helper = createColumnHelper<Product>();
  */
 const onSale = (row: { original: Product }) => row.original.listed;
 
-export function EditingDemo() {
-  const t = useCopy(copy);
-  const { lang } = useLang();
-  const [data, setData] = useState<Product[]>(() => makeProducts(lang, 30));
-  const [dataLang, setDataLang] = useState(lang);
-  const [lastCommit, setLastCommit] = useState<string | null>(null);
-
-  if (dataLang !== lang) {
-    // React's documented "adjust state when a prop changes" pattern. The sample rows are
-    // generated per language, so switching starts the stock count over — pending edits included.
-    setDataLang(lang);
-    setData(makeProducts(lang, 30));
-    setLastCommit(null);
-  }
-
-  const [trigger, setTrigger] = useState<"double-click" | "click">("double-click");
-
-  const columns = useMemo(() => [
+/**
+ * The product columns with their editors: text with validation, numbers and a select gated per
+ * row, an instant checkbox, and read-only columns around them.
+ */
+function editableColumns(t: EditingCopy) {
+  return [
     helper.accessor("sku", { header: t.sku, size: 130 }),
     helper.accessor("name", {
       header: t.name,
@@ -108,7 +98,27 @@ export function EditingDemo() {
       cell: context => context.getValue().toFixed(2),
       meta: { align: "end" }
     })
-  ], [t]);
+  ];
+}
+
+export function EditingDemo() {
+  const t = useCopy(copy);
+  const { lang } = useLang();
+  const [data, setData] = useState<Product[]>(() => makeProducts(lang, 30));
+  const [dataLang, setDataLang] = useState(lang);
+  const [lastCommit, setLastCommit] = useState<string | null>(null);
+
+  if (dataLang !== lang) {
+    // React's documented "adjust state when a prop changes" pattern. The sample rows are
+    // generated per language, so switching starts the stock count over — pending edits included.
+    setDataLang(lang);
+    setData(makeProducts(lang, 30));
+    setLastCommit(null);
+  }
+
+  const [trigger, setTrigger] = useState<"double-click" | "click">("double-click");
+
+  const columns = useMemo(() => editableColumns(t), [t]);
 
   return (
     <>
