@@ -91,6 +91,103 @@ function settledOrder(drag: PanelDrag, event: DragEndEvent): string[] {
 }
 
 /**
+ * A column a drag lifts: the column, where it stands among its zone's, and the zone's columns.
+ */
+interface Lifted<TData extends RowData> {
+  column: Column<TData, unknown>;
+  fromIndex: number;
+  ids: string[];
+}
+
+/**
+ * The column `columnId` as a drag lifts it from the zone among `zones` that holds it; none where
+ * no zone holds it.
+ */
+function findInZones<TData extends RowData>(zones: Array<OrderableZone<TData>>, columnId: string): Lifted<TData> | null {
+  for (const { columns } of zones) {
+    const fromIndex = columns.findIndex(column => column.id === columnId);
+    const column = columns[fromIndex];
+
+    if (column) {
+      return {
+        column,
+        fromIndex,
+        ids: columns.map(candidate => candidate.id)
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * The drag of `lifted`, its lift narrated and the page held.
+ */
+function lift<TData extends RowData>(
+  {
+    column,
+    fromIndex,
+    ids
+  }: Lifted<TData>,
+  labels: Required<DataTableLabels>,
+  announce: DragAnnouncer["announce"]
+): PanelDrag {
+  const drag: PanelDrag = {
+    columnId: column.id,
+    ids,
+    shown: ids,
+    narration: narrateReorder({
+      labels,
+      announce,
+      item: columnHeaderText(column),
+      fromIndex,
+      count: ids.length
+    }),
+    releasePage: holdPageForDrag()
+  };
+  drag.narration.lifted();
+
+  return drag;
+}
+
+/**
+ * Shows the dragged column where the pointer or the keys have carried it, and says so.
+ */
+function follow(current: PanelDrag, event: DragOverEvent): void {
+  const { source, target } = event.operation;
+
+  if (!source || !target) {
+    return;
+  }
+
+  const from = current.shown.indexOf(String(source.id));
+  const to = current.shown.indexOf(String(target.id));
+
+  if (from === -1 || to === -1 || from === to) {
+    return;
+  }
+
+  current.shown = arrayMove(current.shown, from, to);
+  current.narration.movedTo(to);
+}
+
+/**
+ * Commits the drop that ended `ended` beside its new neighbour, where it moved the column, and
+ * says where it landed.
+ */
+function drop<TData extends RowData>(table: TableInstance<TData>, ended: PanelDrag, event: DragEndEvent): void {
+  const order = settledOrder(ended, event);
+  const index = order.indexOf(ended.columnId);
+  const target = besideNeighbour(order, index);
+
+  if (target && order.some((id, position) => id !== ended.ids[position])) {
+    reorderColumnWithinZone(table, ended.columnId, target);
+  }
+
+  ended.narration.dropped(index);
+}
+
+/**
  * The panel's drag.
  */
 export function useColumnsPanelDrag<TData extends RowData>(
@@ -118,51 +215,20 @@ export function useColumnsPanelDrag<TData extends RowData>(
   }, [end]);
 
   const onDragStart = (event: DragStartEvent) => {
-    const columnId = String(event.operation.source?.id);
-    const zone = zones.find(candidate => candidate.columns.some(column => column.id === columnId));
-    const fromIndex = zone?.columns.findIndex(column => column.id === columnId) ?? -1;
-    const column = zone?.columns[fromIndex];
+    const lifted = findInZones(zones, String(event.operation.source?.id));
 
-    if (!zone || !column) {
+    if (!lifted) {
       return;
     }
 
     end();
-
-    const ids = zone.columns.map(candidate => candidate.id);
-    drag.current = {
-      columnId,
-      ids,
-      shown: ids,
-      narration: narrateReorder({
-        labels,
-        announce: announcer.announce,
-        item: columnHeaderText(column),
-        fromIndex,
-        count: ids.length
-      }),
-      releasePage: holdPageForDrag()
-    };
-    drag.current.narration.lifted();
+    drag.current = lift(lifted, labels, announcer.announce);
   };
 
   const onDragOver = (event: DragOverEvent) => {
-    const { current } = drag;
-    const { source, target } = event.operation;
-
-    if (!current || !source || !target) {
-      return;
+    if (drag.current) {
+      follow(drag.current, event);
     }
-
-    const from = current.shown.indexOf(String(source.id));
-    const to = current.shown.indexOf(String(target.id));
-
-    if (from === -1 || to === -1 || from === to) {
-      return;
-    }
-
-    current.shown = arrayMove(current.shown, from, to);
-    current.narration.movedTo(to);
   };
 
   const onDragEnd = (event: DragEndEvent) => {
@@ -174,19 +240,9 @@ export function useColumnsPanelDrag<TData extends RowData>(
 
     if (event.canceled) {
       ended.narration.canceled();
-
-      return;
+    } else {
+      drop(table, ended, event);
     }
-
-    const order = settledOrder(ended, event);
-    const index = order.indexOf(ended.columnId);
-    const target = besideNeighbour(order, index);
-
-    if (target && order.some((id, position) => id !== ended.ids[position])) {
-      reorderColumnWithinZone(table, ended.columnId, target);
-    }
-
-    ended.narration.dropped(index);
   };
 
   return {
