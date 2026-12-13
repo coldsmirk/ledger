@@ -1,8 +1,8 @@
-import type { ColumnSizingState, RowData } from "@tanstack/react-table";
-import type { MouseEvent, RefObject } from "react";
+import type { ColumnSizingState, RowData, SortDirection } from "@tanstack/react-table";
+import type { MouseEvent, ReactNode, RefObject } from "react";
 
 import type { SortToggleSpec } from "./toggle-fns";
-import type { Header, TableInstance } from "./types";
+import type { Column, Header, TableInstance } from "./types";
 import type { ResizerSpec } from "./use-column-resize";
 import type { ColumnWindowView } from "./use-column-window";
 
@@ -130,6 +130,18 @@ interface HeaderCellProps<TData extends RowData> {
   ariaColIndex: number | undefined;
 }
 
+/**
+ * Ledger's own gate: the TanStack `columnResizingFeature` (and its `getCanResize`) is
+ * deliberately unregistered — the drag pipeline is ledger's (docs/sizing.md).
+ */
+function canResizeColumn<TData extends RowData>(table: TableInstance<TData>, column: Column<TData, unknown>): boolean {
+  return table.options.meta?.ledger?.enableColumnResizing === true
+    && columnEnableResizing(column.columnDef) !== false
+    // Only leaves have a width: the engine resolves and consumes leaf sizing, so a handle on
+    // a group header would write a `columnSizing` entry nothing ever reads.
+    && column.columns.length === 0;
+}
+
 function HeaderCell<TData extends RowData>({
   header,
   table,
@@ -140,73 +152,17 @@ function HeaderCell<TData extends RowData>({
   colSpan,
   ariaColIndex
 }: HeaderCellProps<TData>) {
-  const {
-    getStyles,
-    labels,
-    icons,
-    size
-  } = useDataTableContext();
+  const { getStyles } = useDataTableContext();
   const { column } = header;
-  const { glyph } = SIZES[size];
   const { meta } = column.columnDef;
   const internal = isInternalColumn(column.id);
 
   const canSort = column.getCanSort();
   const sorted = column.getIsSorted();
-  /**
-   * The whole of what a sort click applies, resolved here. v9's own handler asks the column
-   * again when the click lands — for the gate, for the direction the cycle turns to next — and
-   * both of those reads go to the shared core (`toggle-fns.ts`).
-   */
-  const sortSpec: SortToggleSpec = {
-    canMultiSort: column.getCanMultiSort(),
-    columnId: column.id,
-    maxMultiSortColCount: table.options.maxMultiSortColCount ?? Number.MAX_SAFE_INTEGER,
-    nextOrderMulti: column.getNextSortingOrder(true),
-    nextOrderSingle: column.getNextSortingOrder(false)
-  };
-  // v9's own default, restated: the feature's `getDefaultTableOptions` is merged into the core's
-  // options, not into the wrapper's, so reading only `table.options` here would silently make
-  // every click a single-sort. A consumer override through `tableOptions` still wins.
-  const isMultiSortEvent = table.options.isMultiSortEvent ?? ((event: unknown) => (event as MouseEvent).shiftKey);
-  const sorting = ledgerCommands(table.options.meta?.ledger)?.sorting;
-  const sortCount = table.atoms.sorting.get().length;
-  const sortIndex = column.getSortIndex();
-  // Ledger's own gate: the TanStack `columnResizingFeature` (and its `getCanResize`) is
-  // deliberately unregistered — the drag pipeline is ledger's (docs/sizing.md).
-  const canResize
-    = table.options.meta?.ledger?.enableColumnResizing === true
-      && columnEnableResizing(column.columnDef) !== false
-      // Only leaves have a width: the engine resolves and consumes leaf sizing, so a handle on
-      // a group header would write a `columnSizing` entry nothing ever reads.
-      && column.columns.length === 0;
   const resizing = resize.resizingId === column.id;
-  /**
-   * Everything a drag or a fit decides with, read here, in the render that draws the handle —
-   * the width on screen, the constraints this render's definition carries, the entry Escape puts
-   * back, and whether the header reserves room for a filter control. The handler on the DOM then
-   * needs nothing from the table at all (docs/architecture.md).
-   */
-  const resizerSpec: ResizerSpec = {
-    columnId: column.id,
-    width: columnWidths[column.id] ?? column.getSize(),
-    minSize: column.columnDef.minSize ?? 20,
-    maxSize: column.columnDef.maxSize ?? Number.MAX_SAFE_INTEGER,
-    sizingEntry: columnSizing[column.id]
-  };
-
   const dragged = reorder.drag.draggedId === column.id;
   const dropSide = reorder.drag.targetId === column.id ? reorder.drag.side : null;
-
   const ariaSort = sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : undefined;
-
-  const handleSortClick = (event: MouseEvent) => {
-    if (!canSort) {
-      return;
-    }
-
-    sorting?.toggle(sortSpec, sortSpec.canMultiSort && (isMultiSortEvent?.(event) ?? false));
-  };
 
   const label = header.isPlaceholder
     ? null
@@ -242,25 +198,7 @@ function HeaderCell<TData extends RowData>({
           : (
               <>
                 {canSort
-                  ? (
-                    // A NATIVE button, reset in ledger's layer: Mantine's UnstyledButton ships an
-                    // unlayered font-size that defeats the layered `font: inherit` (styling.md).
-                      <button
-                        type="button"
-                        onClick={handleSortClick}
-                        {...getStyles("headerLabel")}
-                        data-align={meta?.align}
-                      >
-                        <span data-truncate onPointerEnter={syncTruncationTitle}>{label}</span>
-
-                        <span {...getStyles("sortIndicator")} data-sorted={sorted || undefined}>
-                          {sorted === "asc" && <icons.sortAsc size={glyph} />}
-                          {sorted === "desc" && <icons.sortDesc size={glyph} />}
-                          {sorted === false && <icons.sortable size={glyph} />}
-                          {sorted !== false && sortCount > 1 && sortIndex >= 0 && <sup>{sortIndex + 1}</sup>}
-                        </span>
-                      </button>
-                    )
+                  ? <SortButton column={column} label={label} sorted={sorted} table={table} />
                   : (
                       <div {...getStyles("headerLabel")} data-align={meta?.align}>
                         <span data-truncate onPointerEnter={syncTruncationTitle}>{label}</span>
@@ -273,42 +211,153 @@ function HeaderCell<TData extends RowData>({
                   </div>
                 )}
 
-                {canResize && (
-                  <Tooltip disabled={resizing} label={labels.resizeColumn} openDelay={500}>
-                    <div
-                      // A pointer-only affordance, hidden from assistive tech on purpose: it
-                      // takes no focus and answers no key, and the keyboard route to the same
-                      // `columnSizing` entry is the columns panel's width field
-                      // (docs/accessibility.md). Announcing an inoperable control would be worse
-                      // than announcing nothing; the hint rides a hover Tooltip for the mouse,
-                      // disabled mid-drag so it never chases the handle.
-                      aria-hidden
-                      data-ledger-no-drag
-                      data-ledger-resizer
-                      data-resizing={resizing || undefined}
-                      onClick={event => event.stopPropagation()}
-                      onDoubleClick={event => {
-                        const main = event.currentTarget.closest<HTMLElement>(".ledger-main");
-
-                        if (main) {
-                          autosizeColumn(
-                            table.setColumnSizing,
-                            {
-                              ...resizerSpec,
-                              hasFilter: meta?.filter !== undefined,
-                              truncate: meta?.truncate === true
-                            },
-                            main
-                          );
-                        }
-                      }}
-                      {...resize.getResizerProps(resizerSpec)}
-                      {...getStyles("resizer")}
-                    />
-                  </Tooltip>
+                {canResizeColumn(table, column) && (
+                  <ColumnResizer
+                    column={column}
+                    resize={resize}
+                    resizing={resizing}
+                    table={table}
+                    spec={{
+                      columnId: column.id,
+                      width: columnWidths[column.id] ?? column.getSize(),
+                      minSize: column.columnDef.minSize ?? 20,
+                      maxSize: column.columnDef.maxSize ?? Number.MAX_SAFE_INTEGER,
+                      sizingEntry: columnSizing[column.id]
+                    }}
+                  />
                 )}
               </>
             )}
     </MantineTable.Th>
+  );
+}
+
+interface SortButtonProps<TData extends RowData> {
+  column: Column<TData, unknown>;
+  table: TableInstance<TData>;
+  label: ReactNode;
+  sorted: SortDirection | false;
+}
+
+/**
+ * A sortable column's label: the full-area button a click sorts by, its direction glyph and, in a
+ * multi-sort, its place in the order.
+ */
+function SortButton<TData extends RowData>({
+  column,
+  table,
+  label,
+  sorted
+}: SortButtonProps<TData>) {
+  const {
+    getStyles,
+    icons,
+    size
+  } = useDataTableContext();
+  const { glyph } = SIZES[size];
+  const sortCount = table.atoms.sorting.get().length;
+  const sortIndex = column.getSortIndex();
+  /**
+   * The whole of what a sort click applies, resolved here. v9's own handler asks the column
+   * again when the click lands — for the gate, for the direction the cycle turns to next — and
+   * both of those reads go to the shared core (`toggle-fns.ts`).
+   */
+  const spec: SortToggleSpec = {
+    canMultiSort: column.getCanMultiSort(),
+    columnId: column.id,
+    maxMultiSortColCount: table.options.maxMultiSortColCount ?? Number.MAX_SAFE_INTEGER,
+    nextOrderMulti: column.getNextSortingOrder(true),
+    nextOrderSingle: column.getNextSortingOrder(false)
+  };
+  // v9's own default, restated: the feature's `getDefaultTableOptions` is merged into the core's
+  // options, not into the wrapper's, so reading only `table.options` here would silently make
+  // every click a single-sort. A consumer override through `tableOptions` still wins.
+  const isMultiSortEvent = table.options.isMultiSortEvent ?? ((event: unknown) => (event as MouseEvent).shiftKey);
+  const sorting = ledgerCommands(table.options.meta?.ledger)?.sorting;
+
+  const handleClick = (event: MouseEvent) => {
+    sorting?.toggle(spec, spec.canMultiSort && (isMultiSortEvent?.(event) ?? false));
+  };
+
+  return (
+    // A NATIVE button, reset in ledger's layer: Mantine's UnstyledButton ships an unlayered
+    // font-size that defeats the layered `font: inherit` (styling.md).
+    <button
+      type="button"
+      onClick={handleClick}
+      {...getStyles("headerLabel")}
+      data-align={column.columnDef.meta?.align}
+    >
+      <span data-truncate onPointerEnter={syncTruncationTitle}>{label}</span>
+
+      <span {...getStyles("sortIndicator")} data-sorted={sorted || undefined}>
+        {sorted === "asc" && <icons.sortAsc size={glyph} />}
+        {sorted === "desc" && <icons.sortDesc size={glyph} />}
+        {sorted === false && <icons.sortable size={glyph} />}
+        {sorted !== false && sortCount > 1 && sortIndex >= 0 && <sup>{sortIndex + 1}</sup>}
+      </span>
+    </button>
+  );
+}
+
+interface ColumnResizerProps<TData extends RowData> {
+  column: Column<TData, unknown>;
+  table: TableInstance<TData>;
+  resize: ReturnType<typeof useColumnResize>;
+  resizing: boolean;
+  /**
+   * Everything a drag or a fit decides with, read in the render that draws the handle — the
+   * width on screen, the constraints this render's definition carries and the entry Escape puts
+   * back. The handler on the DOM then needs nothing from the table at all (docs/architecture.md).
+   */
+  spec: ResizerSpec;
+}
+
+/**
+ * The resize handle on a column header's trailing edge: dragged to resize, double-clicked to fit.
+ */
+function ColumnResizer<TData extends RowData>({
+  column,
+  table,
+  resize,
+  resizing,
+  spec
+}: ColumnResizerProps<TData>) {
+  const { getStyles, labels } = useDataTableContext();
+  const { meta } = column.columnDef;
+
+  return (
+    <Tooltip disabled={resizing} label={labels.resizeColumn} openDelay={500}>
+      <div
+        // A pointer-only affordance, hidden from assistive tech on purpose: it takes no focus and
+        // answers no key, and the keyboard route to the same `columnSizing` entry is the columns
+        // panel's width field (docs/accessibility.md). Announcing an inoperable control would be
+        // worse than announcing nothing; the hint rides a hover Tooltip for the mouse, disabled
+        // mid-drag so it never chases the handle.
+        aria-hidden
+        data-ledger-no-drag
+        data-ledger-resizer
+        data-resizing={resizing || undefined}
+        onClick={event => event.stopPropagation()}
+        onDoubleClick={event => {
+          const main = event.currentTarget.closest<HTMLElement>(".ledger-main");
+
+          if (main) {
+            // The fit also asks whether the header reserves room for a filter control.
+            autosizeColumn(
+              table.setColumnSizing,
+              {
+                ...spec,
+                hasFilter: meta?.filter !== undefined,
+                truncate: meta?.truncate === true
+              },
+              main
+            );
+          }
+        }}
+        {...resize.getResizerProps(spec)}
+        {...getStyles("resizer")}
+      />
+    </Tooltip>
   );
 }
