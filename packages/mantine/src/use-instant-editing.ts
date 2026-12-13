@@ -264,17 +264,20 @@ function reconcileTargets(store: TargetStore, committed: CommittedTable): void {
   }
 }
 
-export function useInstantEditing<TData extends RowData>({
-  committed,
-  onEditCommit
-}: UseInstantEditingInput<TData>): LedgerInstantEditingController {
-  const targets = useRef<TargetStore>(new Map());
+/**
+ * The controller's `commit`: a change judged against the gate and the column's validation, handed
+ * to the application, and what it answered kept on the target in `targets`.
+ */
+function useInstantCommit<TData extends RowData>(
+  targets: { readonly current: TargetStore },
+  { committed, onEditCommit }: UseInstantEditingInput<TData>
+): LedgerInstantEditingController["commit"] {
   /**
    * One write, one token: only the request still standing for a target may act on it.
    */
   const tokenRef = useRef(0);
 
-  const commit = useEventCallback((rowId: string, columnId: string, value: unknown): boolean | Promise<boolean> => {
+  return useEventCallback((rowId: string, columnId: string, value: unknown): boolean | Promise<boolean> => {
     const store = targets.current;
     const row = committed.row(rowId);
 
@@ -351,6 +354,12 @@ export function useInstantEditing<TData extends RowData>({
       token
     }, result);
   });
+}
+
+export function useInstantEditing<TData extends RowData>(input: UseInstantEditingInput<TData>): LedgerInstantEditingController {
+  const { committed } = input;
+  const targets = useRef<TargetStore>(new Map());
+  const commit = useInstantCommit(targets, input);
 
   // Passive, not layout: nothing has to be keyed before a control can be used. No dependency
   // array, because what it watches is `enableEditing`, the column definitions and every target's
