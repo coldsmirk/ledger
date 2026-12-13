@@ -1,5 +1,6 @@
 // Sealed shared config (github.com/coldsmirk/canon): React rules on, `lib` for the strict
-// publishable package.json checks, plus the browser-floor layer over non-test package sources.
+// publishable package.json checks, plus ledger's own layers over non-test sources: the size of a
+// module and of a function in the published package, and the browser floor in every package.
 // CSS is linted separately by Stylelint (see stylelint.config.ts).
 import type { Linter } from "eslint";
 
@@ -10,8 +11,37 @@ import { BROWSER_FLOOR_CONFIG_PATH } from "./browser-floor";
 
 const BROWSER_SOURCE_FILES = ["packages/*/src/**/*.{ts,tsx}"];
 const BROWSER_SOURCE_IGNORES = ["packages/*/src/**/*.test.{ts,tsx}"];
+const PACKAGE_SOURCE_FILES = ["packages/mantine/src/**/*.{ts,tsx}"];
+const PACKAGE_SOURCE_IGNORES = ["packages/mantine/src/**/*.test.{ts,tsx}"];
 
-const ledgerBrowserFloorConfigs: readonly Linter.Config[] = [
+const ledgerConfigs: readonly Linter.Config[] = [
+  {
+    // A module holds one concern and a function takes one job: past these sizes either is cut
+    // along what it holds, never allowed away in a file or on a line.
+    name: "ledger/size",
+    files: PACKAGE_SOURCE_FILES,
+    ignores: PACKAGE_SOURCE_IGNORES,
+    rules: {
+      "max-lines": [
+        "error",
+        {
+          max: 800,
+          skipBlankLines: true,
+          skipComments: true
+        }
+      ],
+      "max-lines-per-function": [
+        "error",
+        {
+          max: 100,
+          skipBlankLines: true,
+          skipComments: true,
+          IIFEs: true
+        }
+      ],
+      "@eslint-community/eslint-comments/no-restricted-disable": ["error", "max-lines", "max-lines-per-function"]
+    }
+  },
   {
     name: "ledger/browser-floor-compat",
     files: BROWSER_SOURCE_FILES,
@@ -63,4 +93,4 @@ const ledgerBrowserFloorConfigs: readonly Linter.Config[] = [
   }
 ];
 
-export default defineEslintConfig({ type: "lib", react: true }, ...ledgerBrowserFloorConfigs);
+export default defineEslintConfig({ type: "lib", react: true }, ...ledgerConfigs);
