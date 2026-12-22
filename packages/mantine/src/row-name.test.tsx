@@ -189,6 +189,29 @@ describe("Space on the current row", () => {
     expect(selectedIds()).toEqual(["1", "2", "3"]);
   });
 
+  it("chooses one row at a time and never clears it, as its radio does not", () => {
+    render(
+      <DataTable
+        enableActiveRow
+        enableRowSelection
+        columns={columns}
+        data={trio}
+        enableMultiRowSelection={false}
+        getRowId={getRowId}
+      />,
+      { wrapper }
+    );
+
+    press("ArrowDown");
+    press(" ");
+    press(" ");
+    expect(selectedIds()).toEqual(["1"]);
+
+    press("ArrowDown");
+    press(" ");
+    expect(selectedIds()).toEqual(["2"]);
+  });
+
   it("is left to the browser on a row that cannot be selected", () => {
     render(<DataTable enableActiveRow columns={columns} data={trio} getRowId={getRowId} />, { wrapper });
 

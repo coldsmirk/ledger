@@ -193,8 +193,9 @@ function activateCurrent<TData extends RowData>(
 
 /**
  * Space selects or clears the current row, as a click on its box does, and Shift+Space covers the
- * range from the last toggle (WAI-ARIA APG, multi-select keyboard models). On a row that cannot be
- * selected the key is left to the browser, which scrolls.
+ * range from the last toggle (WAI-ARIA APG, multi-select keyboard models). Where one row is chosen
+ * at a time its box is a radio, which a second press never clears. On a row that cannot be selected
+ * the key is left to the browser, which scrolls.
  */
 function toggleCurrent<TData extends RowData>(
   event: ReactKeyboardEvent,
@@ -204,8 +205,10 @@ function toggleCurrent<TData extends RowData>(
   const row = cursor.currentIndex >= 0 ? cursor.rows[cursor.currentIndex] as Row<TData> : undefined;
 
   if (row?.getCanSelect() && selection) {
+    const checked = row.getCanMultiSelect() === false || !row.getIsSelected();
+
     event.preventDefault();
-    selection.toggle(row as Row<any>, !row.getIsSelected(), event.shiftKey);
+    selection.toggle(row as Row<any>, checked, event.shiftKey);
   }
 }
 
