@@ -108,7 +108,7 @@ describe("minimum target sizes (WCAG 2.5.8)", () => {
     expect(dragHandle.style.getPropertyValue("--ai-size")).toBe("calc(1.5rem * var(--mantine-scale))");
     expect(dragHandle.querySelector("svg")?.getAttribute("width")).toBe(glyph);
 
-    const expander = screen.getAllByLabelText("Expand row")[0] as HTMLElement;
+    const expander = screen.getByLabelText("Expand Alpha");
     expect(expander.style.getPropertyValue("--ai-size")).toBe("calc(1.5rem * var(--mantine-scale))");
     expect(expander.querySelector("svg")?.getAttribute("width")).toBe(glyph);
 
@@ -147,7 +147,7 @@ describe("minimum target sizes (WCAG 2.5.8)", () => {
       />,
       { wrapper }
     );
-    const groupToggle = screen.getByLabelText("Expand row");
+    const groupToggle = screen.getByLabelText("Expand Core");
     expect(groupToggle.style.getPropertyValue("--ai-size")).toBe("calc(1.5rem * var(--mantine-scale))");
     expect(groupToggle.querySelector("svg")?.getAttribute("width")).toBe("12");
   });

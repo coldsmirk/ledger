@@ -21,10 +21,12 @@ enableRowSelection={row => row.original.status !== "archived"}
 ## Semantics
 
 - **Multi-select** is the default. `enableMultiRowSelection={false}` switches to single-select — cells render a **radio** (one choice at a time is what a radio means), all rendered rows share one group name so the platform's arrow-key navigation applies, toggling a row replaces the previous selection, and the header control disappears (select-all is meaningless there). Under virtualization only the mounted window is in that group.
-- **Shift-click range** is TanStack v9's own `getToggleSelectedHandler()` behavior (`enableRowRangeSelection`, default `true`; opt out via `tableOptions`): an ordinary click sets the anchor, a Shift-click selects or deselects the contiguous range to the target in the current view order (after sorting/filtering). The range respects the selection predicate — disabled rows inside it are skipped.
+- **Shift-click range** is TanStack v9's own `getToggleSelectedHandler()` behavior (`enableRowRangeSelection`, default `true`; opt out via `tableOptions`): an ordinary click sets the anchor, a Shift-click selects or deselects the contiguous range to the target in the current view order (after sorting/filtering). The range respects the selection predicate — disabled rows inside it are skipped. It departs from the last box toggled only while that row stands as the toggle left it: after a selection cleared or replaced from outside the boxes, a Shift-click toggles its one row.
+- **Keyboard**: with `enableActiveRow`, `Space` selects or clears the current row as a click on its box does, and `Shift+Space` covers the range from the last toggle ([rows.md](rows.md#active-row)).
 - **Select-all scope**: the header checkbox covers the **current page** while pagination is active (`enablePagination` or `paginationMode: "server"`), and **all filtered rows** otherwise. It shows an indeterminate state while partially selected.
 - **Selection survives view changes**: because state is id-keyed, paging, sorting, and filtering never drop selected rows — a row selected on page 1 stays selected while you browse page 3. Render `DataTable.SelectionBar` so the running total stays visible.
 - Checkbox clicks stop propagation — selecting never triggers `onRowClick`.
+- **Each box is named by its row** — `labels.selectRow(row)`, the row by `getRowLabel`, else its leading cell, else `labels.rowLabel(index)` ([accessibility.md](accessibility.md)) — so a list of controls tells one from another. Give `getRowLabel` rather than drawing the box again to name it: the box, the Shift range and its anchor stay ledger's.
 
 ## Overriding the injected column
 
@@ -40,7 +42,7 @@ The selection column is an ordinary `ColumnDef`, so `selectionColumn` merges ove
       <Tooltip disabled={row.getCanSelect()} label="Archived rows cannot be selected">
         <span>
           <Checkbox
-            aria-label="Select row"
+            aria-label={`Select ${row.original.name}`}
             checked={row.getIsSelected()}
             disabled={!row.getCanSelect()}
             size="xs"

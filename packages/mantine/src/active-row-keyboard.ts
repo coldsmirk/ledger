@@ -5,11 +5,12 @@ import type { DisplaySnapshot } from "./display-snapshot";
 import type { LedgerMeta } from "./ledger-meta";
 import type { RowNaming } from "./row-name";
 import type { Row } from "./types";
-import type { LedgerExpansionController } from "./use-row-commands";
+import type { LedgerExpansionController, LedgerSelectionController } from "./use-row-commands";
 
 /**
  * The active row's keyboard (docs/rows.md#active-row): the body viewport is the focus stop, its
- * keys move, open, activate and edit the current row, and where the row comes to rest is spoken.
+ * keys move, select, open, activate and edit the current row, and where the row comes to rest is
+ * spoken.
  */
 import { useEffect, useRef } from "react";
 
@@ -21,6 +22,7 @@ import { useEventCallback } from "./utils";
 export interface ActiveRowKeyboardInput<TData extends RowData> {
   ledger: LedgerMeta<TData> | undefined;
   expansion: LedgerExpansionController | undefined;
+  selection: LedgerSelectionController | undefined;
   snapshot: DisplaySnapshot<TData>;
   isTree: boolean;
   rowNaming: RowNaming<TData>;
@@ -189,6 +191,24 @@ function activateCurrent<TData extends RowData>(
   }
 }
 
+/**
+ * Space selects or clears the current row, as a click on its box does, and Shift+Space covers the
+ * range from the last toggle (WAI-ARIA APG, multi-select keyboard models). On a row that cannot be
+ * selected the key is left to the browser, which scrolls.
+ */
+function toggleCurrent<TData extends RowData>(
+  event: ReactKeyboardEvent,
+  cursor: RowCursor<TData>,
+  selection: LedgerSelectionController | undefined
+): void {
+  const row = cursor.currentIndex >= 0 ? cursor.rows[cursor.currentIndex] as Row<TData> : undefined;
+
+  if (row?.getCanSelect() && selection) {
+    event.preventDefault();
+    selection.toggle(row as Row<any>, !row.getIsSelected(), event.shiftKey);
+  }
+}
+
 function moveByKey<TData extends RowData>(
   event: ReactKeyboardEvent,
   cursor: RowCursor<TData>,
@@ -245,6 +265,12 @@ function moveByKey<TData extends RowData>(
 
     case "Enter": {
       activateCurrent(event, cursor, input.onRowActivate);
+
+      break;
+    }
+
+    case " ": {
+      toggleCurrent(event, cursor, input.selection);
 
       break;
     }

@@ -18,7 +18,7 @@ export const zhCN: Required<DataTableLabels> = {
   lastPage: "最后一页",
 
   selectAllRows: "全选",
-  selectRow: "选择行",
+  selectRow: row => `选择“${row}”`,
   selectedCount: count => `已选 ${count} 项`,
   clearSelection: "清除选择",
 
@@ -30,8 +30,8 @@ export const zhCN: Required<DataTableLabels> = {
   currentRow: (row, index, count) => `${row}，第 ${index} 行，共 ${count} 行`,
   currentTreeRow: (row, level, posInSet, setSize) => `${row}，第 ${level} 级，第 ${posInSet} 项，共 ${setSize} 项`,
 
-  expandRow: "展开行",
-  collapseRow: "收起行",
+  expandRow: row => `展开“${row}”`,
+  collapseRow: row => `收起“${row}”`,
   expandAll: "展开全部",
   collapseAll: "收起全部",
 

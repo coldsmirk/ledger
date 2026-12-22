@@ -14,13 +14,19 @@ export interface DataTableLabels {
 
   /* Selection */
   selectAllRows: string;
-  selectRow: string;
+  /**
+   * Names a row's selection box by the row, as `reorderItem` names its grip.
+   */
+  selectRow: (row: string) => string;
   selectedCount: (count: number) => string;
   clearSelection: string;
 
   /* Expansion */
-  expandRow: string;
-  collapseRow: string;
+  /**
+   * Names a row's expander by the row; a group row by the value its rows share.
+   */
+  expandRow: (row: string) => string;
+  collapseRow: (row: string) => string;
   expandAll: string;
   collapseAll: string;
 
@@ -32,8 +38,8 @@ export interface DataTableLabels {
    */
   rows: string;
   /**
-   * Fallback label for a row in screen-reader announcements (active row and row reordering) when
-   * `getRowLabel` is not set and the leading data column holds no non-empty string or finite
+   * Fallback name for a row — in screen-reader announcements and in the names of its controls —
+   * when `getRowLabel` is not set and the leading data column holds no non-empty string or finite
    * number. `index` is 1-based in display order.
    */
   rowLabel: (index: number) => string;
@@ -213,7 +219,7 @@ export const defaultLabels: Required<DataTableLabels> = {
   lastPage: "Last page",
 
   selectAllRows: "Select all rows",
-  selectRow: "Select row",
+  selectRow: row => `Select ${row}`,
   selectedCount: count => `${count} selected`,
   clearSelection: "Clear selection",
 
@@ -225,8 +231,8 @@ export const defaultLabels: Required<DataTableLabels> = {
   currentRow: (row, index, count) => `${row}, row ${index} of ${count}`,
   currentTreeRow: (row, level, posInSet, setSize) => `${row}, level ${level}, ${posInSet} of ${setSize}`,
 
-  expandRow: "Expand row",
-  collapseRow: "Collapse row",
+  expandRow: row => `Expand ${row}`,
+  collapseRow: row => `Collapse ${row}`,
   expandAll: "Expand all rows",
   collapseAll: "Collapse all rows",
 

@@ -269,7 +269,7 @@ export function BodyContent<TData extends RowData>(props: BodyContentProps<TData
           renderFullWidthRow={presentation.renderFullWidthRow as TableBodyProps["renderFullWidthRow"]}
           reorderSource={reorder.enabled ? reorder.session.source : null}
           reorderTarget={reorder.enabled ? reorder.session.target : null}
-          rowNaming={reorder.enabled ? props.rowNaming : null}
+          rowNaming={props.rowNaming}
           skeletonRowCount={status.skeletonRowCount}
           table={props.table}
           viewportRef={body.viewportRef}

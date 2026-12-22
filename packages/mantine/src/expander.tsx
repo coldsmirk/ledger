@@ -8,8 +8,10 @@ import type { Row, TableInstance } from "./types";
  * affordance for trees. Clicks never reach `onRowClick`.
  */
 import { ActionIcon, Loader } from "@mantine/core";
+import { use } from "react";
 
 import { useDataTableContext } from "./context";
+import { RowNameContext } from "./row-name";
 import { SIZES } from "./size";
 
 export function ExpanderHeaderCell<TData extends RowData>({ table }: { table: TableInstance<TData> }) {
@@ -57,6 +59,7 @@ export function ExpanderCell<TData extends RowData>({
     expansion,
     size
   } = useDataTableContext();
+  const name = use(RowNameContext);
   const canExpand = row.getCanExpand();
 
   if (!canExpand) {
@@ -64,12 +67,13 @@ export function ExpanderCell<TData extends RowData>({
   }
 
   const expanded = row.getIsExpanded();
+  const label = expanded ? labels.collapseRow(name) : labels.expandRow(name);
 
   return (
     <ActionIcon
       aria-busy={loading || undefined}
       aria-expanded={expanded}
-      aria-label={loading ? labels.loading : expanded ? labels.collapseRow : labels.expandRow}
+      aria-label={loading ? labels.loading : label}
       data-expanded={expanded || undefined}
       data-loading={loading || undefined}
       size={SIZES[size].action}

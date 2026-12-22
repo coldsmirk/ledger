@@ -71,9 +71,9 @@ export interface TableBodyProps {
   reorderSource: RowReorderSource | null;
   reorderTarget: RowReorderTarget | null;
   /**
-   * What the rows are named by, for their drag handles — `null` while rows cannot be dragged.
+   * What the rows are named by.
    */
-  rowNaming: RowNaming<any> | null;
+  rowNaming: RowNaming<any>;
   renderFullWidthRow?: (row: Row<any>) => ReactNode | null | undefined;
   skeletonRowCount: number;
   onVirtualizerChange: (virtualizer: Virtualizer<HTMLDivElement, Element> | null) => void;
@@ -318,7 +318,7 @@ interface RowFrame {
   spanning: boolean;
   reorderSource: RowReorderSource | null;
   reorderTarget: RowReorderTarget | null;
-  rowNaming: RowNaming<any> | null;
+  rowNaming: RowNaming<any>;
   renderFullWidthRow: ((row: Row<any>) => ReactNode | null | undefined) | undefined;
   treePositions: Map<string, ResolvedTreeRowMeta> | null;
   renderVersion: object;
@@ -393,7 +393,7 @@ function renderDataRow(row: Row<any>, key: string, dataIndex: number, place: Row
       fullWidthContent={frame.renderFullWidthRow?.(row) ?? null}
       last={place.rowsBelow === 0}
       measureRef={place.measureRef}
-      name={rowNaming === null ? undefined : nameRow(row, place.rowsBefore + dataIndex, rowNaming)}
+      name={nameRow(row, place.rowsBefore + dataIndex, rowNaming)}
       pinKey={frame.pinKey}
       pinnedOffset={place.pinnedOffset}
       pinnedPosition={place.pinnedPosition}

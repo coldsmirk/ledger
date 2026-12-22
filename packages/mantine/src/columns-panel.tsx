@@ -49,7 +49,7 @@ import { DragInstructions, DragLiveRegion } from "./drag-announcer";
 import { SORTABLE_TRANSITION } from "./drag-preset";
 import { resolveIcons } from "./icons";
 import { resolveLabels } from "./labels";
-import { MIN_TARGET_SIZE } from "./size";
+import { DEFAULT_SIZE, MIN_TARGET_SIZE, SIZES } from "./size";
 
 export interface DataTableColumnsPanelProps<TData extends RowData> {
   table: TableInstance<TData>;
@@ -458,7 +458,8 @@ function ColumnsPanelItemContent<TData extends RowData>({
         flex={1}
         label={title}
         miw={0}
-        size="sm"
+        // The box of a table at its default size, as the panel's other controls are.
+        size={SIZES[DEFAULT_SIZE].control}
         wrapperProps={{ title }}
         onChange={event => column.toggleVisibility(event.currentTarget.checked)}
       />

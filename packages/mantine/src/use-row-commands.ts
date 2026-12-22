@@ -122,12 +122,29 @@ function snapshotRows<TData extends RowData>(table: TableInstance<TData>): RowSn
 }
 
 /**
- * The checkboxes' controller. `anchorId` is the Shift anchor: v9 keeps it on the core instance
+ * The last toggle a Shift range departs from: its row, and how the toggle left it.
+ */
+interface RangeAnchor {
+  rowId: string;
+  selected: boolean;
+}
+
+/**
+ * Whether the anchor's row still stands as its toggle left it.
+ */
+function standsAsLeft(selection: RowSelectionState, anchor: RangeAnchor): boolean {
+  const selected = selection[anchor.rowId] === true;
+
+  return selected === anchor.selected;
+}
+
+/**
+ * The checkboxes' controller. `anchorRef` is the Shift anchor: v9 keeps it on the core instance
  * (`_lastSelectedRowId`), which is the one object a discarded render also writes.
  */
 function selectionController(
   snapshot: RefObject<RowSnapshot>,
-  anchorId: RefObject<string | null>,
+  anchorRef: RefObject<RangeAnchor | null>,
   setRowSelection: SliceSetter<RowSelectionState>
 ): LedgerSelectionController {
   return {
@@ -142,33 +159,35 @@ function selectionController(
         return;
       }
 
-      const anchor = anchorId.current;
-      const anchorIndex = anchor === null ? -1 : displayOrder.findIndex(candidate => candidate.id === anchor);
+      const anchor = anchorRef.current;
+      const anchorIndex = anchor === null ? -1 : displayOrder.findIndex(candidate => candidate.id === anchor.rowId);
       const rowIndex = displayOrder.findIndex(candidate => candidate.id === row.id);
       const rangeRow = displayOrder[rowIndex];
 
       // Both endpoints must still be in the order on screen and both must accept company,
       // or the interaction falls back to an ordinary toggle — v9's own conditions.
-      const asRange
+      const from
         = range
           && rangeEnabled
           && anchorIndex !== -1
           && rowIndex !== -1
           && rangeRow !== undefined
           && rules.canMultiSelect(displayOrder[anchorIndex] as Row<any>)
-          && rules.canMultiSelect(row);
+          && rules.canMultiSelect(row)
+          ? anchor
+          : null;
 
-      if (asRange) {
-        setRowSelection(previous => nextRangeSelection(previous, displayOrder, {
-          anchorIndex,
-          rowIndex,
-          value: checked
-        }, rules));
-      } else {
-        setRowSelection(previous => nextRowSelection(previous, row, checked, rules));
-      }
+      // The anchor must also stand as its toggle left it: a selection cleared or replaced from
+      // outside the boxes has moved past that toggle.
+      setRowSelection(previous => from !== null && standsAsLeft(previous, from)
+        ? nextRangeSelection(previous, displayOrder, {
+            anchorIndex,
+            rowIndex,
+            value: checked
+          }, rules)
+        : nextRowSelection(previous, row, checked, rules));
 
-      anchorId.current = row.id;
+      anchorRef.current = { rowId: row.id, selected: checked };
     },
     toggleAll: (scope, value) => {
       const {
@@ -177,7 +196,7 @@ function selectionController(
         rowsById,
         rules
       } = snapshot.current;
-      anchorId.current = null;
+      anchorRef.current = null;
 
       setRowSelection(previous => scope === "page"
         ? nextPageSelection(previous, pageRows, value, rules)
@@ -220,13 +239,13 @@ export function useRowCommands<TData extends RowData>(
   setExpanded: SliceSetter<ExpandedState>
 ): readonly [LedgerSelectionController, LedgerExpansionController, CaptureRows<TData>] {
   const snapshot = useRef<RowSnapshot>(EMPTY);
-  const anchorId = useRef<string | null>(null);
+  const anchorRef = useRef<RangeAnchor | null>(null);
 
   const capture = useCallback<CaptureRows<TData>>(table => {
     snapshot.current = snapshotRows(table);
   }, []);
 
-  const selection = useMemo(() => selectionController(snapshot, anchorId, setRowSelection), [setRowSelection]);
+  const selection = useMemo(() => selectionController(snapshot, anchorRef, setRowSelection), [setRowSelection]);
   const expansion = useMemo(() => expansionController(snapshot, setExpanded), [setExpanded]);
 
   return [selection, expansion, capture] as const;

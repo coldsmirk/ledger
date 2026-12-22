@@ -17,7 +17,7 @@ import { DataCell, TREE_INDENT_PX } from "./data-cell";
 import { mergeElementProps, resolveElementProps } from "./element-props";
 import { endsTextSelection, isOwnEvent } from "./interactive";
 import { pinnedRowStyle } from "./pinning";
-import { RowNameContext } from "./row-drag-handle";
+import { RowNameContext } from "./row-name";
 import { windowRowCells, withFillerCell } from "./use-column-window";
 import { columnWidthVar } from "./utils";
 
@@ -50,9 +50,9 @@ interface DataRowProps {
   selected: boolean;
   active: boolean;
   /**
-   * The row's spoken name, which its drag handle is named by — set only while rows can be dragged.
+   * The row's spoken name (`row-name.ts`), which the controls in its cells are named by.
    */
-  name: string | undefined;
+  name: string;
   /**
    * The row can be the current row, and so be activated (`enableActiveRow`'s predicate).
    */

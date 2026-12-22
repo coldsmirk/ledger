@@ -13,8 +13,10 @@ import type { Row, TableInstance } from "./types";
  * last. The controller answers from the commit instead (`use-row-commands.ts`).
  */
 import { Checkbox, Radio } from "@mantine/core";
+import { use } from "react";
 
 import { useDataTableContext } from "./context";
+import { RowNameContext } from "./row-name";
 import { SIZES } from "./size";
 
 // The control's body carries ledger's class, which centres the box in the cell: Mantine's body is
@@ -69,6 +71,7 @@ export function SelectionCell<TData extends RowData>({ row }: { row: Row<TData> 
     size
   } = useDataTableContext();
   const selected = row.getIsSelected();
+  const label = labels.selectRow(use(RowNameContext));
 
   const select = (event: MouseEvent<HTMLInputElement>) => {
     event.stopPropagation();
@@ -85,7 +88,7 @@ export function SelectionCell<TData extends RowData>({ row }: { row: Row<TData> 
   if (row.getCanMultiSelect() === false) {
     return (
       <Radio
-        aria-label={labels.selectRow}
+        aria-label={label}
         checked={selected}
         classNames={CONTROL_CLASS_NAMES}
         disabled={!row.getCanSelect()}
@@ -99,7 +102,7 @@ export function SelectionCell<TData extends RowData>({ row }: { row: Row<TData> 
 
   return (
     <Checkbox
-      aria-label={labels.selectRow}
+      aria-label={label}
       checked={selected}
       classNames={CONTROL_CLASS_NAMES}
       disabled={!row.getCanSelect()}

@@ -10,16 +10,11 @@ import type { Row, TableInstance } from "./types";
  */
 import { useDraggable } from "@dnd-kit/react";
 import { ActionIcon, Tooltip } from "@mantine/core";
-import { createContext, use } from "react";
+import { use } from "react";
 
 import { useDataTableContext } from "./context";
+import { RowNameContext } from "./row-name";
 import { SIZES } from "./size";
-
-/**
- * The spoken name of the row a handle is drawn in (`row-name.ts`), handed down by the row.
- */
-export const RowNameContext = createContext<string | undefined>(undefined);
-RowNameContext.displayName = "@coldsmirk/ledger-mantine/RowNameContext";
 
 /**
  * The keys a lifted row's handle answers beside `Space`/`Enter`; an idle handle leaves them to
@@ -102,7 +97,7 @@ export function RowDragCell<TData extends RowData>({ row, table }: { row: Row<TD
       ref={ref}
       aria-describedby={orderable ? rowReorderInstructionsId : undefined}
       aria-disabled={!orderable || undefined}
-      aria-label={rowName === undefined ? undefined : labels.reorderItem(rowName)}
+      aria-label={labels.reorderItem(rowName)}
       aria-pressed={lifted || undefined}
       aria-roledescription={labels.dragRoleDescription}
       color="gray"

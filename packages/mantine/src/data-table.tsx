@@ -382,6 +382,7 @@ function useRowInteraction<TData extends RowData>(input: RowInteractionInput<TDa
   const keyboard = useActiveRowKeyboard({
     ledger,
     expansion: ledgerCommands(ledger)?.expansion,
+    selection: ledgerCommands(ledger)?.selection,
     snapshot: display.snapshot,
     isTree: Boolean(table.options.getSubRows),
     rowNaming,

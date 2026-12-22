@@ -8,7 +8,7 @@ import type { Cell, DataTableInstantEditRenderer } from "./types";
  */
 import { ActionIcon, Loader, Table as MantineTable } from "@mantine/core";
 import { flexRender } from "@tanstack/react-table";
-import { useLayoutEffect, useReducer } from "react";
+import { use, useLayoutEffect, useReducer } from "react";
 
 import { columnHeaderText, EXPANDER_COLUMN_ID, isInternalColumn, ROW_DRAG_COLUMN_ID, SELECTION_COLUMN_ID } from "./build-columns";
 import { canEditCell, CellEditor, RowCellEditor } from "./cell-editor";
@@ -17,6 +17,7 @@ import { cellValue, normalizeEdit } from "./edit-meta";
 import { mergeElementProps, resolveElementProps } from "./element-props";
 import { ExpanderCell } from "./expander";
 import { pinnedCellStyle, pinnedEdge } from "./pinning";
+import { RowNameContext } from "./row-name";
 import { SIZES } from "./size";
 import { syncTruncationTitle } from "./truncate";
 import { useEventCallback } from "./utils";
@@ -33,6 +34,7 @@ function GroupCell({ cell }: { cell: Cell<any, unknown> }) {
     expansion,
     size
   } = useDataTableContext();
+  const name = use(RowNameContext);
   const { row } = cell;
   const expandedGroup = row.getIsExpanded();
   const canExpandGroup = row.getCanExpand();
@@ -41,7 +43,7 @@ function GroupCell({ cell }: { cell: Cell<any, unknown> }) {
     <span data-group-cell>
       <ActionIcon
         aria-expanded={expandedGroup}
-        aria-label={expandedGroup ? labels.collapseRow : labels.expandRow}
+        aria-label={expandedGroup ? labels.collapseRow(name) : labels.expandRow(name)}
         data-expanded={expandedGroup || undefined}
         size={SIZES[size].action}
         variant="subtle"

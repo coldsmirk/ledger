@@ -51,7 +51,7 @@ Accepted by `useDataTable(options)` and, flattened, by `<DataTable …>` in suga
 | `data` | `TData[]` | Keep the identity stable per snapshot |
 | `columns` | `ColumnDef<TData, any>[]` | Raw TanStack defs; keep the identity stable |
 | `getRowId` | `(row, index, parent?) => string` | Stable ids — required in practice for selection/expansion/editing |
-| `getRowLabel` | `(row: Row<TData>) => string` | Human-readable row name for active-row and reorder announcements and the row's drag handle ([rows.md](rows.md#active-row)) |
+| `getRowLabel` | `(row: Row<TData>) => string` | Human-readable row name for active-row and reorder announcements and the names of the row's selection box, expander and drag handle ([rows.md](rows.md#active-row)) |
 | `defaultColumn` | `Partial<ColumnDef<TData, unknown>>` | TanStack's column defaults |
 
 ### Feature switches
