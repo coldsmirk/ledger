@@ -68,7 +68,7 @@ Resolution rules, in order:
 
 - A column's **minimum** is its declared `minSize`, raised to its measured header where it asks never to be narrower than it ([A header held whole](#a-header-held-whole)) — except under a user's resize, which only the declared bounds clamp.
 - A column with an **explicit width** — a user resize, else its fitted content width under [`meta.autosize`](#autosize), else its `size`, else `defaultColumn.size` — is fixed at that width, clamped to its minimum and its declared `maxSize`.
-- A column **without one is a grow column** with basis `minSize ?? 80`, raised to its minimum. Container surplus distributes **proportionally to the bases** (a `minSize: 200` text column grows over twice as fast as a `minSize: 80` tag column), floored to integer pixels with the remainder assigned in display order. Columns leave the active distribution set when they reach `maxSize`, and the remaining space is redistributed over columns that can still grow. When the container is too small, every grow column falls back to its basis and the table overflows into horizontal scroll — grow columns are never crushed below their basis. **Give each table's main text column no `size` (and a `minSize` matching its content) and width adaptivity falls out.**
+- A column **without one is a grow column** with basis `minSize ?? 80`, raised to its minimum. Container surplus distributes **proportionally to the bases** (a `minSize: 200` text column grows over twice as fast as a `minSize: 80` tag column), floored to integer pixels with the remainder assigned in display order. Columns leave the active distribution set when they reach `maxSize`, and the remaining space is redistributed over columns that can still grow. When the container is too small, every grow column falls back to its basis and the table overflows into horizontal scroll — grow columns are never crushed below their basis. **Give each table's main text column no `size` (and a `minSize` matching its content) and width adaptivity falls out.** A grow column under [`meta.growToContentFirst`](#growing-to-the-content-first) goes before the others: the surplus is its content's first.
 - With **no grow columns at all**, surplus distributes proportionally over every column — an all-`size` table still fills its viewport while any column can grow, keeping the declared ratios. A finite `maxSize` is a hard cap: if every column reaches one, the columns stop short of the viewport instead of falsifying the declared maximum, and the [filler](#the-filler) takes what they leave. The injected columns (selection, expander, drag handle) are fixed at the width the table's `size` gives them (46px at `sm`, [styling.md](styling.md#size)); an override that sets bounds of its own wins, bound by bound ([selection.md](selection.md#overriding-the-injected-column)).
 
 The engine re-resolves on container resize (ResizeObserver on the body viewport, measured before first paint) and on any sizing/visibility/order/pinning change. A zero-basis grow set shares surplus equally, so valid `minSize: 0` definitions never produce undefined geometry. The injected columns stay fixed at the size's width unless an override sets bounds of its own.
@@ -114,6 +114,32 @@ Fits are taken before the browser paints, all fitted columns in a single reflow,
 
 `meta.autosize` is per column. TanStack's `defaultColumn` merges definitions shallowly, so a `defaultColumn.meta` is replaced by any column's own `meta` and cannot serve as a table-wide default.
 
+### Growing to the content first
+
+Grow columns share the surplus by their bases, whatever they hold: beside a column of short names one of long names gets no more room, and is cut while the other stands half empty. `meta.growToContentFirst: true` gives the room to the content that lacks it, before anything else is shared:
+
+```tsx
+helper.accessor("customer", { header: "Customer", minSize: 96, meta: { truncate: true, growToContentFirst: true } });
+helper.accessor("branch", { header: "Branch", minSize: 96, meta: { truncate: true, growToContentFirst: true } });
+```
+
+**What the surplus does.** Every grow column stands at its basis. The surplus then goes, in this order:
+
+1. to the **typical content** of the columns under the key — all of it, but for the outliers of a `truncate` column, so that one long note does not take the room of every other column;
+2. to **all of their content**, the outliers too;
+3. to every grow column by its basis, as without the key.
+
+In the first two it is shared equally, each column leaving once it holds that much or reaches its `maxSize`. So none of their cells is cut, short of a `maxSize`, while their content fits the table; where it does not, those left cut are the ones that lie furthest from what the step they stand in would give them; and a grow column that does not ask waits for those that do. A column ends wider than its content where there is room to spare: the key says what comes first, not where the column stops. This is a CSS Grid track of `minmax(<minSize>, auto)`, whose growth limit is its content and which stretches past it only once every track has reached its own — run once for the typical content and once for all of it.
+
+**What its content is.** What [Autosize](#autosize) measures, by the same pass and retaken on the same changes: the header, the rendered cells and the footer, plus the slack. A viewport that changes its width shares the new width out with nothing measured again.
+
+**Where it has no say.** A column with a width of its own stands at it: one a user resized, one fitted under `meta.autosize`, one with a `size`. The two keys are for two kinds of content:
+
+| The column holds | Declare | Its width |
+| --- | --- | --- |
+| What must not be cut: a code, a figure, a badge | `meta.autosize` | Its content's, the table scrolling where they add up to more than there is |
+| Words, which an ellipsis may end | `minSize`, `meta.growToContentFirst` | From its `minSize` to its content as the room allows, and its share of the rest |
+
 ### A header held whole
 
 A column's width is the author's, or its content's under `meta.autosize`, and a header longer than that width is cut with an ellipsis like any other label. A column that must never cut its header — two headers that differ only at their ends, "Buying rate (cash)" and "Buying rate (transfer)", read alike once cut — says so, and the table says it for all of its columns:
@@ -126,7 +152,7 @@ helper.accessor("buying", { header: "Buying rate (cash)", size: 120, meta: { min
 <DataTable columnMinSizeFromHeader … />
 ```
 
-**What it holds.** The header measured exactly as [Autosize](#autosize) measures one — the label at its own width, the sort mark, the room the filter button's overlay takes, and the cell's padding, plus the same 8px of slack — and nothing of the body or the footer: the cells keep to the column's width and clip as they would. The header is the column's **minimum**: it raises the declared `minSize` and nothing else, so a `size` past it is kept, a grow column's basis starts from it (and its share of the surplus with it), and `maxSize` still caps it — a hard maximum outranks the header, as it outranks filling the viewport. A column under `meta.autosize` already holds its header and is not measured twice.
+**What it holds.** The header measured exactly as [Autosize](#autosize) measures one — the label at its own width, the sort mark, the room the filter button's overlay takes, and the cell's padding, plus the same 8px of slack — and nothing of the body or the footer: the cells keep to the column's width and clip as they would. The header is the column's **minimum**: it raises the declared `minSize` and nothing else, so a `size` past it is kept, a grow column's basis starts from it (and its share of the surplus with it), and `maxSize` still caps it — a hard maximum outranks the header, as it outranks filling the viewport. A column under `meta.autosize` already holds its header; one under `meta.growToContentFirst` is measured for both, its header the floor and its content what it grows to.
 
 **Where it yields.** A user's resize: a column dragged, double-clicked or given a width in the columns panel is at the user's width, which only the declared `minSize`/`maxSize` bound, and its header is not measured. A table drawn without its header (`withColumnHeaders={false}`) has none to hold.
 

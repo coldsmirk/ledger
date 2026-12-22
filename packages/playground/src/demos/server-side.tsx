@@ -196,20 +196,25 @@ type ServerSideCopy = typeof copy.en;
 
 /**
  * The people columns for a server page: filters whose options are declared, since a page holds
- * one slice of the rows, and sorting left off where the backend does not sort.
+ * one slice of the rows, sorting left off where the backend does not sort, and the names and the
+ * e-mails sharing the room by what each page of them needs.
  */
 function peopleColumns(t: ServerSideCopy, lang: Lang) {
   return [
     helper.accessor("name", {
       header: t.name,
-      minSize: 120,
-      meta: { filter: "text" }
+      minSize: 96,
+      meta: {
+        truncate: true,
+        growToContentFirst: true,
+        filter: "text"
+      }
     }),
     helper.accessor("email", {
       header: t.email,
-      minSize: 200,
+      minSize: 96,
       enableSorting: false,
-      meta: { truncate: true }
+      meta: { truncate: true, growToContentFirst: true }
     }),
     helper.accessor("role", {
       header: t.role,

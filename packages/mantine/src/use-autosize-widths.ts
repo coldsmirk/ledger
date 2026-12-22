@@ -1,17 +1,19 @@
 import type { ColumnSizingState, RowData } from "@tanstack/react-table";
 import type { RefObject } from "react";
 
-import type { AutosizeTarget } from "./column-autosize";
+import type { AutosizeTarget, ContentWidths, MeasuredColumn } from "./column-autosize";
 import type { Column, Row } from "./types";
 
 /**
  * The widths ledger measures and keeps measured (docs/sizing.md#autosize), for the width engine:
  * - **fits** — `meta.autosize`: each such column fitted to its rendered content, a width that
  * ranks between a user's resize and the author's `size`;
+ * - **content widths** — `meta.growToContentFirst`: what each such column's rendered content needs,
+ * its typical cells and then all of them, which it grows to before it shares in the rest
+ * (docs/sizing.md#growing-to-the-content-first);
  * - **header widths** — `meta.minSizeFromHeader`, or the table's `columnMinSizeFromHeader`: each
  * such column's header measured whole, a floor under the column's width
- * (docs/sizing.md#a-header-held-whole). A column fitted by `autosize` holds its header already
- * and is not measured twice.
+ * (docs/sizing.md#a-header-held-whole). A column fitted by `autosize` holds its header already.
  *
  * When a fit is taken, and what it may do:
  * - **A new view refits.** Different rows (a new page, a filter, a sort — anything that changes the
@@ -42,7 +44,9 @@ import { useEventCallback } from "./utils";
  */
 const SCROLL_SETTLE_MS = 150;
 
-const NO_WIDTHS: Readonly<Record<string, number>> = {};
+type MeasuredWidths = Readonly<Record<string, MeasuredColumn>>;
+
+const NO_WIDTHS: MeasuredWidths = {};
 
 type FitMode = "refit" | "widen";
 
@@ -51,6 +55,10 @@ export interface AutosizeWidths {
    * The fitted width of each `meta.autosize` column that has been measured.
    */
   fits: Readonly<Record<string, number>>;
+  /**
+   * What the content of each `meta.growToContentFirst` column that has been measured needs.
+   */
+  contentWidths: Readonly<Record<string, ContentWidths>>;
   /**
    * The measured header of each column that asks never to be narrower than it.
    */
@@ -93,14 +101,32 @@ export interface AutosizeWidthsInput<TData extends RowData> {
 }
 
 /**
- * What each column has measured: its content under `meta.autosize`, else its header where it asks
- * never to be narrower than it — nothing for an injected column or one a user resized.
+ * A column to measure, with what its widths are to the width engine.
+ */
+interface WidthTarget extends AutosizeTarget {
+  /**
+   * Its content's width is its own: `meta.autosize`.
+   */
+  fitted: boolean;
+  /**
+   * Its content's width is what it grows to first: `meta.growToContentFirst`.
+   */
+  growsToContent: boolean;
+  /**
+   * Its header is a floor under its width: `meta.minSizeFromHeader`, else the table's default. A
+   * fitted column holds its header already.
+   */
+  holdsHeader: boolean;
+}
+
+/**
+ * The columns that ask to be measured — never an injected column or one a user resized.
  */
 function autosizeTargets<TData extends RowData>(
   columns: ReadonlyArray<Column<TData, unknown>>,
   columnSizing: ColumnSizingState,
   minSizeFromHeader: boolean
-): AutosizeTarget[] {
+): WidthTarget[] {
   return columns.flatMap(column => {
     const { meta } = column.columnDef;
 
@@ -108,69 +134,108 @@ function autosizeTargets<TData extends RowData>(
       return [];
     }
 
-    const extent = meta?.autosize === true
-      ? "content"
-      : (meta?.minSizeFromHeader ?? minSizeFromHeader) ? "header" : undefined;
+    const fitted = meta?.autosize === true;
+    const growsToContent = !fitted && meta?.growToContentFirst === true;
+    const holdsHeader = !fitted && (meta?.minSizeFromHeader ?? minSizeFromHeader);
 
-    return extent === undefined
-      ? []
-      : [
+    return fitted || growsToContent || holdsHeader
+      ? [
           {
             columnId: column.id,
-            extent,
+            extent: fitted || growsToContent ? "content" : "header",
             hasFilter: meta?.filter !== undefined,
-            truncate: meta?.truncate === true
+            truncate: meta?.truncate === true,
+            fitted,
+            growsToContent,
+            holdsHeader
           }
-        ];
+        ]
+      : [];
   });
 }
 
 /**
- * The measured widths, told apart by what each target measured.
+ * The measured widths, told apart by what each is to the width engine.
  */
-function byExtent(widths: Readonly<Record<string, number>>, targets: readonly AutosizeTarget[]): AutosizeWidths {
+function byUse(widths: MeasuredWidths, targets: readonly WidthTarget[]): AutosizeWidths {
   const fits: Record<string, number> = {};
+  const contentWidths: Record<string, ContentWidths> = {};
   const headerWidths: Record<string, number> = {};
 
-  for (const { columnId, extent } of targets) {
-    const width = widths[columnId];
+  for (const {
+    columnId,
+    fitted,
+    growsToContent,
+    holdsHeader
+  } of targets) {
+    const { content, header } = widths[columnId] ?? {};
 
-    if (width !== undefined) {
-      (extent === "content" ? fits : headerWidths)[columnId] = width;
+    if (content !== undefined && fitted) {
+      fits[columnId] = content.typical;
+    }
+
+    if (content !== undefined && growsToContent) {
+      contentWidths[columnId] = content;
+    }
+
+    if (header !== undefined && holdsHeader) {
+      headerWidths[columnId] = header;
     }
   }
 
-  return { fits, headerWidths };
+  return {
+    fits,
+    contentWidths,
+    headerWidths
+  };
 }
 
 function sameIds(previous: readonly string[], next: readonly string[]): boolean {
   return previous.length === next.length && previous.every((id, index) => id === next[index]);
 }
 
+function mergeHeader(held: number | undefined, fresh: number | undefined, mode: FitMode): number | undefined {
+  return held === undefined || fresh === undefined || mode === "refit" ? fresh ?? held : Math.max(held, fresh);
+}
+
+function mergeContent(held: ContentWidths | undefined, fresh: ContentWidths | undefined, mode: FitMode): ContentWidths | undefined {
+  return held === undefined || fresh === undefined || mode === "refit"
+    ? fresh ?? held
+    : { typical: Math.max(held.typical, fresh.typical), widest: Math.max(held.widest, fresh.widest) };
+}
+
+function sameWidths(previous: MeasuredColumn | undefined, next: MeasuredColumn | undefined): boolean {
+  return previous?.header === next?.header
+    && previous?.content?.typical === next?.content?.typical
+    && previous?.content?.widest === next?.content?.widest;
+}
+
 /**
- * The fits after a pass: a column measured takes its new width (in `widen` mode, only if wider), a
- * column with nothing rendered keeps the width it had, a column no longer fitted drops out.
+ * The widths after a pass: a column measured takes its new widths (in `widen` mode, only if wider),
+ * a column with nothing rendered keeps the widths it had, a column no longer measured drops out.
  */
 function mergeWidths(
-  previous: Readonly<Record<string, number>>,
-  measured: ReadonlyMap<string, number>,
+  previous: MeasuredWidths,
+  measured: ReadonlyMap<string, MeasuredColumn>,
   targets: readonly AutosizeTarget[],
   mode: FitMode
-): Readonly<Record<string, number>> {
-  const next: Record<string, number> = {};
+): MeasuredWidths {
+  const next: Record<string, MeasuredColumn> = {};
 
   for (const { columnId } of targets) {
     const fresh = measured.get(columnId);
     const held = previous[columnId];
-    const width = fresh === undefined || held === undefined ? fresh ?? held : mode === "widen" ? Math.max(held, fresh) : fresh;
 
-    if (width !== undefined) {
-      next[columnId] = width;
+    if (fresh !== undefined || held !== undefined) {
+      next[columnId] = {
+        header: mergeHeader(held?.header, fresh?.header, mode),
+        content: mergeContent(held?.content, fresh?.content, mode)
+      };
     }
   }
 
   const keys = Object.keys(next);
-  const unchanged = keys.length === Object.keys(previous).length && keys.every(key => previous[key] === next[key]);
+  const unchanged = keys.length === Object.keys(previous).length && keys.every(key => sameWidths(previous[key], next[key]));
 
   return unchanged ? previous : next;
 }
@@ -205,7 +270,7 @@ interface FitsBetweenRenders {
   main: HTMLElement | null;
   viewport: HTMLElement | null;
   virtualized: boolean;
-  widths: Readonly<Record<string, number>>;
+  widths: MeasuredWidths;
   /**
    * A fit was due while the table had no layout.
    */
@@ -350,5 +415,5 @@ export function useAutosizeWidths<TData extends RowData>({
   });
 
   // eslint-disable-next-line @eslint-react/exhaustive-deps -- `signature` encodes `targets`, whose array is new each render
-  return useMemo(() => byExtent(widths, targets), [widths, signature]);
+  return useMemo(() => byUse(widths, targets), [widths, signature]);
 }

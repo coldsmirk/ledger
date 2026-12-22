@@ -1,5 +1,6 @@
 import type { RowData } from "@tanstack/react-table";
 
+import type { ContentWidths } from "./column-autosize";
 import type { Column, TableInstance } from "./types";
 import type { AutosizeWidths } from "./use-autosize-widths";
 
@@ -15,10 +16,12 @@ import type { AutosizeWidths } from "./use-autosize-widths";
  * - a column with an explicit width (user-resized `columnSizing` entry, else its fitted content
  * width under `meta.autosize`, else the author's `size`, else `defaultColumn.size`) is fixed at
  * that width, clamped to its minimum and its declared max;
- * - a column without one is a grow column with basis `minSize ?? 80`; container surplus is
- * distributed proportionally to the bases (integer floor, remainder in display order), capped
- * by maxSize; when the container is too small every grow column falls back to its basis and the
- * table overflows into horizontal scroll;
+ * - a column without one is a grow column with basis `minSize ?? 80`; container surplus goes first
+ * to the grow columns that ask for their content (`meta.growToContentFirst`), in equal shares until
+ * each holds its typical cells, then until each holds all of them, and what is left is distributed
+ * over every grow column proportionally to the bases (integer floor, remainder in display order),
+ * capped by maxSize; when the container is too small every grow column falls back to its basis and
+ * the table overflows into horizontal scroll;
  * - with no grow columns at all, surplus distributes proportionally over every column up to each
  * maxSize. Hard maximums win over filling the viewport: what no column may take is the filler,
  * an empty col between the scrolling columns and the end-pinned ones that every row carries a
@@ -44,6 +47,11 @@ export interface ColumnWidthSpec {
    * been measured (`use-autosize-widths.ts`).
    */
   fit: number | undefined;
+  /**
+   * What the column's rendered content needs, for a grow column that grows to it before it shares
+   * in the rest (`meta.growToContentFirst`).
+   */
+  contentWidths: ContentWidths | undefined;
   /**
    * The column's measured header, for a column that asks never to be narrower than it
    * (`meta.minSizeFromHeader`): a floor under every width but a user's resize.
@@ -106,15 +114,15 @@ interface SurplusRecipient {
 }
 
 /**
- * Weighted water-filling over integer pixels. Columns that hit maxSize leave the active set and
- * the remaining space is redistributed over columns that can still grow. If every column reaches
- * its cap, maxSize wins and the table intentionally stops short of the viewport.
+ * Weighted water-filling over integer pixels. Recipients that hit their max leave the active set and
+ * the remaining space is redistributed over those that can still grow. Answers what none of them
+ * could take: every one stands at its max then.
  */
 function distributeSurplus(
   byId: Record<string, number>,
   recipients: SurplusRecipient[],
   surplus: number
-): void {
+): number {
   let remaining = surplus;
 
   while (remaining > 0) {
@@ -123,7 +131,7 @@ function distributeSurplus(
     );
 
     if (active.length === 0) {
-      return;
+      return remaining;
     }
 
     const positiveWeightTotal = active.reduce(
@@ -150,30 +158,19 @@ function distributeSurplus(
 
     remaining -= distributed;
 
-    if (remaining === 0) {
-      return;
-    }
-
     // Every proportional share rounded to zero. Hand the integer remainder out in display order;
-    // this preserves the engine's established "remainder to the first columns" determinism.
+    // this preserves the engine's established "remainder to the first columns" determinism. There
+    // are fewer pixels left than active columns, else a share would have come to one.
     if (distributed === 0) {
-      for (const recipient of active) {
-        const current = byId[recipient.id]!;
-        const capacity = recipient.max === undefined
-          ? Infinity
-          : recipient.max - current;
-
-        if (capacity > 0) {
-          byId[recipient.id] = current + 1;
-          remaining -= 1;
-        }
-
-        if (remaining === 0) {
-          return;
-        }
+      for (const recipient of active.slice(0, remaining)) {
+        byId[recipient.id]! += 1;
       }
+
+      return 0;
     }
   }
+
+  return 0;
 }
 
 export function resolveColumnWidths(
@@ -183,6 +180,8 @@ export function resolveColumnWidths(
 ): ColumnWidths {
   const byId: Record<string, number> = {};
   const growColumns: SurplusRecipient[] = [];
+  const typicalContents: SurplusRecipient[] = [];
+  const widestContents: SurplusRecipient[] = [];
 
   for (const column of columns) {
     const resized = finiteNumber(columnSizing[column.id]);
@@ -191,12 +190,28 @@ export function resolveColumnWidths(
 
     if (sized === undefined) {
       const basis = clampWidth(column.minSize ?? DEFAULT_FLEX_BASIS, minSize, column.maxSize);
+      const max = normalizedBound(column.maxSize);
       byId[column.id] = basis;
       growColumns.push({
         id: column.id,
         weight: basis,
-        max: normalizedBound(column.maxSize)
+        max
       });
+
+      if (column.contentWidths !== undefined) {
+        const { typical, widest } = column.contentWidths;
+
+        typicalContents.push({
+          id: column.id,
+          weight: 1,
+          max: Math.min(typical, max ?? Infinity)
+        });
+        widestContents.push({
+          id: column.id,
+          weight: 1,
+          max: Math.min(widest, max ?? Infinity)
+        });
+      }
     } else {
       byId[column.id] = clampWidth(sized, minSize, column.maxSize);
     }
@@ -217,7 +232,13 @@ export function resolveColumnWidths(
           };
         });
 
-    distributeSurplus(byId, recipients, surplus);
+    // CSS Grid's rule for a `minmax(<minSize>, auto)` track (Level 2, §12.6), content before anything
+    // else: the room is shared equally until each reaches its growth limit. The typical cells of all go
+    // before the outliers of any, so that one long note does not take the room of every other column.
+    const pastTypical = distributeSurplus(byId, typicalContents, surplus);
+    const pastContent = distributeSurplus(byId, widestContents, pastTypical);
+
+    distributeSurplus(byId, recipients, pastContent);
   }
 
   const total = columns.reduce((sum, column) => sum + (byId[column.id] ?? 0), 0);
@@ -266,8 +287,9 @@ export interface ColumnWidthsInput<TData extends RowData> {
    */
   injectedWidth: number;
   /**
-   * The measured widths (`use-autosize-widths.ts`): the `meta.autosize` columns' fits, and the
-   * headers of the columns that ask never to be narrower than them.
+   * The measured widths (`use-autosize-widths.ts`): the `meta.autosize` columns' fits, the content
+   * the `meta.growToContentFirst` columns grow to, and the headers of the columns that ask never to be
+   * narrower than them.
    */
   autosizeWidths: AutosizeWidths;
 }
@@ -331,6 +353,7 @@ export function useColumnWidths<TData extends RowData>(
           return {
             id: column.id,
             fit: undefined,
+            contentWidths: undefined,
             headerWidth: undefined,
             size: raw?.size ?? injectedWidth,
             minSize: raw?.minSize ?? injectedWidth,
@@ -341,6 +364,7 @@ export function useColumnWidths<TData extends RowData>(
         return {
           id: column.id,
           fit: autosizeWidths.fits[column.id],
+          contentWidths: autosizeWidths.contentWidths[column.id],
           headerWidth: autosizeWidths.headerWidths[column.id],
           size: raw ? raw.size ?? defaultColumn?.size : column.columnDef.size,
           minSize: raw ? raw.minSize ?? defaultColumn?.minSize : column.columnDef.minSize,

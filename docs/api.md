@@ -193,6 +193,8 @@ interface ColumnMeta<TData, TValue> {
   align?: "start" | "center" | "end";
   truncate?: boolean;
   autosize?: boolean;               // fit to the rendered content, kept fitted (sizing.md#autosize)
+  growToContentFirst?: boolean;     // a grow column's room goes to its content first
+                                    // (sizing.md#growing-to-the-content-first)
   minSizeFromHeader?: boolean;      // never narrower than the header; overrides the table's
                                     // columnMinSizeFromHeader (sizing.md#a-header-held-whole)
   filter?: DataTableFilterVariant | DataTableFilterConfig

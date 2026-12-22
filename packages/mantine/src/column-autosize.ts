@@ -5,9 +5,9 @@ import type { ResizerSpec } from "./use-column-resize";
 /**
  * Fitting columns to their rendered content (docs/sizing.md#autosize) — one measurement behind
  * each of its uses: the resizer's double-click, which writes the fit as a `columnSizing` entry,
- * `meta.autosize`, which keeps a column fitted as its content changes, and
- * `meta.minSizeFromHeader`, which keeps a column at least as wide as its header
- * (`use-autosize-widths.ts`).
+ * `meta.autosize`, which keeps a column fitted as its content changes, `meta.growToContentFirst`, whose
+ * column grows to its content before it shares in the rest, and `meta.minSizeFromHeader`, which
+ * keeps a column at least as wide as its header (`use-autosize-widths.ts`).
  *
  * What is measured is what the column has to hold: the header cell, every RENDERED body cell —
  * under virtualization that is the current window, the industry contract for autosize (unrendered
@@ -125,6 +125,35 @@ function headerCellWidth(th: HTMLElement, hasFilter: boolean): number {
     + (hasFilter ? HEADER_ACTIONS_ALLOWANCE_PX : 0);
 }
 
+/**
+ * What a column's rendered content needs: its header, its body cells and its footer together.
+ */
+export interface ContentWidths {
+  /**
+   * With the outliers of a column that truncates left out.
+   */
+  typical: number;
+  /**
+   * With every cell held.
+   */
+  widest: number;
+}
+
+/**
+ * What a pass measured of a column, slack included, in integer pixels — before the column's own
+ * `minSize`/`maxSize`, which are the caller's to apply.
+ */
+export interface MeasuredColumn {
+  /**
+   * The header alone, where the table draws one.
+   */
+  header: number | undefined;
+  /**
+   * The whole of it, for a `content` target.
+   */
+  content: ContentWidths | undefined;
+}
+
 interface MeasuredCells {
   target: AutosizeTarget;
   header: HTMLElement | undefined;
@@ -137,12 +166,15 @@ function contentCells(main: HTMLElement, region: string, selector: string): HTML
     .filter(cell => cell.colSpan <= 1 && !Object.hasOwn(cell.dataset, "editing"));
 }
 
+function withSlack(width: number): number {
+  return Math.round(width) + AUTOSIZE_SLACK_PX;
+}
+
 /**
- * The width each target's rendered extent needs, slack included, in integer pixels — before the
- * column's own `minSize`/`maxSize`, which are the caller's to apply. A column with nothing rendered
- * (one a column window left out) has no entry.
+ * The widths each target's rendered extent needs. A column with nothing rendered (one a column
+ * window left out) has no entry.
  */
-export function measureColumnWidths(main: HTMLElement, targets: readonly AutosizeTarget[]): Map<string, number> {
+export function measureColumnWidths(main: HTMLElement, targets: readonly AutosizeTarget[]): Map<string, MeasuredColumn> {
   const columns: MeasuredCells[] = targets.map(target => {
     const selector = `[data-ledger-column-id="${CSS.escape(target.columnId)}"]`;
     const withContent = target.extent === "content";
@@ -180,28 +212,36 @@ export function measureColumnWidths(main: HTMLElement, targets: readonly Autosiz
     cell.style.width = "max-content";
   }
 
-  const widths = new Map<string, number>();
+  const widths = new Map<string, MeasuredColumn>();
 
   for (const {
     target,
-    header,
+    header: headerCell,
     body,
     footer
   } of columns) {
-    if (!header && body.length === 0 && footer.length === 0) {
+    if (!headerCell && body.length === 0 && footer.length === 0) {
       continue;
     }
 
-    const bodyWidths = body.map(cell => cell.scrollWidth);
+    const header = headerCell && withSlack(headerCellWidth(headerCell, target.hasFilter));
+
+    if (target.extent === "header") {
+      widths.set(target.columnId, { header, content: undefined });
+
+      continue;
+    }
+
+    const bodyWidths = body.map(cell => withSlack(cell.scrollWidth));
     // The header and the footer are one cell each, never a crowd to find outliers in: a fit that
     // clips either is no fit.
-    const content = Math.max(
-      header ? headerCellWidth(header, target.hasFilter) : 0,
-      ...footer.map(cell => cell.scrollWidth),
-      target.truncate ? fencedMax(bodyWidths) : Math.max(0, ...bodyWidths)
-    );
+    const held = Math.max(header ?? 0, ...footer.map(cell => withSlack(cell.scrollWidth)));
+    const widest = Math.max(held, ...bodyWidths);
 
-    widths.set(target.columnId, Math.round(content) + AUTOSIZE_SLACK_PX);
+    widths.set(target.columnId, {
+      header,
+      content: { typical: target.truncate ? Math.max(held, fencedMax(bodyWidths)) : widest, widest }
+    });
   }
 
   for (const [index, cell] of cells.entries()) {
@@ -231,7 +271,7 @@ export function autosizeColumn(
   }: AutosizeSpec,
   main: HTMLElement
 ): void {
-  const fitted = measureColumnWidths(main, [{ ...target, extent: "content" }]).get(target.columnId);
+  const fitted = measureColumnWidths(main, [{ ...target, extent: "content" }]).get(target.columnId)?.content?.typical;
 
   if (fitted === undefined) {
     return;

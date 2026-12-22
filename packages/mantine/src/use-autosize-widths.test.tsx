@@ -93,8 +93,12 @@ function translated(statuses: Record<string, string>) {
   );
 }
 
+function columnWidth(container: HTMLElement, columnId: string): string {
+  return container.querySelector<HTMLElement>(":scope .ledger-root")!.style.getPropertyValue(`--ledger-col-width-${columnId}`);
+}
+
 function statusWidth(container: HTMLElement): string {
-  return container.querySelector<HTMLElement>(":scope .ledger-root")!.style.getPropertyValue("--ledger-col-width-status");
+  return columnWidth(container, "status");
 }
 
 describe("meta.autosize", () => {
@@ -168,6 +172,164 @@ describe("meta.autosize", () => {
   });
 });
 
+interface Account {
+  id: string;
+  customer: string;
+  branch: string;
+}
+
+/**
+ * An account of each of `customers`, all of one branch.
+ */
+function accounts(...customers: string[]): Account[] {
+  return customers.map(customer => {
+    return {
+      id: customer,
+      customer,
+      branch: "Main"
+    };
+  });
+}
+
+const SHIPPING = accounts("Northern Harbour Shipping");
+
+function accountColumns(meta: ColumnDef<Account, any>["meta"]): Array<ColumnDef<Account, any>> {
+  return ["customer", "branch"].map(key => {
+    return {
+      accessorKey: key,
+      header: key === "customer" ? "Customer" : "Branch",
+      minSize: 60,
+      enableSorting: false,
+      meta
+    };
+  });
+}
+
+const GROWING = accountColumns({ growToContentFirst: true });
+
+function accountTable(columns: Array<ColumnDef<Account, any>>, data: Account[]) {
+  return <DataTable columns={columns} data={data} getRowId={row => row.id} />;
+}
+
+/**
+ * The width of the table's viewport, which jsdom gives none.
+ */
+function inViewport(width: number) {
+  vi.spyOn(Element.prototype, "clientWidth", "get").mockReturnValue(width);
+}
+
+/**
+ * The customer's and the branch's widths.
+ */
+function accountWidths(container: HTMLElement): readonly string[] {
+  return [columnWidth(container, "customer"), columnWidth(container, "branch")];
+}
+
+/**
+ * The customer's and the branch's widths as the table is first drawn in a viewport `width` wide.
+ */
+function drawnWidths(width: number, columns: Array<ColumnDef<Account, any>>, data = SHIPPING): readonly string[] {
+  inViewport(width);
+
+  return accountWidths(render(accountTable(columns, data), { wrapper }).container);
+}
+
+describe("meta.growToContentFirst", () => {
+  it("gives the room to the content that lacks it, where grow columns share alike without it", () => {
+    // "Northern Harbour Shipping" needs 258, "Branch" 68: they fit in 360, the 34 left shared alike.
+    expect(drawnWidths(360, GROWING)).toEqual(["275px", "85px"]);
+    expect(drawnWidths(360, accountColumns({}))).toEqual(["180px", "180px"]);
+  });
+
+  it("yields where the room runs short, and no further than a header held whole", () => {
+    expect(drawnWidths(200, GROWING)).toEqual(["132px", "68px"]);
+    // The headers need 88 and 68, which is all the room there is and more.
+    expect(drawnWidths(120, accountColumns({ growToContentFirst: true, minSizeFromHeader: true }))).toEqual(["88px", "68px"]);
+  });
+
+  it("holds what is typical of a column that truncates before the one name that stands out", () => {
+    const data = [...accounts("Harbour A", "Harbour B", "Harbour C", "Harbour D"), ...SHIPPING];
+
+    // Typical, 98 beside the branch's 68; the 14 left go to the long name, and leave it cut.
+    expect(drawnWidths(180, accountColumns({ growToContentFirst: true, truncate: true }), data)).toEqual(["112px", "68px"]);
+  });
+
+  it("holds the names of one column before the one long branch of another", () => {
+    const data = ["1", "2", "3", "4", "5"].map(id => {
+      return {
+        id,
+        customer: "Northern Harbour Shipping",
+        branch: id === "5" ? "Main Street, second floor" : "Main"
+      };
+    });
+
+    // The names whole at 258, "Branch" at 68; the 34 left go to the long branch, and leave it cut.
+    expect(drawnWidths(360, accountColumns({ growToContentFirst: true, truncate: true }), data)).toEqual(["258px", "102px"]);
+  });
+
+  it("follows the name that stands out as it follows the typical ones", () => {
+    inViewport(400);
+
+    const columns = accountColumns({ growToContentFirst: true, truncate: true });
+    const page = accounts("Harbour A", "Harbour B", "Harbour C", "Harbour D");
+    const { container, rerender } = render(accountTable(columns, page), { wrapper });
+
+    expect(accountWidths(container)).toEqual(["215px", "185px"]);
+
+    rerender(accountTable(columns, [...page, ...SHIPPING]));
+    expect(accountWidths(container)).toEqual(["295px", "105px"]);
+
+    // The same rows, the long name shortened: a poll moves nothing.
+    const shortened = SHIPPING.map(account => {
+      return { ...account, customer: "Harbour E" };
+    });
+
+    rerender(accountTable(columns, [...page, ...shortened]));
+    expect(accountWidths(container)).toEqual(["295px", "105px"]);
+  });
+
+  it("follows a new page both ways, and the same rows only wider", () => {
+    inViewport(200);
+
+    const { container, rerender } = render(accountTable(GROWING, accounts("Harbour")), { wrapper });
+
+    // 88 and 68, the 44 left shared alike.
+    expect(accountWidths(container)).toEqual(["110px", "90px"]);
+
+    rerender(accountTable(GROWING, SHIPPING));
+    expect(accountWidths(container)).toEqual(["132px", "68px"]);
+
+    rerender(accountTable(GROWING, SHIPPING.map(account => {
+      return { ...account, customer: "Harbour" };
+    })));
+    expect(accountWidths(container)).toEqual(["132px", "68px"]);
+
+    rerender(accountTable(GROWING, accounts("Harbour")));
+    expect(accountWidths(container)).toEqual(["110px", "90px"]);
+  });
+
+  it("has no say in a column fitted to its content", () => {
+    expect(drawnWidths(200, accountColumns({ autosize: true, growToContentFirst: true }))).toEqual(["258px", "68px"]);
+  });
+
+  it("shares a new width of the viewport out with nothing measured again", () => {
+    inViewport(200);
+
+    const { container } = render(accountTable(GROWING, SHIPPING), { wrapper });
+
+    // What the cells would say of themselves now is not asked: only the viewport is.
+    characterWidth = 20;
+    inViewport(360);
+    act(() => {
+      for (const observe of observers) {
+        observe();
+      }
+    });
+
+    expect(accountWidths(container)).toEqual(["275px", "85px"]);
+  });
+});
+
 interface Rate {
   id: string;
   buying: string;
@@ -197,10 +359,6 @@ const rates: Rate[] = [
     selling: "7.1"
   }
 ];
-
-function columnWidth(container: HTMLElement, columnId: string): string {
-  return container.querySelector<HTMLElement>(":scope .ledger-root")!.style.getPropertyValue(`--ledger-col-width-${columnId}`);
-}
 
 describe("meta.minSizeFromHeader", () => {
   it("holds the column at its header, whatever its cells hold", () => {

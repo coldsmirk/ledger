@@ -57,12 +57,12 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `row-drag-ghost.ts` | The pointer drag's row ghost: the lifted row's DOM snapshot, moved by transform writes alone |
 | `search.tsx` / `pagination-bar.tsx` / `selection-bar.tsx` | Compound components |
 | `selection.tsx` / `expander.tsx` | Injected column cells (cell-level propagation fence, shift ranges, expand-all) |
-| `use-column-widths.ts` | The width engine: raw sizing specs → exact integer pixel widths (weighted grow, proportional fill) |
+| `use-column-widths.ts` | The width engine: raw sizing specs → exact integer pixel widths (content first where a grow column asks, weighted grow, proportional fill) |
 | `use-column-window.ts` | Column virtualization: the center-zone window (binary search over the engine's prefix sums) and the tiling helpers every renderer shares |
 | `scroll-snapshot.ts` | Opaque plain-data scroll snapshots (`DataTableScrollSnapshot`), versioned shape guard (`isDataTableScrollSnapshot`), capture from viewport + virtualizer `takeSnapshot()`, and clamped mount-only restore resolution |
 | `use-column-resize.ts` | Pointer-based column resizing (1:1 from resolved widths, Escape restore, RTL-aware) |
-| `column-autosize.ts` | Fit-to-content measurement shared by the double-click and `meta.autosize`: every fitted column's header/body/footer cells in one reflow, Tukey-fenced bodies for `truncate` columns |
-| `use-autosize-widths.ts` | `meta.autosize`: when a fit is taken (refit on a new view, widen on the same rows or a settled window, wait for layout) and the fits handed to the width engine |
+| `column-autosize.ts` | Fit-to-content measurement shared by the double-click, `meta.autosize`, `meta.growToContentFirst` and `meta.minSizeFromHeader`: every measured column's header/body/footer cells in one reflow, Tukey-fenced bodies for `truncate` columns |
+| `use-autosize-widths.ts` | The widths kept measured for the width engine — fits, content to grow to, headers held whole — and when they are taken (refit on a new view, widen on the same rows or a settled window, wait for layout) |
 | `use-column-reorder.ts` | The header drag as ledger's own pointer session (threshold or touch hold, edge scrolling of the body, the release's click swallowed, Escape) |
 | `use-pinned-row-offsets.ts` | Measured cumulative sticky offsets for pinned rows |
 | `element-props.ts` | The DOM escape hatch: the `TProps \| (subject) => TProps` shape, and the merge rules that keep ledger's structural props authoritative |

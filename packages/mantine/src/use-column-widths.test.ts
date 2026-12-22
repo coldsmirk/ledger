@@ -8,13 +8,28 @@ import { describe, expect, it } from "vitest";
 import { resolveColumnWidths, useColumnWidths } from "./use-column-widths";
 import { useDataTable } from "./use-data-table";
 
-function spec(
-  id: string,
-  sizing: { fit?: number; headerWidth?: number; size?: number; minSize?: number; maxSize?: number } = {}
-): ColumnWidthSpec {
+interface Sizing {
+  fit?: number;
+  /**
+   * What the column's typical cells need; `widest`, what all of them do where one stands out.
+   */
+  content?: number;
+  widest?: number;
+  headerWidth?: number;
+  size?: number;
+  minSize?: number;
+  maxSize?: number;
+}
+
+function spec(id: string, {
+  content,
+  widest,
+  ...sizing
+}: Sizing = {}): ColumnWidthSpec {
   return {
     id,
     fit: sizing.fit,
+    contentWidths: content === undefined ? undefined : { typical: content, widest: widest ?? content },
     headerWidth: sizing.headerWidth,
     size: sizing.size,
     minSize: sizing.minSize,
@@ -22,7 +37,11 @@ function spec(
   };
 }
 
-const NO_WIDTHS: AutosizeWidths = { fits: {}, headerWidths: {} };
+const NO_WIDTHS: AutosizeWidths = {
+  fits: {},
+  contentWidths: {},
+  headerWidths: {}
+};
 
 describe("resolveColumnWidths", () => {
   it("distributes surplus to grow columns proportionally to their bases", () => {
@@ -258,6 +277,126 @@ describe("resolveColumnWidths", () => {
 
     // Bases 240 and 80, surplus 320 split 3:1.
     expect(widths.byId).toEqual({ a: 480, b: 160 });
+  });
+
+  describe("columns that grow to their content first", () => {
+    const words = [
+      spec("customer", { content: 300, minSize: 96 }),
+      spec("branch", { content: 120, minSize: 96 }),
+      spec("address", { content: 420, minSize: 96 })
+    ];
+
+    it("hold it before anything else is shared, and share what is left by their bases", () => {
+      // The contents come to 840; the 90 left are shared equally, the bases being equal.
+      expect(resolveColumnWidths(words, {}, 930).byId).toEqual({
+        customer: 330,
+        branch: 150,
+        address: 450
+      });
+    });
+
+    it("grow alike while there is not room for all, each whole as its content is reached", () => {
+      // 312 to share from 96 each: the short one is whole at 120, the two long ones stand cut at 240.
+      expect(resolveColumnWidths(words, {}, 600).byId).toEqual({
+        customer: 240,
+        branch: 120,
+        address: 240
+      });
+    });
+
+    it("hold what is typical of each before what stands out in any", () => {
+      const columns = [
+        spec("customer", {
+          content: 180,
+          widest: 356,
+          minSize: 80
+        }),
+        spec("branch", { content: 120, minSize: 80 }),
+        spec("note", { content: 84, minSize: 80 })
+      ];
+
+      // There is room for the typical of all and 6 more: the one long name takes them, and is cut.
+      expect(resolveColumnWidths(columns, {}, 390).byId).toEqual({
+        customer: 186,
+        branch: 120,
+        note: 84
+      });
+      // Room for all of it: no cell of the table is cut while anything is left.
+      expect(resolveColumnWidths(columns, {}, 560).byId).toEqual({
+        customer: 356,
+        branch: 120,
+        note: 84
+      });
+    });
+
+    it("hold the typical content of all before the outliers of any", () => {
+      const columns = [
+        spec("customer", { content: 300, minSize: 80 }),
+        spec("note", {
+          content: 100,
+          widest: 600,
+          minSize: 80
+        })
+      ];
+
+      // Shared by what the widest cells need, both would stand at 220 and every customer be cut.
+      expect(resolveColumnWidths(columns, {}, 440).byId).toEqual({ customer: 300, note: 140 });
+    });
+
+    it("stand at their bases, the table scrolling, where there is no room at all", () => {
+      const widths = resolveColumnWidths(words, {}, 200);
+
+      expect(widths.byId).toEqual({
+        customer: 96,
+        branch: 96,
+        address: 96
+      });
+      expect(widths.total).toBe(288);
+    });
+
+    it("go before a grow column that does not ask, which shares in the rest alone", () => {
+      const columns = [spec("customer", { content: 300, minSize: 100 }), spec("note", { minSize: 100 })];
+
+      expect(resolveColumnWidths(columns, {}, 350).byId).toEqual({ customer: 250, note: 100 });
+      expect(resolveColumnWidths(columns, {}, 500).byId).toEqual({ customer: 350, note: 150 });
+    });
+
+    it("grow no further than their `maxSize`, and start from their header where they hold it", () => {
+      const columns = [
+        spec("capped", {
+          content: 400,
+          minSize: 96,
+          maxSize: 200
+        }),
+        spec("headed", {
+          content: 260,
+          headerWidth: 180,
+          minSize: 96
+        })
+      ];
+
+      expect(resolveColumnWidths(columns, {}, 0).byId).toEqual({ capped: 96, headed: 180 });
+      // Each takes 50 of the 100 there are.
+      expect(resolveColumnWidths(columns, {}, 376).byId).toEqual({ capped: 146, headed: 230 });
+      // Both hold what they may; what is left is the one's that has no maximum.
+      expect(resolveColumnWidths(columns, {}, 500).byId).toEqual({ capped: 200, headed: 300 });
+    });
+
+    it("stand at a width of their own where they have one", () => {
+      expect(resolveColumnWidths(
+        [
+          spec("resized", { content: 300, minSize: 96 }),
+          spec("sized", { content: 300, size: 140 }),
+          spec("rest", { minSize: 96 })
+        ],
+        { resized: 110 },
+        800
+      ).byId).toEqual({
+        resized: 110,
+        sized: 140,
+        rest: 550
+      });
+    });
   });
 
   it("resolves to bases in unmeasured environments (available width 0)", () => {

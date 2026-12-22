@@ -642,6 +642,15 @@ declare module "@tanstack/react-table" {
      */
     autosize?: boolean;
     /**
+     * Give the table's room first to the content of the columns that say so, and only then to every
+     * column that grows: a column of words takes what its content needs while there is room for it,
+     * its share of the rest on top, and yields down to its `minSize` where there is not
+     * (docs/sizing.md#growing-to-the-content-first). The content is measured as `autosize` measures
+     * it. It speaks of a column that grows: one with a width of its own — a user's resize,
+     * `autosize`, a `size` — stands at that width.
+     */
+    growToContentFirst?: boolean;
+    /**
      * Never narrower than the column's header — its label, its sort mark, the room its filter
      * button takes and its padding, measured as `autosize` measures a header and kept measured
      * (docs/sizing.md#a-header-held-whole). The measured header raises the column's `minSize`;

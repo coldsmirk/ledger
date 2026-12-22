@@ -57,6 +57,7 @@ ledger declaration-merges its presentation surface into TanStack's `ColumnMeta`,
 | `align` | `"start" \| "center" \| "end"` | Logical text alignment for header, cells, and footer — RTL-correct by construction. An `end` header leads with its sort mark and opens its filter from the leading edge, so its text lines up with the values under it |
 | `truncate` | `boolean` | Single-line ellipsis, plus a `title` tooltip **when the text is actually clipped** (host vocabulary: `Text.truncate`) |
 | `autosize` | `boolean` | Fit the column to its rendered content and keep it fitted as the content changes — the header, the rendered cells and the footer, each whole; a `truncate` column fits its typical content and leaves the outliers to the ellipsis. See [Autosize](sizing.md#autosize) |
+| `growToContentFirst` | `boolean` | Of a column that grows: the table's room goes to its rendered content first, before the rest is shared, so that none of its cells is cut, short of a `maxSize`, while the content of all that ask fits the table. See [Growing to the content first](sizing.md#growing-to-the-content-first) |
 | `minSizeFromHeader` | `boolean` | Never narrower than the column's header — its label, sort mark, filter button and padding, measured as autosize measures a header and kept measured; a user's resize still wins and `maxSize` still caps it. Overrides the table's `columnMinSizeFromHeader` either way. See [A header held whole](sizing.md#a-header-held-whole) |
 | `filter` | variant \| config \| render function | Header filter UI — see [filtering.md](filtering.md) |
 | `edit` | renderer \| config \| instant config | Inline cell editing — the renderer is the application's; see [editing.md](editing.md) |
@@ -80,7 +81,7 @@ ledger declaration-merges its presentation surface into TanStack's `ColumnMeta`,
 
 ## Width model
 
-Sized columns are fixed pixels; `meta.autosize` columns are fixed at the width their content needs; unsized columns grow to share the leftover viewport width; a column under `meta.minSizeFromHeader` is never narrower than its header. The full width contract (`tableMinWidth`, grow columns, autosize, why layout is always fixed) lives in [sizing.md](sizing.md).
+Sized columns are fixed pixels; `meta.autosize` columns are fixed at the width their content needs; unsized columns grow to share the leftover viewport width, those under `meta.growToContentFirst` to their content first; a column under `meta.minSizeFromHeader` is never narrower than its header. The full width contract (`tableMinWidth`, grow columns, autosize, why layout is always fixed) lives in [sizing.md](sizing.md).
 
 ### Resizing
 

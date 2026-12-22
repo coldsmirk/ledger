@@ -116,6 +116,15 @@ function target(columnId: string, truncate = false, extent: AutosizeExtent = "co
   };
 }
 
+/**
+ * The width the typical content of each column measured in `main` needs.
+ */
+function contentWidths(main: HTMLElement, ...targets: AutosizeTarget[]): Record<string, number | undefined> {
+  const measured = [...measureColumnWidths(main, targets)];
+
+  return Object.fromEntries(measured.map(([columnId, { content }]) => [columnId, content?.typical]));
+}
+
 describe("measureColumnWidths", () => {
   it("fits every column in one pass, each to its widest cell plus the slack", () => {
     const main = renderTable({
@@ -123,10 +132,7 @@ describe("measureColumnWidths", () => {
       code: { header: 30, body: [{ width: 20 }] }
     });
 
-    expect(measureColumnWidths(main, [target("status"), target("code")])).toEqual(new Map([
-      ["status", 84],
-      ["code", 38]
-    ]));
+    expect(contentWidths(main, target("status"), target("code"))).toEqual({ status: 84, code: 38 });
     main.remove();
   });
 
@@ -147,10 +153,7 @@ describe("measureColumnWidths", () => {
       }
     });
 
-    expect(measureColumnWidths(main, [target("note", true), target("total", true)])).toEqual(new Map([
-      ["note", 128],
-      ["total", 268]
-    ]));
+    expect(contentWidths(main, target("note", true), target("total", true))).toEqual({ note: 128, total: 268 });
     main.remove();
   });
 
@@ -163,7 +166,7 @@ describe("measureColumnWidths", () => {
       }
     });
 
-    expect(measureColumnWidths(main, [target("badge")]).get("badge")).toBe(408);
+    expect(contentWidths(main, target("badge"))).toEqual({ badge: 408 });
     main.remove();
   });
 
@@ -172,7 +175,7 @@ describe("measureColumnWidths", () => {
       name: { body: [{ width: 90 }, { width: 900, colSpan: 3 }, { width: 400, editing: true }] }
     });
 
-    expect(measureColumnWidths(main, [target("name")]).get("name")).toBe(98);
+    expect(contentWidths(main, target("name"))).toEqual({ name: 98 });
     main.remove();
   });
 
@@ -186,7 +189,8 @@ describe("measureColumnWidths", () => {
       note: { body: [{ width: 300 }] }
     });
 
-    expect(measureColumnWidths(main, [target("rate", false, "header"), target("note", false, "header")])).toEqual(new Map([["rate", 104]]));
+    expect(measureColumnWidths(main, [target("rate", false, "header"), target("note", false, "header")]).get("rate")?.header).toBe(104);
+    expect(measureColumnWidths(main, [target("note", false, "header")]).size).toBe(0);
     main.remove();
   });
 
@@ -199,7 +203,31 @@ describe("measureColumnWidths", () => {
       }
     });
 
-    expect(measureColumnWidths(main, [target("name")]).get("name")).toBe(104);
+    expect(measureColumnWidths(main, [target("name")]).get("name")).toEqual({ header: 104, content: { typical: 104, widest: 104 } });
+    main.remove();
+  });
+
+  it("tells a content target's header, its typical content and its widest apart", () => {
+    const main = renderTable({
+      name: {
+        header: 96,
+        body: [100, 100, 110, 120, 120, 640].map(width => {
+          return { width };
+        })
+      },
+      headless: { body: [{ width: 40 }] }
+    });
+
+    expect(measureColumnWidths(main, [target("name", true), target("headless")])).toEqual(new Map([
+      [
+        "name",
+        { header: 104, content: { typical: 128, widest: 648 } }
+      ],
+      [
+        "headless",
+        { header: undefined, content: { typical: 48, widest: 48 } }
+      ]
+    ]));
     main.remove();
   });
 
@@ -209,7 +237,7 @@ describe("measureColumnWidths", () => {
 
     cell.style.width = "12px";
 
-    expect(measureColumnWidths(main, [target("shown"), target("windowed-out")])).toEqual(new Map([["shown", 68]]));
+    expect(contentWidths(main, target("shown"), target("windowed-out"))).toEqual({ shown: 68 });
     expect(cell.style.width).toBe("12px");
     expect(cell.style.display).toBe("");
     expect(cell.style.whiteSpace).toBe("");
