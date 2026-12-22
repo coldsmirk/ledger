@@ -39,7 +39,7 @@ interface CellSpec {
  * layout (a block at `max-content`), and a column-wide 500 in place — the way a fixed table lays
  * every cell at its column's width.
  */
-function renderTable(columns: Record<string, { header?: number; body: CellSpec[]; footer?: number }>) {
+function renderTable(columns: Record<string, { header?: number; group?: number; body: CellSpec[]; footer?: number }>) {
   const main = document.createElement("div");
   const header = document.createElement("div");
   const body = document.createElement("table");
@@ -63,13 +63,22 @@ function renderTable(columns: Record<string, { header?: number; body: CellSpec[]
     return element;
   };
 
-  for (const [columnId, spec] of Object.entries(columns)) {
-    if (spec.header !== undefined) {
-      const th = document.createElement("th");
+  const headerCell = (columnId: string, width: number) => {
+    const th = document.createElement("th");
 
-      th.dataset.ledgerColumnId = columnId;
-      Object.defineProperty(th, "scrollWidth", { configurable: true, value: spec.header });
-      header.append(th);
+    th.dataset.ledgerColumnId = columnId;
+    Object.defineProperty(th, "scrollWidth", { configurable: true, value: width });
+    header.append(th);
+  };
+
+  for (const [columnId, spec] of Object.entries(columns)) {
+    // The empty cell a group's row draws above a column of no group, under the column's own id.
+    if (spec.group !== undefined) {
+      headerCell(columnId, spec.group);
+    }
+
+    if (spec.header !== undefined) {
+      headerCell(columnId, spec.header);
     }
 
     for (const {
@@ -178,6 +187,19 @@ describe("measureColumnWidths", () => {
     });
 
     expect(measureColumnWidths(main, [target("rate", false, "header"), target("note", false, "header")])).toEqual(new Map([["rate", 104]]));
+    main.remove();
+  });
+
+  it("measures a column's own header, never the empty cell a group's row draws above it", () => {
+    const main = renderTable({
+      name: {
+        group: 640,
+        header: 96,
+        body: [{ width: 40 }]
+      }
+    });
+
+    expect(measureColumnWidths(main, [target("name")]).get("name")).toBe(104);
     main.remove();
   });
 

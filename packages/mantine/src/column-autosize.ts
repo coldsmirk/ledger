@@ -127,7 +127,7 @@ function headerCellWidth(th: HTMLElement, hasFilter: boolean): number {
 
 interface MeasuredCells {
   target: AutosizeTarget;
-  header: HTMLElement | null;
+  header: HTMLElement | undefined;
   body: HTMLTableCellElement[];
   footer: HTMLTableCellElement[];
 }
@@ -147,14 +147,18 @@ export function measureColumnWidths(main: HTMLElement, targets: readonly Autosiz
     const selector = `[data-ledger-column-id="${CSS.escape(target.columnId)}"]`;
     const withContent = target.extent === "content";
 
+    // Under grouped headers the column's id also stands on each empty cell above its own, which is as
+    // wide as the column and holds nothing.
+    const headerCells = [...main.querySelectorAll<HTMLElement>(`:scope .ledger-header ${selector}`)];
+
     return {
       target,
-      header: main.querySelector<HTMLElement>(`:scope .ledger-header ${selector}`),
+      header: headerCells.at(-1),
       body: withContent ? contentCells(main, ".ledger-tbody", selector) : [],
       footer: withContent ? contentCells(main, ".ledger-footer", selector) : []
     };
   });
-  const headers = columns.map(column => column.header).filter(header => header !== null);
+  const headers = columns.map(column => column.header).filter(header => header !== undefined);
   const contents = columns.flatMap(column => [...column.body, ...column.footer]);
   const cells = [...headers, ...contents];
 
