@@ -1,6 +1,6 @@
 import type { PopoverProps } from "@mantine/core";
 import type { ColumnPinningPosition, RowData } from "@tanstack/react-table";
-import type { CSSProperties, ReactElement } from "react";
+import type { CSSProperties, ReactElement, ReactNode } from "react";
 
 import type { ColumnZone } from "./column-order";
 import type { DataTableIcons } from "./icons";
@@ -34,6 +34,7 @@ import {
   Group,
   NumberInput,
   Popover,
+  ScrollArea,
   SegmentedControl,
   Text,
   Tooltip,
@@ -63,6 +64,11 @@ export interface DataTableColumnsPanelProps<TData extends RowData> {
    * Forwarded to the Popover; only meaningful alongside a trigger.
    */
   popoverProps?: Omit<PopoverProps, "children">;
+  /**
+   * Content at the end of the columns' list, scrolling with it: a host's own rows, such as columns
+   * it names and does not offer.
+   */
+  listFooter?: ReactNode;
   labels?: Partial<DataTableLabels>;
   icons?: Partial<DataTableIcons>;
   className?: string;
@@ -181,6 +187,7 @@ export function DataTableColumnsPanel<TData extends RowData>(props: DataTableCol
     table,
     children,
     popoverProps,
+    listFooter,
     labels,
     icons,
     className,
@@ -192,6 +199,7 @@ export function DataTableColumnsPanel<TData extends RowData>(props: DataTableCol
       className={className}
       icons={resolveIcons(icons)}
       labels={resolveLabels(labels)}
+      listFooter={listFooter}
       style={style}
       table={table}
     />
@@ -221,6 +229,7 @@ interface ColumnsPanelContentProps<TData extends RowData> {
   table: TableInstance<TData>;
   labels: Required<DataTableLabels>;
   icons: DataTableIcons;
+  listFooter?: ReactNode;
   className?: string;
   style?: CSSProperties;
 }
@@ -271,6 +280,7 @@ function ColumnsPanelContent<TData extends RowData>({
   table,
   labels,
   icons,
+  listFooter,
   className,
   style
 }: ColumnsPanelContentProps<TData>) {
@@ -322,7 +332,13 @@ function ColumnsPanelContent<TData extends RowData>({
           </Button>
         </Group>
 
-        <div className="ledger-columns-panel-list">
+        {/* The bar the tables scroll by (`BodyScroller`): the host's theme gives both their thumb. */}
+        <ScrollArea
+          className="ledger-columns-panel-list"
+          scrollbars="y"
+          styles={{ scrollbar: { backgroundColor: "transparent" } }}
+          type="hover"
+        >
           {zones
             .filter(zone => zone.columns.length > 0)
             .map(zone => (
@@ -331,7 +347,9 @@ function ColumnsPanelContent<TData extends RowData>({
                 {renderZoneItems(zone, orderable ? drag.instructionsId : null, table, labels, icons)}
               </div>
             ))}
-        </div>
+
+          {listFooter}
+        </ScrollArea>
       </div>
     </DragDropProvider>
   );

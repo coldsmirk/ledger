@@ -361,7 +361,7 @@ All take the `table` instance, compose anywhere, and are individually themeable 
 | Component | Props | Notes |
 | --- | --- | --- |
 | `DataTable.Search` | `{ table, debounce?: number /* 200 */, labels?, icons? }` + every `TextInputProps` except the value trio | Global filter input; clear/external reset cancels pending input ([filtering.md](filtering.md#global-filter)) |
-| `DataTable.ColumnsPanel` | `{ table, children?, popoverProps?, labels?, icons?, className?, style? }` | Order / visibility / pinning / width / grouping. `children` is the trigger and the panel opens from it in a Popover; without one it renders bare ([columns.md](columns.md#the-columns-panel)) |
+| `DataTable.ColumnsPanel` | `{ table, children?, popoverProps?, listFooter?, labels?, icons?, className?, style? }` | Order / visibility / pinning / width / grouping. `children` is the trigger and the panel opens from it in a Popover; without one it renders bare. `listFooter` ends the list and scrolls with it ([columns.md](columns.md#the-columns-panel)) |
 | `DataTable.Pagination` | `{ table, pageSizeOptions?, labels?, size?, className?, style? }` | Standalone bar ([pagination.md](pagination.md)); `size` the table's, `sm` unless said |
 | `DataTable.SelectionBar` | `{ table, labels?, icons?, clearPlacement?: "before-actions" \| "after-actions" /* "before-actions" */, withClearIcon?: boolean /* true */, clearButtonProps?, gap?: MantineSpacing /* "sm" */, children?, className?, style? }` | Renders only while rows are selected; `children` = bulk actions ([selection.md](selection.md)) |
 

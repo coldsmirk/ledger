@@ -929,8 +929,12 @@
     /* The rows' inline inset, and so the panel's one start edge: the title, a pinned zone's
        caption and what a row begins with all stand at it, inside the hover's plane. */
     --ledger-columns-panel-inset: 8px;
-    display: flex;
-    flex-direction: column;
+
+    /* A grid, not a flex column, for the reason the table's root is one: under a max height its
+       `1fr` row resolves against the cap, so the list's viewport has a height to scroll in. */
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
     width: 100%;
     min-width: 280px;
     max-height: 100%;
@@ -949,11 +953,7 @@
   }
 
   .ledger-columns-panel-list {
-    display: flex;
-    flex: 1;
-    flex-direction: column;
     min-height: 0;
-    overflow-y: auto;
   }
 
   .ledger-columns-panel-zone {

@@ -59,8 +59,9 @@ function wrapper({ children }: { children: ReactNode }) {
  */
 function Panel({
   panelLabels,
+  listFooter,
   ...options
-}: Partial<UseDataTableOptions<Person>> & { panelLabels?: Partial<DataTableLabels> }) {
+}: Partial<UseDataTableOptions<Person>> & { panelLabels?: Partial<DataTableLabels>; listFooter?: ReactNode }) {
   const table = useDataTable({
     data: people,
     columns,
@@ -68,7 +69,7 @@ function Panel({
     ...options
   } as UseDataTableOptions<Person>);
 
-  return <DataTableColumnsPanel labels={panelLabels} table={table} />;
+  return <DataTableColumnsPanel labels={panelLabels} listFooter={listFooter} table={table} />;
 }
 
 const rows = () => [...document.querySelectorAll<HTMLElement>(".ledger-columns-panel-item")];
@@ -164,6 +165,17 @@ function release(): void {
 }
 
 describe("DataTable.ColumnsPanel", () => {
+  it("ends its scrolling list with a host's own content, after every zone", () => {
+    render(<Panel listFooter={<span data-testid="footer">Not offered</span>} />, { wrapper });
+
+    const list = document.querySelector<HTMLElement>(".ledger-columns-panel-list")!;
+    const footer = screen.getByTestId("footer");
+
+    expect(list.contains(footer)).toBe(true);
+    expect(footer.previousElementSibling?.classList.contains("ledger-columns-panel-zone")).toBe(true);
+    expect(footer.nextElementSibling).toBeNull();
+  });
+
   it("renders bare, keeps hidden columns listed, and never lists ledger's injected columns", () => {
     render(<Panel enableRowSelection defaultColumnVisibility={{ email: false }} />, { wrapper });
 
