@@ -426,13 +426,12 @@ export function useAutosizeWidths<TData extends RowData>({
    * The fit that was due while the table had no layout.
    */
   const due = useRef<FitMode | null>(null);
-  const fit = useEventCallback((mode: FitMode) => {
-    if (!main) {
-      return;
-    }
+  const fit = useEventCallback((asked: FitMode) => {
+    // Another view drawn while there was no layout is still owed its own widths, whatever is asked since.
+    const mode = due.current === "refit" ? "refit" : asked;
 
-    if (main.getClientRects().length === 0) {
-      due.current = due.current === "refit" ? "refit" : mode;
+    if (!main || main.getClientRects().length === 0) {
+      due.current = mode;
 
       return;
     }

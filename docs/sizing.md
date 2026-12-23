@@ -194,7 +194,7 @@ Either raises the declared `minSize` and nothing else: `maxSize` still caps it, 
 | **No rows**: the next page is on its way, a search found nothing | Kept; the rows that come next are compared with the last there were |
 | New column definitions (a renderer, a translated header) or another set of visible columns, another `size`, a web font finished loading | Taken anew |
 | A row or column window scrolled into view (virtualization) | Only wider, once the scroll has rested for 150ms |
-| The table has no layout (a hidden tab, a collapsed panel) | What was due is done once it is laid out |
+| The table has no layout (a hidden tab, a collapsed panel) | Kept, and the room they stand in with them; what was due is done once it is laid out |
 
 A viewport that changes its width gives its new room out with nothing measured again.
 

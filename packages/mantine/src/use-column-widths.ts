@@ -45,7 +45,8 @@ function minWidthPx(tableMinWidth: number | string | undefined, viewport: HTMLEl
 
 /**
  * The width the columns are laid out in, `tableMinWidth` at least, and the viewport's own, both `0`
- * before there is a layout.
+ * before there is a layout. A table that loses its layout for a while, in a hidden tab or a collapsed
+ * panel, keeps the room it had: its reader comes back to the widths they left.
  */
 function useRoom(viewport: HTMLElement | null, tableMinWidth: number | string | undefined): { available: number; viewport: number } {
   const [room, setRoom] = useState({ available: 0, viewport: 0 });
@@ -57,9 +58,14 @@ function useRoom(viewport: HTMLElement | null, tableMinWidth: number | string | 
 
     const inner = Math.max(0, Math.round(viewport.clientWidth));
     const available = Math.max(inner, minWidthPx(tableMinWidth, viewport));
-    setRoom(previous => previous.available === available && previous.viewport === inner
-      ? previous
-      : { available, viewport: inner });
+
+    setRoom(previous => {
+      const isHidden = inner === 0 && previous.viewport > 0;
+
+      return isHidden || (previous.available === available && previous.viewport === inner)
+        ? previous
+        : { available, viewport: inner };
+    });
   }, [viewport, tableMinWidth]);
 
   /* Pre-paint measurement: the corrected widths land before the first frame is shown. */

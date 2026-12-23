@@ -4,6 +4,7 @@ import type { ColumnDef } from "./types";
 
 import { MantineProvider } from "@mantine/core";
 import { act, render } from "@testing-library/react";
+import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { DataTable } from "./data-table";
@@ -91,6 +92,24 @@ function payments(...statuses: string[]): Payment[] {
 
 function table(data: Payment[]) {
   return <DataTable columns={columns} data={data} getRowId={row => row.id} />;
+}
+
+/**
+ * The table in a tab kept alive while another is shown.
+ */
+function tab(mode: "visible" | "hidden", data: Payment[]) {
+  return <Activity mode={mode}>{table(data)}</Activity>;
+}
+
+/**
+ * Tells the table that its boxes changed, as the browser does once it has laid them out.
+ */
+function observeResize() {
+  act(() => {
+    for (const observe of observers) {
+      observe();
+    }
+  });
 }
 
 function translated(statuses: Record<string, string>) {
@@ -218,11 +237,7 @@ describe("meta.autosize", () => {
     expect(statusWidth(container)).toBe("140px");
 
     laidOut = true;
-    act(() => {
-      for (const observe of observers) {
-        observe();
-      }
-    });
+    observeResize();
 
     expect(statusWidth(container)).toBe("88px");
   });
@@ -233,13 +248,30 @@ describe("meta.autosize", () => {
     laidOut = false;
     rerender(table(payments("Paid", "Paid")));
     laidOut = true;
-    act(() => {
-      for (const observe of observers) {
-        observe();
-      }
-    });
+    observeResize();
 
     expect(statusWidth(container)).toBe("88px");
+  });
+
+  it("is owed the widths of another view that came while it was hidden, though its rows come again as it is shown", () => {
+    const { container, rerender } = render(table(payments("Paid", "Refunded")), { wrapper });
+
+    laidOut = false;
+    rerender(table([{ id: "9", status: "Paid" }]));
+    laidOut = true;
+    rerender(table([{ id: "9", status: "Paid" }]));
+
+    expect(statusWidth(container)).toBe("58px");
+  });
+
+  it("is owed them within an Activity too, which takes the table's elements away as it hides it", () => {
+    const { container, rerender } = render(tab("visible", payments("Paid", "Refunded")), { wrapper });
+
+    rerender(tab("hidden", payments("Paid", "Refunded")));
+    rerender(tab("hidden", [{ id: "9", status: "Paid" }]));
+    rerender(tab("visible", [{ id: "9", status: "Paid" }]));
+
+    expect(statusWidth(container)).toBe("58px");
   });
 
   it("is the user's fit to take when the column does not ask for one", () => {
@@ -357,11 +389,7 @@ describe("a fitted column that shrinks and grows", () => {
     // What the cells would say of themselves now is not asked: only the viewport is.
     characterWidth = 20;
     inViewport(360);
-    act(() => {
-      for (const observe of observers) {
-        observe();
-      }
-    });
+    observeResize();
 
     expect(accountWidths(container)).toEqual(["275px", "85px"]);
   });
@@ -394,6 +422,28 @@ describe("a column the user gives a width", () => {
 
     rerender(fittedTable({}, renamed));
     expect(accountWidths(container)).toEqual(["258px", "68px"]);
+  });
+
+  it("leaves the columns before it where they stood through a while the table is hidden", () => {
+    const shared = accountColumns({ autosize: true, grow: true });
+    const sized = (columnSizing: Record<string, number>) => <DataTable columns={shared} columnSizing={columnSizing} data={SHIPPING} getRowId={row => row.id} />;
+    inViewport(400);
+
+    const { container, rerender } = render(sized({}), { wrapper });
+
+    // "Northern Harbour Shipping" needs 258, "Branch" 68, and the 74 left are shared alike.
+    expect(accountWidths(container)).toEqual(["295px", "105px"]);
+    rerender(sized({ branch: 90 }));
+    expect(accountWidths(container)).toEqual(["295px", "90px"]);
+
+    laidOut = false;
+    inViewport(0);
+    observeResize();
+    laidOut = true;
+    inViewport(400);
+    observeResize();
+
+    expect(accountWidths(container)).toEqual(["295px", "90px"]);
   });
 
   it("moves no column before it where it is the only one measured, and moves none once it is given back", () => {
