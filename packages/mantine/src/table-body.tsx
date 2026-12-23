@@ -76,6 +76,10 @@ export interface TableBodyProps {
   rowNaming: RowNaming<any>;
   renderFullWidthRow?: (row: Row<any>) => ReactNode | null | undefined;
   skeletonRowCount: number;
+  /**
+   * Called as a window of rows first draws some.
+   */
+  onRowsDrawn: () => void;
   onVirtualizerChange: (virtualizer: Virtualizer<HTMLDivElement, Element> | null) => void;
 }
 
@@ -512,6 +516,7 @@ export function TableBody(props: TableBodyProps) {
             overscan={virtualization.overscan}
             renderDisplayRow={renderDisplayRow}
             viewportRef={props.viewportRef}
+            onRowsDrawn={props.onRowsDrawn}
             onVirtualizerChange={props.onVirtualizerChange}
           />
         )}

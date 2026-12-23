@@ -259,6 +259,7 @@ export function BodyContent<TData extends RowData>(props: BodyContentProps<TData
           table={props.table}
           viewportRef={body.viewportRef}
           virtualization={body.virtualization}
+          onRowsDrawn={geometry.onRowsDrawn}
           onVirtualizerChange={props.onVirtualizerChange}
         />
       </RegionTableElement>

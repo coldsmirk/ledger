@@ -65,6 +65,10 @@ export interface ColumnGeometry<TData extends RowData> {
    * The columns stop short of the viewport, and the filler col takes what they leave.
    */
   filler: boolean;
+  /**
+   * To be called as a window first draws rows, in a layout effect: they are fitted before they are seen.
+   */
+  onRowsDrawn: () => void;
 }
 
 interface DisplayColumns<TData extends RowData> {
@@ -277,7 +281,7 @@ export function useColumnGeometry<TData extends RowData>(
 ): ColumnGeometry<TData> {
   const display = useDisplayColumns(table);
   const { columns } = display;
-  const autosizeWidths = useAutosizeWidths({
+  const { widths: autosizeWidths, onRowsDrawn } = useAutosizeWidths({
     appearance: `${input.size} ${String(input.horizontalSpacing)}`,
     controlSize: SIZES[input.size].action,
     columnSizing: table.state.columnSizing,
@@ -313,6 +317,7 @@ export function useColumnGeometry<TData extends RowData>(
     displayIndexById,
     variables,
     cols: colElements(display, columnWindow, widths.filler),
-    filler: widths.filler > 0
+    filler: widths.filler > 0,
+    onRowsDrawn
   };
 }

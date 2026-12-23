@@ -20,7 +20,7 @@ const ROW_HEIGHT = 40;
 
 let laidOut = true;
 let characterWidth = 10;
-let observers: Array<(entries: readonly []) => void> = [];
+let observers: Array<() => void> = [];
 
 /**
  * jsdom lays nothing out. Every element here reports `characterWidth` pixels per character of its
@@ -55,7 +55,7 @@ class ObservedResize {
   unobserve = vi.fn();
   disconnect = vi.fn();
 
-  constructor(callback: (entries: readonly []) => void) {
+  constructor(callback: () => void) {
     observers.push(callback);
   }
 }
@@ -114,7 +114,7 @@ function tab(mode: "visible" | "hidden", data: Payment[]) {
 function observeResize() {
   act(() => {
     for (const observe of observers) {
-      observe([]);
+      observe();
     }
   });
 }
@@ -312,8 +312,8 @@ describe("meta.autosize", () => {
 });
 
 /**
- * Sixty payments of which the first four and the thirtieth are long, four of them in view as the
- * browser first paints them, and a scroll to one of them.
+ * Sixty payments of which the first four and the thirtieth are long, four of them in view, and a scroll
+ * to one of them.
  */
 function scrolledPayments() {
   const data = payments(...Array.from({ length: 60 }, (_, index) => index < 4 ? "Partially refunded" : index === 30 ? "Partially refunded twice" : "Paid"));
@@ -331,8 +331,6 @@ function scrolledPayments() {
   );
   const viewport = container.querySelector<HTMLElement>("[data-scrollarea-viewport]")!;
 
-  observeResize();
-
   return {
     container,
     scrollTo: (index: number) => {
@@ -343,7 +341,7 @@ function scrolledPayments() {
   };
 }
 
-it("fits a window's rows as the browser first lays them out, not once a scroll would have settled", () => {
+it("fits a window's rows as they are first drawn, not once a scroll would have settled", () => {
   // As the table mounts, its window has yet to be measured, and holds none of them.
   expect(statusWidth(scrolledPayments().container)).toBe("188px");
 });

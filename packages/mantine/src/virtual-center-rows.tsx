@@ -31,6 +31,7 @@ interface VirtualCenterRowsProps {
   initialScroll: ScrollSnapshotData | null;
   viewportRef: RefObject<HTMLDivElement | null>;
   hidden: boolean;
+  onRowsDrawn: () => void;
   onVirtualizerChange: (virtualizer: Virtualizer<HTMLDivElement, Element> | null) => void;
   renderDisplayRow: (displayRow: DisplayRow<any>, options: DisplayRowRenderOptions) => ReactNode;
 }
@@ -46,7 +47,7 @@ function useCenterVirtualizer({
   initialScroll,
   viewportRef,
   onVirtualizerChange
-}: Omit<VirtualCenterRowsProps, "hidden" | "renderDisplayRow">): Virtualizer<HTMLDivElement, Element> {
+}: Omit<VirtualCenterRowsProps, "hidden" | "renderDisplayRow" | "onRowsDrawn">): Virtualizer<HTMLDivElement, Element> {
   /**
    * `getItemKey` sits in virtual-core's `getMeasurementOptions` memo **by reference**, and that
    * memo feeds `getMeasurements`. A fresh closure per render therefore invalidates the whole
@@ -121,16 +122,25 @@ function useCenterVirtualizer({
 export function VirtualCenterRows({
   hidden,
   renderDisplayRow,
+  onRowsDrawn,
   ...options
 }: VirtualCenterRowsProps) {
   const { centerDisplayRows } = options;
   const virtualizer = useCenterVirtualizer(options);
+  const items = hidden ? [] : virtualizer.getVirtualItems();
+  const drawsRows = items.length > 0;
+
+  // A window holds no row until its viewport has been measured, which is after the table has mounted.
+  useLayoutEffect(() => {
+    if (drawsRows) {
+      onRowsDrawn();
+    }
+  }, [drawsRows, onRowsDrawn]);
 
   if (hidden) {
     return null;
   }
 
-  const items = virtualizer.getVirtualItems();
   const firstItem = items[0];
   const lastItem = items.at(-1);
   const topSpace = firstItem ? firstItem.start : 0;

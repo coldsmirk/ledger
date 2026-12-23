@@ -37,9 +37,8 @@ import type { Column } from "./types";
  * panel every cell measures zero, and a window knows which rows it holds only once it has been measured
  * itself; the fit that was due is taken as soon as there is something to read.
  *
- * A fit is taken before the browser paints — in a layout effect, or as it tells of the boxes it has just
- * laid out — so a refit never shows the old widths for a frame; a column a user resized is left to the
- * user's width and not measured.
+ * A fit is taken in a layout effect, before the browser paints, so a refit never shows the old
+ * widths for a frame; a column a user resized is left to the user's width and not measured.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -104,6 +103,14 @@ export interface AutosizeWidths {
    * The view they were measured in: another object once they were taken anew.
    */
   view: object;
+}
+
+export interface AutosizeSession {
+  widths: AutosizeWidths;
+  /**
+   * To be called as a window first draws rows, in a layout effect: they are fitted before they are seen.
+   */
+  onRowsDrawn: () => void;
 }
 
 export interface AutosizeWidthsInput<TData extends RowData> {
@@ -334,27 +341,88 @@ function drawnContent<TData extends RowData>(main: HTMLElement, { rowsById }: Ro
   return new Set(rows.map(({ dataset: { rowId } }) => rowsById[rowId!]?.original ?? rowId));
 }
 
+interface FitSession {
+  taken: TakenWidths;
+  /**
+   * The fit that is due once the table has a layout and rows drawn, or a scroll has settled.
+   */
+  due: RefObject<FitMode | null>;
+  fit: (asked: FitMode) => void;
+  forget: () => void;
+}
+
+/**
+ * The widths taken of `targets`, and the fit that takes them from what the table draws. While it has no
+ * layout, or none of its rows, the fit stays due.
+ */
+function useFit<TData extends RowData>({
+  main,
+  rowModel,
+  targets
+}: Pick<AutosizeWidthsInput<TData>, "main" | "rowModel"> & { targets: readonly WidthTarget[] }): FitSession {
+  const [taken, setTaken] = useState<TakenWidths>(NOTHING_TAKEN);
+  const due = useRef<FitMode | null>(null);
+  /**
+   * The content the widths were read from, as long as all of it is drawn.
+   */
+  const read = useRef<ReadonlySet<unknown> | undefined>(undefined);
+
+  const fit = useEventCallback((asked: FitMode) => {
+    // Another view drawn while there was no layout is still owed its own widths, whatever is asked since.
+    const mode = owed(due.current, asked);
+
+    if (!main || main.getClientRects().length === 0) {
+      due.current = mode;
+
+      return;
+    }
+
+    const drawn = drawnContent(main, rowModel);
+
+    due.current = drawn.size === 0 && rowModel.rows.length > 0 ? mode : null;
+
+    const atHand = contentAtHand(read.current, drawn);
+    const follows = mode === "refit" || (mode === "reread" && atHand !== undefined);
+
+    read.current = follows ? drawn : atHand;
+
+    const fresh = measureColumnWidths(main, targets);
+
+    setTaken(previous => {
+      const widths = mergeWidths(previous.widths, fresh, targets, follows);
+
+      return widths === previous.widths
+        ? previous
+        : { widths, view: mode === "refit" ? {} : previous.view };
+    });
+  });
+
+  const forget = useCallback(() => setTaken(NOTHING_TAKEN), []);
+
+  return {
+    taken,
+    due,
+    fit,
+    forget
+  };
+}
+
 /**
  * What a fit between renders is asked by, beside the view it is drawn for.
  */
-interface FitsBetweenRenders {
+interface FitsBetweenRenders extends Pick<FitSession, "due" | "fit"> {
   enabled: boolean;
   main: HTMLElement | null;
   viewport: HTMLElement | null;
   virtualized: boolean;
   widths: MeasuredWidths;
-  /**
-   * The fit that is due once the table has a layout and rows drawn, or a scroll has settled.
-   */
-  due: RefObject<FitMode | null>;
-  fit: (mode: FitMode) => void;
 }
 
 /**
- * Asks a fit where the view moved under the widths without a render: a table laid out at last, its rows
- * drawn, takes the fit it was waiting for, a web font that arrived has its text read again, and a
- * virtualized table, which measures only the rows and columns its window holds, widens once a scroll, a
- * resize or the widths' own move of its window settle.
+ * Asks a fit where the view moved under the widths without a render of the table: one laid out at last
+ * takes the fit it was waiting for, a web font that arrived has its text read again, and a virtualized
+ * table, which measures only the rows and columns its window holds, widens once a scroll, a resize or the
+ * widths' own move of its window settle.
  */
 function useFitsBetweenRenders({
   enabled,
@@ -409,9 +477,7 @@ function useFitsBetweenRenders({
     }
   }, [enabled, virtualized, widths, fitWhenSettled]);
 
-  // Observed from before the first paint, which the observer's first word precedes, the rows of a window
-  // drawn by then.
-  useLayoutEffect(() => {
+  useEffect(() => {
     if (!enabled || !main) {
       return;
     }
@@ -451,7 +517,7 @@ export function useAutosizeWidths<TData extends RowData>({
   controlSize,
   virtualized,
   minSizeFromHeader
-}: AutosizeWidthsInput<TData>): AutosizeWidths {
+}: AutosizeWidthsInput<TData>): AutosizeSession {
   const asking = autosizeTargets(columns, minSizeFromHeader, controlSize);
   // A column at the user's width is not measured, and one that leaves it is the only one to measure:
   // neither makes another view of the others.
@@ -461,54 +527,26 @@ export function useAutosizeWidths<TData extends RowData>({
   const enabled = asking.length > 0;
   const signature = JSON.stringify([asking, appearance]);
   const measured = JSON.stringify(targets.map(({ columnId }) => columnId));
-  const [taken, setTaken] = useState<TakenWidths>(NOTHING_TAKEN);
+  const {
+    taken,
+    due,
+    fit,
+    forget
+  } = useFit({
+    main,
+    rowModel,
+    targets
+  });
   const view = useRef<{
     columns: ReadonlyArray<Column<TData, unknown>>;
     signature: string;
     rows: ReadonlySet<string>;
   } | null>(null);
-  /**
-   * The content the widths were read from, as long as all of it is drawn.
-   */
-  const read = useRef<ReadonlySet<unknown> | undefined>(undefined);
-  /**
-   * The fit that is due once the table has a layout and rows drawn, or a scroll has settled.
-   */
-  const due = useRef<FitMode | null>(null);
-  const fit = useEventCallback((asked: FitMode) => {
-    // Another view drawn while there was no layout is still owed its own widths, whatever is asked since.
-    const mode = owed(due.current, asked);
-
-    if (!main || main.getClientRects().length === 0) {
-      due.current = mode;
-
-      return;
-    }
-
-    const drawn = drawnContent(main, rowModel);
-
-    due.current = drawn.size === 0 && rowModel.rows.length > 0 ? mode : null;
-
-    const atHand = contentAtHand(read.current, drawn);
-    const follows = mode === "refit" || (mode === "reread" && atHand !== undefined);
-
-    read.current = follows ? drawn : atHand;
-
-    const fresh = measureColumnWidths(main, targets);
-
-    setTaken(previous => {
-      const widths = mergeWidths(previous.widths, fresh, targets, follows);
-
-      return widths === previous.widths
-        ? previous
-        : { widths, view: mode === "refit" ? {} : previous.view };
-    });
-  });
 
   useLayoutEffect(() => {
     if (!enabled) {
       view.current = null;
-      setTaken(NOTHING_TAKEN);
+      forget();
 
       return;
     }
@@ -524,7 +562,7 @@ export function useAutosizeWidths<TData extends RowData>({
       rows: goneOn ?? new Set(shown)
     };
     fit(goneOn === undefined ? "refit" : "widen");
-  }, [enabled, main, columns, rowModel, signature, measured, fit]);
+  }, [enabled, main, columns, rowModel, signature, measured, fit, forget]);
 
   useFitsBetweenRenders({
     enabled,
@@ -536,8 +574,16 @@ export function useAutosizeWidths<TData extends RowData>({
     fit
   });
 
-  return useMemo(() => {
+  const onRowsDrawn = useEventCallback(() => {
+    if (due.current !== null) {
+      fit(due.current);
+    }
+  });
+
+  const widths = useMemo(() => {
     return { ...byUse(taken.widths, targets), view: taken.view };
     // eslint-disable-next-line @eslint-react/exhaustive-deps -- `signature` and `measured` encode `targets`, whose array is new each render
   }, [taken, signature, measured]);
+
+  return { widths, onRowsDrawn };
 }
