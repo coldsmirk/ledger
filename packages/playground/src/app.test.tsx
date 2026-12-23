@@ -22,6 +22,9 @@ vi.mock("./demos/basic", () => {
 vi.mock("./demos/column-virtualization", () => {
   return { ColumnVirtualizationDemo: DemoStub };
 });
+vi.mock("./demos/column-widths", () => {
+  return { ColumnWidthsDemo: DemoStub };
+});
 vi.mock("./demos/editing", () => {
   return { EditingDemo: DemoStub };
 });

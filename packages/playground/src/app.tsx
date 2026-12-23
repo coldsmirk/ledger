@@ -23,6 +23,7 @@ function chunk<TModule, TProps extends object>(
 const AppearanceDemo = chunk(() => import("./demos/appearance"), module => module.AppearanceDemo);
 const BasicDemo = chunk(() => import("./demos/basic"), module => module.BasicDemo);
 const ColumnVirtualizationDemo = chunk(() => import("./demos/column-virtualization"), module => module.ColumnVirtualizationDemo);
+const ColumnWidthsDemo = chunk(() => import("./demos/column-widths"), module => module.ColumnWidthsDemo);
 const EditingDemo = chunk(() => import("./demos/editing"), module => module.EditingDemo);
 const GroupedHeadersDemo = chunk(() => import("./demos/grouped-headers"), module => module.GroupedHeadersDemo);
 const GroupingDemo = chunk(() => import("./demos/grouping"), module => module.GroupingDemo);
@@ -110,6 +111,10 @@ const en = {
     "grouped-headers": {
       label: "Grouped headers",
       description: "Quarterly store report: header groups, a footer row, DOM props on header and footer cells"
+    },
+    "column-widths": {
+      label: "Column widths",
+      description: "A log, a report and an order list in a frame you can narrow: columns that fit, grow and give way"
     },
     pinning: {
       label: "Columns, pinning, widths",
@@ -213,6 +218,10 @@ const copy: Copy<AppCopy> = {
         label: "多级表头",
         description: "门店季度报表：分组表头 + 合计行 + 表头/合计单元格 DOM 属性"
       },
+      "column-widths": {
+        label: "列宽",
+        description: "日志、报表、订单三张表，宽窄可调：列按内容定宽，有富余就分，放不下先收窄"
+      },
       pinning: {
         label: "列设置 / 钉列 / 列宽",
         description: "宽表：列设置面板、布局持久化、按内容定宽的列、双击列缝适应内容"
@@ -287,6 +296,7 @@ const GROUPS: DemoGroup[] = [
   {
     id: "scale",
     demos: [
+      { id: "column-widths", component: ColumnWidthsDemo },
       { id: "pinning", component: PinningDemo },
       { id: "grouping", component: GroupingDemo },
       { id: "virtualized", component: VirtualizedDemo },
