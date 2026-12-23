@@ -6,6 +6,7 @@ import type { RefObject } from "react";
  */
 import { useRef } from "react";
 
+import { ownElements } from "./own-elements";
 import { useEventCallback } from "./utils";
 
 interface Point {
@@ -41,9 +42,9 @@ export function useRowDragGhost(viewportRef: RefObject<HTMLElement | null>, lift
     }
 
     const rowId = liftedRowId();
-    const source = rowId === undefined
-      ? null
-      : viewportRef.current?.querySelector<HTMLTableRowElement>(`tr[data-row-id="${CSS.escape(rowId)}"]`);
+    const source = rowId === undefined || viewportRef.current === null
+      ? undefined
+      : ownElements<HTMLTableRowElement>(viewportRef.current, `tr[data-row-id="${CSS.escape(rowId)}"]`)[0];
 
     if (source) {
       origin.current = cloneRowInto(element, source, pointer.current) ?? origin.current;

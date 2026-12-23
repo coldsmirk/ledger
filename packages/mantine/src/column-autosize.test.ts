@@ -215,6 +215,21 @@ describe("measureColumnWidths", () => {
     main.remove();
   });
 
+  it("measures the table's own cells, none of a table one of its rows draws under the same names", () => {
+    const main = renderTable({ name: { header: 52, body: [{ width: 40 }] } });
+
+    main.querySelector("table")!.append(renderTable({
+      name: {
+        header: 260,
+        body: [{ width: 400 }],
+        footer: 300
+      }
+    }));
+
+    expect(measureColumnWidths(main, [target("name")]).get("name")).toEqual({ header: 53, content: { typical: 53, widest: 53 } });
+    main.remove();
+  });
+
   it("tells a content target's header, its typical content and its widest apart", () => {
     const main = renderTable({
       name: {

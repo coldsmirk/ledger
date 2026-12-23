@@ -39,6 +39,7 @@ import { useDataTableContext } from "./context";
 import { keepEscapeForDrag } from "./drag-escape";
 import { holdPageForDrag } from "./drag-page-hold";
 import { POINTER_DRAG_SENSORS, ROW_DRAG_PLUGINS } from "./drag-preset";
+import { ownElements } from "./own-elements";
 import { landingIndex } from "./reorder-landing";
 import { useRowDragGhost } from "./row-drag-ghost";
 import { narrateRowDrag } from "./row-drag-narration";
@@ -367,7 +368,7 @@ function useDragCore<TData extends RowData>(input: RowReorderInput<TData>): Drag
  */
 function treePointerTarget<TData extends RowData>(
   session: DragSnapshot<TData>,
-  rows: NodeListOf<HTMLTableRowElement>,
+  rows: readonly HTMLTableRowElement[],
   y: number,
   input: RowReorderInput<TData>
 ): RowReorderTarget | null {
@@ -409,7 +410,7 @@ function treePointerTarget<TData extends RowData>(
  * Where a pointer at `y` would drop a flat row: the nearest rendered row's edge, where landing
  * there changes the order.
  */
-function flatPointerTarget<TData extends RowData>(session: DragSnapshot<TData>, rows: NodeListOf<HTMLTableRowElement>, y: number): RowReorderTarget | null {
+function flatPointerTarget<TData extends RowData>(session: DragSnapshot<TData>, rows: readonly HTMLTableRowElement[], y: number): RowReorderTarget | null {
   const nearest = pointerDropEdge(rows, element => element.getBoundingClientRect(), y);
 
   if (!nearest) {
@@ -458,7 +459,7 @@ function usePointerChannel<TData extends RowData>(core: DragCore<TData>, ghost: 
       return null;
     }
 
-    const rows = viewport.querySelectorAll<HTMLTableRowElement>("tr[data-row-id]:not([data-pinned-row])");
+    const rows = ownElements<HTMLTableRowElement>(viewport, "tr[data-row-id]:not([data-pinned-row])");
 
     return session.mode === "tree" ? treePointerTarget(session, rows, y, input) : flatPointerTarget(session, rows, y);
   };

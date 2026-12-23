@@ -46,6 +46,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { isInternalColumn } from "./build-columns";
 import { measureColumnWidths, measuredWidth } from "./column-autosize";
 import { contentAtHand, viewGoneOn } from "./measured-view";
+import { ownElements } from "./own-elements";
 import { useEventCallback } from "./utils";
 
 /**
@@ -328,9 +329,9 @@ function mergeWidths(
  * more, as a row pinned on another page.
  */
 function drawnContent<TData extends RowData>(main: HTMLElement, { rowsById }: RowModel<LedgerFeatures, TData>): ReadonlySet<unknown> {
-  const rows = main.querySelectorAll<HTMLElement>(":scope .ledger-tbody [data-row-id]");
+  const rows = ownElements(main, ":scope .ledger-tbody [data-row-id]");
 
-  return new Set([...rows].map(({ dataset: { rowId } }) => rowsById[rowId!]?.original ?? rowId));
+  return new Set(rows.map(({ dataset: { rowId } }) => rowsById[rowId!]?.original ?? rowId));
 }
 
 /**

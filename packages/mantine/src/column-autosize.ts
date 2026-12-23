@@ -2,6 +2,8 @@ import type { ColumnSizingState } from "@tanstack/react-table";
 
 import type { ResizerSpec } from "./use-column-resize";
 
+import { ownElements } from "./own-elements";
+
 /**
  * Measuring columns by what they draw (docs/sizing.md#measured-widths) — one measurement behind
  * each of its uses: the resizer's double-click, which writes the fit as a `columnSizing` entry,
@@ -200,7 +202,7 @@ interface MeasuredCells {
 }
 
 function contentCells(main: HTMLElement, region: string, selector: string): HTMLTableCellElement[] {
-  return [...main.querySelectorAll<HTMLTableCellElement>(`:scope ${region} ${selector}`)]
+  return ownElements<HTMLTableCellElement>(main, `:scope ${region} ${selector}`)
     .filter(cell => cell.colSpan <= 1 && !Object.hasOwn(cell.dataset, "editing"));
 }
 
@@ -300,7 +302,7 @@ export function measureColumnWidths(main: HTMLElement, targets: readonly Autosiz
 
     // Under grouped headers the column's id also stands on each empty cell above its own, which is as
     // wide as the column and holds nothing.
-    const headerCells = [...main.querySelectorAll<HTMLElement>(`:scope .ledger-header ${selector}`)];
+    const headerCells = ownElements(main, `:scope .ledger-header ${selector}`);
 
     return {
       target,

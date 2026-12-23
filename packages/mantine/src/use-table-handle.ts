@@ -15,6 +15,7 @@ import { useCallback, useImperativeHandle, useRef } from "react";
 
 import { resolveVirtualDisplayIndex } from "./display-snapshot";
 import { warnOnce } from "./env";
+import { ownElements } from "./own-elements";
 import { captureScrollSnapshot } from "./scroll-snapshot";
 import { useEventCallback } from "./utils";
 
@@ -170,7 +171,7 @@ export function useTableHandle<TData extends RowData>({
     }
 
     const selector = `[data-row-id="${typeof CSS === "undefined" ? rowId.replaceAll("\"", String.raw`\"`) : CSS.escape(rowId)}"]`;
-    const rowElement = viewportRef.current?.querySelector<HTMLElement>(`:scope ${selector}`);
+    const [rowElement] = viewportRef.current === null ? [] : ownElements(viewportRef.current, selector);
 
     rowElement?.scrollIntoView({
       behavior: options?.behavior,
