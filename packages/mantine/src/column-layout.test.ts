@@ -100,8 +100,9 @@ describe("a column given a width", () => {
     });
   });
 
-  it("is given room by every other where it is pinned to the end, its edge being the viewport's", () => {
+  it("moves the columns before it alone where it is pinned to the end, its edge being held by the viewport's", () => {
     expect(widthsOf(through({ pinnedEndCount: 1 }, { columnSizing: { d: 260 } }))).toEqual([180, 180, 180, 260]);
+    expect(widthsOf(through({ pinnedEndCount: 2 }, { columnSizing: { c: 260 } }))).toEqual([170, 170, 260, 200]);
   });
 });
 
@@ -153,6 +154,12 @@ describe("the columns that stay as another is given a width", () => {
 
     expect(widthsOf(through(resized, second))).toEqual([200, 260, 170, 100]);
     expect(widthsOf(through(resized, second, resized))).toEqual([200, 260, 170, 170]);
+
+    // So too where the second one was pinned to the end, and every other column gave it room.
+    const pinned = { pinnedEndCount: 1 };
+
+    expect(widthsOf(through(pinned, resized, second))).toEqual([220, 260, 220, 100]);
+    expect(widthsOf(through(pinned, resized, second, resized))).toEqual([200, 260, 170, 170]);
   });
 
   it("take their part again as several widths change at once, a layout restored or reset", () => {

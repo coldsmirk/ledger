@@ -216,6 +216,21 @@ describe("meta.autosize", () => {
     expect(statusWidth(container)).toBe("88px");
   });
 
+  it("takes the fit that was due as a table hidden for a while is shown again, narrowing nothing its reader reads on", () => {
+    const { container, rerender } = render(table(payments("Paid", "Refunded")), { wrapper });
+
+    laidOut = false;
+    rerender(table(payments("Paid", "Paid")));
+    laidOut = true;
+    act(() => {
+      for (const observe of observers) {
+        observe();
+      }
+    });
+
+    expect(statusWidth(container)).toBe("88px");
+  });
+
   it("is the user's fit to take when the column does not ask for one", () => {
     const { container } = render(
       <DataTable columns={[{ ...columns[0]!, meta: {} }]} data={payments("Refunded")} getRowId={row => row.id} />,
@@ -368,6 +383,51 @@ describe("a column the user gives a width", () => {
 
     rerender(fittedTable({}, renamed));
     expect(accountWidths(container)).toEqual(["258px", "68px"]);
+  });
+
+  it("moves no column before it where it is the only one measured, and moves none once it is given back", () => {
+    inViewport(600);
+
+    const oneMeasured: Array<ColumnDef<Account, any>> = [
+      {
+        id: "first",
+        accessorKey: "customer",
+        size: 100
+      },
+      {
+        id: "measured",
+        accessorKey: "branch",
+        header: "B",
+        enableSorting: false,
+        meta: { autosize: true }
+      },
+      {
+        id: "last",
+        accessorKey: "customer",
+        size: 100
+      }
+    ];
+    const sized = (columnSizing: Record<string, number>) => (
+      <DataTable
+        columnGrow
+        columns={oneMeasured}
+        columnSizing={columnSizing}
+        data={SHIPPING}
+        getRowId={row => row.id}
+      />
+    );
+    const { container, rerender } = render(sized({}), { wrapper });
+    const widths = () => oneMeasured.map(({ id }) => columnWidth(container, id!));
+
+    // "Main" needs 48; the 352 left are shared alike, the remainder to the first.
+    expect(widths()).toEqual(["218px", "165px", "217px"]);
+
+    rerender(sized({ last: 60 }));
+    rerender(sized({ last: 60, measured: 170 }));
+    expect(widths()).toEqual(["218px", "170px", "60px"]);
+
+    rerender(sized({ last: 60 }));
+    expect(widths()).toEqual(["218px", "165px", "60px"]);
   });
 });
 

@@ -185,18 +185,20 @@ Either raises the declared `minSize` and nothing else: `maxSize` still caps it, 
 
 **What is measured.** The header (its label, the sort mark, and room for the filter button's hover overlay), every rendered body cell and the footer cell, each at its content's own width out of the table's layout, plus 8px of slack. Cells that span columns and cells holding an editor are not: they say nothing about the column's own content. Under virtualization only rendered content is measured, as for the double-click. All of a table's columns are measured in one reflow, before the browser paints, so new widths are never seen to arrive; a column the user resized is not measured, and a table that asks for nothing measured pays for nothing.
 
-**When, and which way the widths may move.** Rows are told apart by their ids ([`getRowId`](api.md#data)), so what counts is what the reader is still reading:
+**When, and which way the widths may move.** What counts is what the reader is still reading: the rows shown since the widths were last taken anew.
 
 | Change | The measured widths |
 | --- | --- |
-| **Another view**: a page, a search that leaves few of the rows — half or more of those last measured are gone | Taken anew, wider or narrower |
+| **Another view**: half or more of those rows are gone, at once or a few at a time — a page, a search that leaves few, a log whose lines have scrolled out | Taken anew, wider or narrower |
 | **The same view, gone on with**: most of those rows are still there, in whatever order and among whichever others — a refetch or a poll, more loaded at the end, new ones at the head, a branch unfolded, one finished and gone, a ranking in a new order | Only wider, so that no column narrows under its reader and a value alternating between short and long does not shake the table |
 | **No rows**: the next page is on its way, a search found nothing | Kept; the rows that come next are compared with the last there were |
 | New column definitions (a renderer, a translated header) or another set of visible columns, another `size`, a web font finished loading | Taken anew |
 | A row or column window scrolled into view (virtualization) | Only wider, once the scroll has rested for 150ms |
-| The table has no layout yet (a hidden tab, a collapsed panel) | Taken when it is first laid out |
+| The table has no layout (a hidden tab, a collapsed panel) | What was due is done once it is laid out |
 
 A viewport that changes its width gives its new room out with nothing measured again.
+
+> **Give the table [`getRowId`](api.md#data).** Rows are told apart by their ids, and without it a row's id is its place in the data: every page of a table that holds one page at a time then looks like the same rows again, and its columns only ever widen.
 
 ### The filler
 
@@ -217,7 +219,9 @@ The selection, expander and drag-handle columns are as wide as the control they 
 
 Dragging a resize handle writes a `columnSizing` entry, and from then on the column stands at it. Drags are exactly 1:1: they start from the engine-resolved rendered width, so the first drag of a column that had grown never jumps, and the width they give is not grown again.
 
-**The edge goes where the pointer does**, because a width given to one column moves no column before it: the columns after it give and take the room, by [the model](#the-model), and where none of them can, the table scrolls or ends in the [filler](#the-filler). Nothing jumps as the pointer lets go, and `Escape` puts back every width the drag had moved. The columns before stay for as long as their reader goes on with what is on screen; another viewport width, another set of columns, another view of the rows or several widths changed at once (a layout restored, all of them reset) give the room out anew. So it is for every way a width is given, the double-click, the columns panel's field and a `columnSizing` of the host's own among them. A column pinned to the end is the exception: its edge is the viewport's, so every other column gives it room.
+**The edge goes where the pointer does**, because a width given to one column moves no column before it: the columns after it give and take the room, by [the model](#the-model), and where none of them can, the table scrolls or ends in the [filler](#the-filler). Nothing jumps as the pointer lets go, and `Escape` puts back every width the drag had moved. The columns before stay for as long as their reader goes on with what is on screen; another viewport width, another set of columns, another view of the rows or several widths changed at once (a layout restored, all of them reset) give the room out anew. So it is for every way a width is given, the double-click, the columns panel's field and a `columnSizing` of the host's own among them. Among the columns pinned to the end, where the viewport's edge holds theirs, it is the other way round: the columns after the one given a width stay, and those before it give it room.
+
+**Widths kept by the host.** A `columnSizing` that names a few columns leaves the others to fill whatever viewport it is restored in; one that names every column, as a host that saves them all makes it, is as wide as it says, and a wider viewport ends in the filler.
 
 Everything the drag decides with — that width, the column's `minSize`/`maxSize`, and the entry Escape puts back — is the render that drew the handle's, not a later one's ([architecture.md](architecture.md#load-bearing-internals)). Double-clicking the handle fits the column to its **rendered content** once, measured exactly as [above](#measured-widths) — under virtualization, the current window, since unrendered rows have no boxes to measure — so the fit narrows a column as readily as it widens one. It is written as the column's `columnSizing` entry too; the columns panel's width reset drops the entry and returns the column to its definition. See [columns.md](columns.md#resizing).
 

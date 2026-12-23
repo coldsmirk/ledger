@@ -6,7 +6,8 @@ import type { ColumnWidths, ColumnWidthSpec } from "./column-widths";
  * The columns' layout on screen, worked out from the one before it, so that a width given to one
  * column moves no column before it (docs/sizing.md#resizing-interplay): the edge under the pointer goes
  * where the pointer does, and the columns after it give and take the room. Were the room given out anew
- * at each move, those before it would take their part, and the edge would fall behind.
+ * at each move, those before it would take their part, and the edge would fall behind. Pinned to the end,
+ * where the viewport holds the edge, it is the other way round: the columns after it stay.
  *
  * What stays does so while its reader goes on with what is on screen, long past the drag, since nothing
  * may jump as the pointer lets go. The room is given out anew once there is another room, another set
@@ -100,13 +101,15 @@ function keptThrough(layout: ColumnLayout, {
     return { kept: before.kept, given: undefined };
   }
 
-  // A column pinned to the end stands at the viewport's edge, and gives way at its other side.
-  if (second !== undefined || columnSizing[columnId] === undefined || index >= columns.length - pinnedEndCount) {
+  if (second !== undefined || columnSizing[columnId] === undefined) {
     return { kept: NOTHING_KEPT, given: undefined };
   }
 
+  const pinnedToEnd = index >= columns.length - pinnedEndCount;
+  const staying = pinnedToEnd ? columns.slice(index + 1) : columns.slice(0, index);
+
   return {
-    kept: Object.fromEntries(columns.slice(0, index)
+    kept: Object.fromEntries(staying
       .filter(({ id }) => columnSizing[id] === undefined)
       .map(({ id }) => [id, before.widths.byId[id]!])),
     given: {

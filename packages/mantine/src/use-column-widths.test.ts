@@ -74,6 +74,32 @@ describe("useColumnWidths", () => {
     expect(result.current.byId).toEqual({ "a:20,b": 20, c: 30 });
   });
 
+  it("takes a table's least width that is no number for none", () => {
+    const viewport = document.createElement("div");
+    const sized: Array<ColumnDef<{ value: number }>> = [
+      {
+        id: "a",
+        accessorKey: "value",
+        size: 100
+      }
+    ];
+    const { result } = renderHook(() => {
+      const table = useDataTable({ columns: sized, data: [] });
+
+      return useColumnWidths(table, {
+        columns: table.getCenterVisibleLeafColumns(),
+        pinnedEndCount: 0,
+        viewport,
+        tableMinWidth: NaN,
+        injectedWidth: 40,
+        autosizeWidths: NO_WIDTHS,
+        columnGrow: undefined
+      });
+    });
+
+    expect(result.current).toMatchObject({ byId: { a: 100 }, filler: 0 });
+  });
+
   it("sizes the injected columns by the width the table's size gives, an override's own bounds winning", () => {
     interface Sized {
       value: number;

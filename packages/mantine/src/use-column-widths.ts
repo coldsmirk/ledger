@@ -29,7 +29,7 @@ function minWidthPx(tableMinWidth: number | string | undefined, viewport: HTMLEl
   }
 
   if (typeof tableMinWidth === "number") {
-    return tableMinWidth;
+    return Number.isFinite(tableMinWidth) ? tableMinWidth : 0;
   }
 
   const tableElement = viewport?.querySelector("table");
