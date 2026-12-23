@@ -16,9 +16,8 @@ export interface ViewportFit {
    */
   overflowsY: boolean;
   /**
-   * There is body under the last row — the rows end above the viewport's bottom edge, or leave the
-   * sideways bar its room — which makes the last row a row between, owed a separator like any other
-   * (docs/styling.md#borders).
+   * There is empty body under the last row, past the room the sideways bar has there, which makes the last
+   * row a row between, owed a separator like any other (docs/styling.md#borders).
    */
   underfilled: boolean;
   /**
@@ -41,14 +40,13 @@ function heightOf(element: Element | null | undefined): number {
 
 function fitOf(viewport: HTMLElement): ViewportFit {
   const content = viewport.firstElementChild;
-  const table = heightOf(content?.firstElementChild);
-  const overflowsX = viewport.scrollWidth - viewport.clientWidth > 1;
+  const height = heightOf(content);
 
   return {
-    overflowsX,
+    overflowsX: viewport.scrollWidth - viewport.clientWidth > 1,
     overflowsY: viewport.scrollHeight - viewport.clientHeight > 1,
-    underfilled: overflowsX || viewport.clientHeight - table >= 1,
-    barRoom: heightOf(content) - table
+    underfilled: viewport.clientHeight - height >= 1,
+    barRoom: height - heightOf(content?.firstElementChild)
   };
 }
 

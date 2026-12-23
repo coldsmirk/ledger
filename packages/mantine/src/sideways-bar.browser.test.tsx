@@ -88,6 +88,13 @@ async function frames(count: number): Promise<void> {
   }
 }
 
+/**
+ * How far past the end of a row, a length less than none, the edge of the column it holds is drawn.
+ */
+function edgePast(drawn: HTMLElement): string {
+  return getComputedStyle(drawn.querySelector("[data-pinned-edge]")!, "::after").bottom;
+}
+
 async function scrolledDownTo(top: number): Promise<void> {
   viewport().scrollTo({ top });
   await frames(3);
@@ -99,7 +106,7 @@ describe("the sideways bar", () => {
     await scrolledDownTo(1e6);
 
     expect(above(row(39))).toBe(BAR);
-    expect(root().dataset.underfilled, "the last row is owed its separator").toBe("true");
+    expect(root().dataset.underfilled, "the room is the last row's foot, and the frame closes both").toBeUndefined();
   });
 
   it("takes none where the columns fit, and none any more once they do", async () => {
@@ -126,8 +133,24 @@ describe("the sideways bar", () => {
     await frames(3);
 
     expect(above(row(39))).toBe(room);
-    expect(root().dataset.underfilled).toBe(room > 0 ? "true" : undefined);
+    expect(root().dataset.underfilled).toBeUndefined();
     expect(viewport().scrollHeight).toBe(viewport().clientHeight);
+  });
+
+  it("is what the edge of a held column goes down through, to where the table ends", async () => {
+    render(table(400, { defaultColumnPinning: { start: ["number"], end: [] } }), { wrapper });
+    await scrolledDownTo(1e6);
+
+    expect(edgePast(row(39))).toBe(`-${BAR}px`);
+    expect(edgePast(row(38))).toBe("0px");
+  });
+
+  it("is no foot of a last row with empty body under it, which takes its separator", async () => {
+    render(table(400, { data: orders.slice(0, 3), defaultColumnPinning: { start: ["number"], end: [] } }), { wrapper });
+    await frames(3);
+
+    expect(root().dataset.underfilled).toBe("true");
+    expect(edgePast(row(2))).toBe("0px");
   });
 
   it("leaves a row pinned to the bottom at its edge, and clear of it at the very end", async () => {

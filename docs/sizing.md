@@ -66,7 +66,7 @@ The bars float over the body while the pointer is in it, so the sideways one wou
 
 - The strip stands after the last row, so it is met only at the end of the way down. A row [pinned to the bottom](pinning.md#row-pinning) stays at the viewport's edge until then, and comes clear of the bar there.
 - A row brought into view by the keyboard, by [`scrollToRow`](api.md#imperative-handle) or by the browser's own scroll to what is focused stops above it.
-- The last row has body under it, so it is drawn with its separator ([styling.md](styling.md#borders)).
+- The strip is the last row's foot: no separator stands between the two, since the frame that closes the table closes both, and the edge of a [pinned column](pinning.md#column-pinning) goes down through it ([styling.md](styling.md#borders)).
 - A table that grows with its rows is that much higher while it scrolls sideways.
 
 Precedent: AG Grid and MUI X give their sideways bar a lane of its own at the grid's foot, and Mantine's `Table.ScrollContainer` one beneath its table (`offsetScrollbars`).

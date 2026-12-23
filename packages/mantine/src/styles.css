@@ -614,6 +614,12 @@
     opacity: 1;
   }
 
+  /* The room of the sideways bar is the last row's foot, closed by the frame: the edge goes down through
+     it, where it would stop short of the line it stands on. */
+  .ledger-root:not([data-underfilled]) :is(.ledger-row[data-last] > *, td[data-last])[data-pinned-edge]::after {
+    inset-block-end: calc(-1 * var(--ledger-bar-room, 0px));
+  }
+
   .ledger-selection-cell,
   .ledger-expander-cell,
   .ledger-row-drag-cell {
