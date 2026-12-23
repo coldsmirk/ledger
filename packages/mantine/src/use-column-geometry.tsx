@@ -25,9 +25,9 @@ import type { ColumnWindowInput, ColumnWindowView } from "./use-column-window";
  */
 import { useLayoutEffect, useMemo, useState } from "react";
 
-import { layOutGiven, widthOfItsOwn, widthsMeeting } from "./column-layout";
+import { isLaidOutAnew, layOutGiven, layOutMeeting, widthOfItsOwn } from "./column-layout";
 import { displayedColumns } from "./column-order";
-import { heldColumns, heldWidths, releasedColumns, widestHeld } from "./pinning";
+import { heldColumns, heldWidths, isHeld, releasedColumns, widestHeld } from "./pinning";
 import { SIZES } from "./size";
 import { useAutosizeWidths } from "./use-autosize-widths";
 import { useColumnResize } from "./use-column-resize";
@@ -182,15 +182,41 @@ function usePinnedRoom(
  * What the widths in `layout` somebody gave would come to, met in part.
  */
 function givenWidthsOf(layout: ColumnLayout): GivenWidths {
-  return { leastOf: columnId => widthOfItsOwn(layout, columnId), meeting: met => widthsMeeting(layout, met).byId };
+  return { leastOf: columnId => widthOfItsOwn(layout, columnId), meeting: met => layOutMeeting(layout, met).widths.byId };
 }
 
 /**
- * What of `holding`, worked out over `standing`, is still so over `columnSizing`: the widths met in part of
- * columns that have been given no other since.
+ * The pinned columns held in `room` and the widths met in part for it, those of `staying` at no more than
+ * they stand at.
  */
-function stillHolding({ held, met }: Holding, standing: ColumnSizingState, columnSizing: ColumnSizingState): Holding {
-  return { held, met: Object.fromEntries(Object.entries(met).filter(([id]) => standing[id] === columnSizing[id])) };
+function holdIn(room: PinnedRoom, layout: ColumnLayout, staying: MetWidths): Holding {
+  const standing = layOutMeeting(layout, staying);
+  const { held, met } = heldColumns({ ...room, widths: standing.widths.byId }, givenWidthsOf(standing));
+
+  return { held, met: { ...Object.fromEntries(Object.entries(staying).filter(([id]) => isHeld(id, held))), ...met } };
+}
+
+/**
+ * What is held on screen, and the room and the layout it was worked out over.
+ */
+interface Standing {
+  readonly holding: Holding;
+  readonly room: PinnedRoom;
+  readonly layout: ColumnLayout;
+}
+
+/**
+ * The widths of `standing` met in part of columns that have been given no other since, in `columnSizing`.
+ */
+function metStill({ holding, layout }: Standing, columnSizing: ColumnSizingState): MetWidths {
+  return Object.fromEntries(Object.entries(holding.met).filter(([id]) => layout.columnSizing[id] === columnSizing[id]));
+}
+
+/**
+ * Whether two rooms have the same columns pinned, and as much for them.
+ */
+function isSameRoom({ widths: _widths, ...room }: PinnedRoom, { widths: _others, ...other }: PinnedRoom): boolean {
+  return JSON.stringify(room) === JSON.stringify(other);
 }
 
 /**
@@ -200,27 +226,49 @@ function unlessSame<Said>(current: Said, next: Said): Said {
   return JSON.stringify(next) === JSON.stringify(current) ? current : next;
 }
 
+const NOTHING_MET: MetWidths = {};
+
 /**
  * The pinned columns held in the room there is, and the widths met in part for it, each of one identity
  * until it is another, so that the rows hear of the columns only then. While an edge is dragged both stay
  * as they are, but for the width of the column in hand: the edge goes where the pointer does, and a column
- * that came back to its edge, left it or took more room would carry the one under the pointer away.
+ * that came back to its edge, left it or took more room would carry the one under the pointer away. Nor does
+ * any take the room another gives back once the pointer lets go, or the edge would spring from where it was
+ * left: what is met in part widens again as the room is given out anew (`column-layout.ts`).
  */
 function useHeldColumns(room: PinnedRoom, layout: ColumnLayout, isResizing: boolean): Holding {
-  const { columnSizing } = layout;
-  const worked = useMemo(() => isResizing ? undefined : heldColumns(room, givenWidthsOf(layout)), [room, layout, isResizing]);
-  const [standing, setStanding] = useState(() => {
-    return { holding: worked ?? heldColumns(room, givenWidthsOf(layout)), columnSizing };
+  const [standing, setStanding] = useState<Standing>(() => {
+    return {
+      holding: holdIn(room, layout, NOTHING_MET),
+      room,
+      layout
+    };
   });
-  const next = worked ?? stillHolding(standing.holding, standing.columnSizing, columnSizing);
+  const next = useMemo(
+    () => {
+      if (isResizing) {
+        return { held: standing.holding.held, met: metStill(standing, layout.columnSizing) };
+      }
+
+      const isAnew = !isSameRoom(standing.room, room) || isLaidOutAnew(standing.layout, layout);
+
+      return holdIn(room, layout, isAnew ? NOTHING_MET : metStill(standing, layout.columnSizing));
+    },
+    [room, layout, isResizing, standing]
+  );
   const holding = unlessSame(standing.holding, {
     held: unlessSame(standing.holding.held, next.held),
     met: unlessSame(standing.holding.met, next.met)
   });
 
-  // Set as it renders, so that the next render works from this one, and no frame shows another.
-  if (holding !== standing.holding || (!isResizing && columnSizing !== standing.columnSizing)) {
-    setStanding({ holding, columnSizing });
+  // Set as it renders, so that the next render works from this one, and no frame shows another. A drag is
+  // worked out from what stood as the edge was pressed, for that is where it may come back to.
+  if (!isResizing && (holding !== standing.holding || layout !== standing.layout || room !== standing.room)) {
+    setStanding({
+      holding,
+      room,
+      layout
+    });
   }
 
   return holding;
@@ -232,7 +280,7 @@ function useHeldColumns(room: PinnedRoom, layout: ColumnLayout, isResizing: bool
  */
 function useDrawnWidths(asked: MeasuredColumnWidths, layout: ColumnLayout, met: MetWidths): MeasuredColumnWidths {
   return useMemo(
-    () => Object.keys(met).length === 0 ? asked : { ...widthsMeeting(layout, met), viewportWidth: asked.viewportWidth },
+    () => Object.keys(met).length === 0 ? asked : { ...layOutMeeting(layout, met).widths, viewportWidth: asked.viewportWidth },
     [asked, layout, met]
   );
 }
@@ -420,7 +468,7 @@ export function useColumnGeometry<TData extends RowData>(
     widestHeld: columnId => {
       const { [columnId]: _own, ...others } = met;
 
-      return widestHeld(columnId, room, held, width => widthsMeeting(layOutGiven(layout, columnId, width), others).byId);
+      return widestHeld(columnId, room, held, width => layOutMeeting(layOutGiven(layout, columnId, width), others).widths.byId);
     },
     widths,
     resize,

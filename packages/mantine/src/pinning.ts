@@ -174,7 +174,7 @@ export function heldColumns(room: PinnedRoom, { leastOf, meeting }: GivenWidths)
   };
 }
 
-function isHeld(columnId: string, { start, end }: HeldColumns): boolean {
+export function isHeld(columnId: string, { start, end }: HeldColumns): boolean {
   return start.includes(columnId) || end.includes(columnId);
 }
 

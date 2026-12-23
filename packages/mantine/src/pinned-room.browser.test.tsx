@@ -144,6 +144,10 @@ function edgeOf(columnId: string): number {
   return Math.round(head(columnId).getBoundingClientRect().right - viewport().getBoundingClientRect().left);
 }
 
+function widthsOf(...columnIds: string[]): number[] {
+  return columnIds.map(id => head(id).offsetWidth);
+}
+
 /**
  * Presses a column's edge, and answers what carries it sideways from there and what lets it go.
  */
@@ -484,6 +488,124 @@ describe("the edge of a held column", () => {
       await frames(3);
       expect(edgeOf("number")).toBe(270);
       expect(held()).toEqual(["number"]);
+    });
+
+    it("keeps it where its edge is pressed and let go of, or carried where there is no room", async () => {
+      const { rerender } = render(table(390, given), { wrapper });
+      await frames(3);
+
+      const edge = pressEdge("number");
+
+      await edge.carry(0);
+      await edge.carry(30);
+      await edge.release();
+      expect(edgeOf("number")).toBe(270);
+
+      rerender(table(900, given));
+      await frames(3);
+      expect(edgeOf("number")).toBe(372);
+    });
+
+    it.each<{
+      what: string;
+      pinned: { start: string[]; end: string[] };
+      widths: Record<string, number>;
+      narrowed: string;
+    }>([
+      {
+        what: "the one after it",
+        pinned: { start: ["number", "code"], end: [] },
+        widths: { number: 372 },
+        narrowed: "code"
+      },
+      {
+        what: "the one before it",
+        pinned: { start: ["code", "number"], end: [] },
+        widths: { code: 140, number: 372 },
+        narrowed: "code"
+      },
+      {
+        what: "one pinned at its side of the end",
+        pinned: { start: [], end: ["code", "number"] },
+        widths: { number: 372 },
+        narrowed: "code"
+      },
+      {
+        what: "one at the other edge",
+        pinned: { start: ["number"], end: ["code"] },
+        widths: { number: 372 },
+        narrowed: "code"
+      }
+    ])("leaves to what scrolls the room $what gives back, until there is another", async ({
+      pinned,
+      widths,
+      narrowed
+    }) => {
+      const two = {
+        ...wide,
+        columnPinning: pinned,
+        columns: [resizable[0]!, { ...column("code", 100), enableResizing: true }, ...resizable.slice(1)],
+        defaultColumnSizing: widths
+      };
+      const { rerender } = render(table(500, two), { wrapper });
+      await frames(3);
+
+      const [number, code] = widthsOf("number", "code");
+      const edge = pressEdge(narrowed);
+
+      await edge.carry(-30);
+      expect(widthsOf("number", "code")).toEqual([number, code! - 30]);
+
+      await edge.release();
+      expect(widthsOf("number", "code"), "once the pointer let go").toEqual([number, code! - 30]);
+
+      rerender(table(510, two));
+      await frames(3);
+      expect(widthsOf("number", "code"), "in a wider table").toEqual([number! + 40, code! - 30]);
+    });
+
+    it.each<{ what: string; comeBack: (edge: ReturnType<typeof pressEdge>) => Promise<void> }>([
+      { what: "brought back by hand", comeBack: edge => edge.carry(50) },
+      {
+        what: "given up by Escape",
+        comeBack: () => {
+          dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+
+          return frames(3);
+        }
+      },
+      {
+        what: "taken by the browser",
+        comeBack: () => {
+          dispatchEvent(new PointerEvent("pointercancel", { pointerId: 1 }));
+
+          return frames(3);
+        }
+      }
+    ])("stands where it stood as its edge was pressed once the drag is $what", async ({ comeBack }) => {
+      render(table(500, {
+        ...given,
+        columnPinning: { start: ["number", "code"], end: [] },
+        columns: [resizable[0]!, { ...column("code", 100), enableResizing: true }, ...resizable.slice(1)]
+      }), { wrapper });
+      await frames(3);
+
+      const other = pressEdge("code");
+
+      await other.carry(-40);
+      await other.release();
+
+      const pressed = widthsOf("number", "code");
+      const edge = pressEdge("number");
+
+      await edge.carry(-50);
+      expect(widthsOf("number", "code")).toEqual([pressed[0]! - 50, pressed[1]]);
+
+      await comeBack(edge);
+      expect(widthsOf("number", "code"), "in hand or given up").toEqual(pressed);
+
+      await edge.release();
+      expect(widthsOf("number", "code"), "let go of").toEqual(pressed);
     });
 
     it("scrolls by at that width where there is not even room for its own", async () => {

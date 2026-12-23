@@ -79,15 +79,35 @@ function goesOn(layout: ColumnLayout, input: ColumnLayoutInput): boolean {
 }
 
 /**
+ * The columns `input` gives another width than `layout` did, or gives none any more, each with its place.
+ */
+function givenOtherwise(layout: LaidOut, { columns, columnSizing }: ColumnLayoutInput): Array<{ id: string; index: number }> {
+  return columns.flatMap(({ id }, index) => columnSizing[id] === layout.columnSizing[id] ? [] : [{ id, index }]);
+}
+
+/**
+ * Whether the room is given out anew between `layout` and `input`, so that nothing of the one stays in the
+ * other: another room, other columns or another view of the rows, several widths changed at once, or one
+ * taken back.
+ */
+export function isLaidOutAnew(layout: ColumnLayout, input: ColumnLayoutInput): boolean {
+  const [resized, second] = givenOtherwise(layout, input);
+
+  return !goesOn(layout, input)
+    || second !== undefined
+    || (resized !== undefined && input.columnSizing[resized.id] === undefined);
+}
+
+/**
  * What stays, and the column it stays for, after a change to `layout`'s widths given by the user.
  */
-function keptThrough(layout: ColumnLayout, {
-  columns,
-  columnSizing,
-  pinnedEndCount
-}: ColumnLayoutInput): Pick<ColumnLayout, "kept" | "given"> {
-  const changed = columns.flatMap(({ id }, index) => columnSizing[id] === layout.columnSizing[id] ? [] : [{ id, index }]);
-  const [resized, second] = changed;
+function keptThrough(layout: ColumnLayout, input: ColumnLayoutInput): Pick<ColumnLayout, "kept" | "given"> {
+  const {
+    columns,
+    columnSizing,
+    pinnedEndCount
+  } = input;
+  const [resized, second] = givenOtherwise(layout, input);
 
   if (resized === undefined) {
     return { kept: layout.kept, given: layout.given };
@@ -101,7 +121,7 @@ function keptThrough(layout: ColumnLayout, {
     return { kept: before.kept, given: undefined };
   }
 
-  if (second !== undefined || columnSizing[columnId] === undefined) {
+  if (isLaidOutAnew(layout, input)) {
     return { kept: NOTHING_KEPT, given: undefined };
   }
 
@@ -166,19 +186,24 @@ export function widthOfItsOwn({
 }
 
 /**
- * The widths of `layout` with the ones given to some columns met in part, as `met` says; every other
- * stands as the layout has it.
+ * `layout` with the widths given to some columns met in part, as `met` says; every other column stands as
+ * the layout has it.
  */
-export function widthsMeeting(layout: ColumnLayout, met: Readonly<Record<string, number>>): ColumnWidths {
+export function layOutMeeting(layout: ColumnLayout, met: Readonly<Record<string, number>>): ColumnLayout {
+  if (Object.keys(met).length === 0) {
+    return layout;
+  }
+
   const {
     columns,
-    columnSizing,
     available,
-    kept,
-    widths
+    kept
   } = layout;
+  const columnSizing = { ...layout.columnSizing, ...met };
 
-  return Object.keys(met).length === 0
-    ? widths
-    : resolveColumnWidths(columns, { ...columnSizing, ...met }, available, kept);
+  return {
+    ...layout,
+    columnSizing,
+    widths: resolveColumnWidths(columns, columnSizing, available, kept)
+  };
 }
