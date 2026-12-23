@@ -8,7 +8,7 @@ import type { DataTableProps } from "./data-table-props";
 import type { ColumnDef, DataTableHandle } from "./types";
 
 import { DirectionProvider, MantineProvider } from "@mantine/core";
-import { render } from "@testing-library/react";
+import { act, render } from "@testing-library/react";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -149,6 +149,17 @@ function widthsOf(...columnIds: string[]): number[] {
 }
 
 /**
+ * Lets `event` happen at `target`, and all that follows from it be drawn: left to itself, React draws what a
+ * listener on the window sets when it has the time.
+ */
+async function happen(target: EventTarget, event: Event): Promise<void> {
+  act(() => {
+    target.dispatchEvent(event);
+  });
+  await frames(3);
+}
+
+/**
  * Presses a column's edge, and answers what carries it sideways from there and what lets it go.
  */
 function pressEdge(columnId: string): { carry: (by: number) => Promise<void>; release: () => Promise<void> } {
@@ -156,18 +167,15 @@ function pressEdge(columnId: string): { carry: (by: number) => Promise<void>; re
   const box = handle.getBoundingClientRect();
   let clientX = box.left + box.width / 2;
 
-  const send = async (target: EventTarget, type: string) => {
-    target.dispatchEvent(new PointerEvent(type, {
-      bubbles: true,
-      cancelable: true,
-      button: 0,
-      clientX,
-      clientY: box.top + 4,
-      isPrimary: true,
-      pointerId: 1
-    }));
-    await frames(3);
-  };
+  const send = (target: EventTarget, type: string) => happen(target, new PointerEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    clientX,
+    clientY: box.top + 4,
+    isPrimary: true,
+    pointerId: 1
+  }));
 
   void send(handle, "pointerdown");
 
@@ -397,8 +405,7 @@ describe("the edge of a held column", () => {
     render(table(600, { ...wide, columns: long as Array<ColumnDef<Order, any>> }), { wrapper });
     await frames(3);
 
-    head("number").querySelector("[data-ledger-resizer]")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-    await frames(3);
+    await happen(head("number").querySelector("[data-ledger-resizer]")!, new MouseEvent("dblclick", { bubbles: true }));
     expect(edgeOf("number")).toBe(480);
     expect(held()).toEqual(["number"]);
   });
@@ -435,8 +442,7 @@ describe("the edge of a held column", () => {
       render(table(600, beside), { wrapper });
       await frames(3);
 
-      head("number").querySelector("[data-ledger-resizer]")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-      await frames(3);
+      await happen(head("number").querySelector("[data-ledger-resizer]")!, new MouseEvent("dblclick", { bubbles: true }));
       expect(edgeOf("number")).toBe(380);
       expect(held()).toEqual(["number", "supplier"]);
     });
@@ -484,8 +490,7 @@ describe("the edge of a held column", () => {
       await edge.carry(-40);
       expect(edgeOf("number")).toBe(230);
 
-      dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-      await frames(3);
+      await happen(globalThis, new KeyboardEvent("keydown", { key: "Escape" }));
       expect(edgeOf("number")).toBe(270);
       expect(held()).toEqual(["number"]);
     });
@@ -568,19 +573,11 @@ describe("the edge of a held column", () => {
       { what: "brought back by hand", comeBack: edge => edge.carry(50) },
       {
         what: "given up by Escape",
-        comeBack: () => {
-          dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-
-          return frames(3);
-        }
+        comeBack: () => happen(globalThis, new KeyboardEvent("keydown", { key: "Escape" }))
       },
       {
         what: "taken by the browser",
-        comeBack: () => {
-          dispatchEvent(new PointerEvent("pointercancel", { pointerId: 1 }));
-
-          return frames(3);
-        }
+        comeBack: () => happen(globalThis, new PointerEvent("pointercancel", { pointerId: 1 }))
       }
     ])("stands where it stood as its edge was pressed once the drag is $what", async ({ comeBack }) => {
       render(table(500, {
