@@ -43,7 +43,7 @@ import { resolveIcons } from "./icons";
 import { resolveLabels } from "./labels";
 import { ledgerCommands } from "./ledger-commands";
 import { DataTablePagination, DEFAULT_PAGE_SIZE_OPTIONS, PaginationBar } from "./pagination-bar";
-import { partitionProps, rootElementProps } from "./prop-partition";
+import { partitionProps, rootElementProps, warnOfIdleOptions } from "./prop-partition";
 import { RowReorderScope } from "./row-reorder";
 import { DataTableSearch } from "./search";
 import { DataTableSelectionBar } from "./selection-bar";
@@ -85,11 +85,13 @@ function DataTableRoot<TData extends RowData>(_props: DataTableProps<TData>) {
   const props = useProps("DataTable", defaultProps as Partial<DataTableProps<TData>>, _props);
 
   if (props.table) {
-    const { table, ...presentation } = props;
+    const { table, ...beside } = props;
+    // What the caller gave, never what the theme's defaults did: those are for the tables made here.
+    warnOfIdleOptions(_props);
 
     return (
       <DataTableCore
-        presentation={presentation as DataTableBaseProps<TData>}
+        presentation={partitionProps(beside).presentation}
         stylesProps={props}
         table={table}
       />

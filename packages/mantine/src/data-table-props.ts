@@ -266,11 +266,19 @@ export interface DataTableBaseProps<TData extends RowData>
 }
 
 /**
- * Data source — a discriminated pair: a hook-mode instance XOR inline behavior options.
+ * None of `useDataTable`'s options: what stands beside an instance, which holds its own already and
+ * would read nothing of another.
+ */
+export type WithoutTableOptions<TData extends RowData = RowData> = {
+  readonly [Option in keyof UseDataTableOptions<TData>]?: never;
+};
+
+/**
+ * Data source — a discriminated pair: a hook-mode instance XOR the options it would be made of.
  */
 export type DataTableProps<TData extends RowData = RowData> = DataTableBaseProps<TData>
   & (
-    | ({ table: TableInstance<TData> } & { data?: never; columns?: never })
+    | ({ table: TableInstance<TData> } & WithoutTableOptions<TData>)
     | ({ table?: never } & UseDataTableOptions<TData>)
   );
 

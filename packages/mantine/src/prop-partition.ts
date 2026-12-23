@@ -6,8 +6,10 @@
 import type { BoxProps, ElementProps, StylesApiProps } from "@mantine/core";
 import type { RowData } from "@tanstack/react-table";
 
-import type { DataTableBaseProps, DataTableFactory, DataTableProps } from "./data-table-props";
+import type { DataTableBaseProps, DataTableFactory, DataTableProps, WithoutTableOptions } from "./data-table-props";
 import type { UseDataTableOptions } from "./types";
+
+import { warnOnce } from "./env";
 
 const OPTION_KEYS = [
   "data",
@@ -120,7 +122,9 @@ export interface PartitionedProps<TData extends RowData> {
   presentation: DataTableBaseProps<TData>;
 }
 
-export function partitionProps<TData extends RowData>(props: DataTableProps<TData>): PartitionedProps<TData> {
+export function partitionProps<TData extends RowData>(
+  props: DataTableBaseProps<TData> & (UseDataTableOptions<TData> | WithoutTableOptions<TData>)
+): PartitionedProps<TData> {
   const options: Record<string, unknown> = {};
   const presentation: Record<string, unknown> = {};
 
@@ -133,6 +137,23 @@ export function partitionProps<TData extends RowData>(props: DataTableProps<TDat
     options: options as unknown as UseDataTableOptions<TData>,
     presentation: presentation as DataTableBaseProps<TData>
   };
+}
+
+/**
+ * Says once, in development, which options of `props` do nothing beside the instance it gives: a
+ * type error there, so met only where no type is read.
+ */
+export function warnOfIdleOptions<TData extends RowData>(props: DataTableProps<TData>): void {
+  const idle = OPTION_KEYS.filter(key => props[key] !== undefined);
+
+  if (idle.length > 0) {
+    const named = idle.join(", ");
+
+    warnOnce(
+      `idle-options: ${named}`,
+      `${named} ${idle.length === 1 ? "does" : "do"} nothing beside "table" — give what useDataTable reads to useDataTable (docs/api.md#datatablepropstdata).`
+    );
+  }
 }
 
 /**

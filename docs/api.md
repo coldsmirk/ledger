@@ -42,7 +42,7 @@ Package exports: `.` (dual ESM+CJS with types), `./locales`, `./styles.css`, `./
 
 ## `UseDataTableOptions<TData>`
 
-Accepted by `useDataTable(options)` and, flattened, by `<DataTable …>` in sugar mode. `table` and `data`/`columns` are mutually exclusive at the type level.
+Accepted by `useDataTable(options)` and, flattened, by `<DataTable …>` in sugar mode. A `table` made by `useDataTable` holds its options already, so none of them stands beside it: each is a type error there, and one that reaches it untyped does nothing and says so in development.
 
 ### Data
 
@@ -135,7 +135,7 @@ One trio per slice — `x` (controlled) / `defaultX` (uncontrolled) / `onXChange
 
 | Prop | Type | Default | Notes |
 | --- | --- | --- | --- |
-| `table` | `TableInstance<TData>` | — | Hook mode; excludes inline options |
+| `table` | `TableInstance<TData>` | — | Hook mode; excludes every option of [`useDataTable`](#usedatatableoptionstdata) |
 | `ref` | `Ref<HTMLDivElement>` | — | Root element (React 19 ref-as-prop) |
 | `handleRef` | `Ref<DataTableHandle<TData>>` | — | [Imperative handle](#imperative-handle) |
 | `striped` | `boolean \| "odd" \| "even"` | `false` | `true` = `"odd"` |
