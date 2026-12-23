@@ -56,8 +56,8 @@ export function createReleasedColumns(): ReleasedColumns {
 }
 
 /**
- * Tells the panel and the host's `onChange` of `released`, before the frame that first shows it. A table
- * that leaves the page releases nothing any more, which its host has no use to hear.
+ * Tells the panel and the host's `onChange` of `released`, before the frame that first shows it, and that
+ * there are none as the table leaves the page: it may come back as wide as it needs, and says nothing then.
  */
 export function useReleasedReport(
   store: ReleasedColumns | undefined,
@@ -65,18 +65,22 @@ export function useReleasedReport(
   onChange: ((columnIds: string[]) => void) | undefined
 ): void {
   const told = useRef(NONE);
-  const tell = useEventCallback(onChange);
+  const tell = useEventCallback((columnIds: readonly string[]) => {
+    if (areSame(told.current, columnIds)) {
+      return;
+    }
+
+    told.current = columnIds;
+    onChange?.([...columnIds]);
+  });
 
   useLayoutEffect(() => {
     store?.set(released);
-
-    if (!areSame(told.current, released)) {
-      told.current = released;
-      tell([...released]);
-    }
+    tell(released);
   }, [store, released, tell]);
 
   useLayoutEffect(() => () => store?.set(NONE), [store]);
+  useLayoutEffect(() => () => tell(NONE), [tell]);
 }
 
 /**

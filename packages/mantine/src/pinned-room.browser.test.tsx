@@ -293,6 +293,20 @@ describe("a table too narrow for all that is pinned", () => {
     await expect.poll(() => onReleasedColumnsChange.mock.calls).toEqual([[["supplier"]], [[]]]);
   });
 
+  it("leaves the host with none as it leaves the page, whatever width it comes back at", async () => {
+    const onReleasedColumnsChange = vi.fn();
+    const pinned = { columnPinning: { start: ["number", "supplier"], end: ["acts"] }, onReleasedColumnsChange };
+    const { rerender } = render(table(PHONE, pinned), { wrapper });
+    await frames(3);
+
+    rerender(null);
+    expect(onReleasedColumnsChange.mock.calls).toEqual([[["supplier"]], [[]]]);
+
+    rerender(table(900, pinned));
+    await expect.poll(held).toEqual(["ledger:select", "ledger:expander", "number", "supplier", "acts"]);
+    expect(onReleasedColumnsChange).toHaveBeenCalledTimes(2);
+  });
+
   it("says in the columns panel which of them there is no room for", async () => {
     const { rerender } = render(<TableAndPanel width={PHONE} />, { wrapper });
     await expect.poll(saidReleased).toEqual([defaultLabels.releasedColumns(["supplier"])]);

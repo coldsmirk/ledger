@@ -218,7 +218,8 @@ export interface DataTableBaseProps<TData extends RowData>
   /* Column interaction */
   /**
    * The pinned columns the table has no room to hold are others: `columnIds` names them, in display
-   * order, none once all are held again ([pinning.md](../docs/pinning.md#room-for-what-scrolls)).
+   * order, none once all are held again or the table leaves the page
+   * ([pinning.md](../docs/pinning.md#room-for-what-scrolls)).
    * `columnPinning` is as it was, so `onColumnPinningChange` says nothing of it.
    */
   onReleasedColumnsChange?: (columnIds: string[]) => void;

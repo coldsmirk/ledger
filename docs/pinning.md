@@ -46,7 +46,7 @@ One that would leave less is **released**: it keeps its place in the row and scr
 
 It never asks for more than the widest column that scrolls. `0` holds as many columns as fit, whatever they leave.
 
-**Nobody is left to wonder.** The [columns panel](columns.md#the-columns-panel) names the released columns beneath the zone they are pinned in, and says that they scroll until the table is wide enough (`labels.releasedColumns`), and `onReleasedColumnsChange` tells you which they are, in display order, each time they are others, and `[]` once all are held:
+**Nobody is left to wonder.** The [columns panel](columns.md#the-columns-panel) names the released columns beneath the zone they are pinned in, and says that they scroll until the table is wide enough (`labels.releasedColumns`), and `onReleasedColumnsChange` tells you which they are, in display order, each time they are others, and `[]` once all are held or the table leaves the page:
 
 ```tsx
 <DataTable

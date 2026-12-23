@@ -157,7 +157,7 @@ The two do not go together: an instance holds its own options, and would read no
 | `tabularNums` | `boolean` | `false` | |
 | `tableMinWidth` | `number \| string` | — | Content-width floor ([sizing.md](sizing.md)) |
 | `scrollingMinWidth` | `number` | `120` | The least width, in px, that what scrolls keeps beside the pinned columns, or its widest column's where that is narrower; those that would leave less are released until the table is wide enough. `0` holds as many as fit ([pinning.md](pinning.md#room-for-what-scrolls)) |
-| `onReleasedColumnsChange` | `(columnIds: string[]) => void` | — | The pinned columns there is no room to hold are others: their ids in display order, `[]` once all are held ([pinning.md](pinning.md#room-for-what-scrolls)) |
+| `onReleasedColumnsChange` | `(columnIds: string[]) => void` | — | The pinned columns there is no room to hold are others: their ids in display order, `[]` once all are held or the table leaves the page ([pinning.md](pinning.md#room-for-what-scrolls)) |
 | `scrollbars` | `"xy" \| "x"` | `"xy"` | `"x"` grows the table to its rows' full height and scrolls sideways alone ([sizing.md](sizing.md#horizontal-only-scrolling)) |
 | `columnMinSizeFromHeader` | `boolean \| number` | `false` | Every column at least as wide as its header, or as that many pixels of it, unless its own `meta.minSizeFromHeader` says otherwise ([sizing.md](sizing.md#a-minimum-from-what-is-drawn)) |
 | `columnGrow` | `boolean` | — | What a column that has no `meta.grow` of its own does with the room to spare: an equal part of it, or none. Unsaid, the columns with no width of their own take it — every column, where all have one ([sizing.md](sizing.md#room-to-spare)) |
