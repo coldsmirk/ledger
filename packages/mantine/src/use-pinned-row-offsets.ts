@@ -1,3 +1,5 @@
+import type { RefObject } from "react";
+
 /**
  * Sticky offsets for pinned display items: each top item sticks at the body edge plus the measured
  * heights above it (bottom items mirror upward). One shared `top` value would stack every pinned
@@ -11,20 +13,36 @@ interface PinnedRowOffsets {
   bottom: number[];
 }
 
-const NONE: PinnedRowOffsets = { top: [], bottom: [] };
+/**
+ * How far each stack reaches over the rows that scroll beneath it.
+ */
+export interface PinnedRowHeights {
+  top: number;
+  bottom: number;
+}
 
-export interface PinnedRowMeasurer {
+interface PinnedRowPlaces {
   offsets: PinnedRowOffsets;
+  heights: PinnedRowHeights;
+}
+
+const NONE: PinnedRowPlaces = { offsets: { top: [], bottom: [] }, heights: { top: 0, bottom: 0 } };
+
+export interface PinnedRowMeasurer extends PinnedRowPlaces {
   registerTopRow: (index: number) => (element: Element | null) => void;
   registerBottomRow: (index: number) => (element: Element | null) => void;
 }
 
 /**
- * Where each of `count` stacked items sits: the summed heights of the items between it and the
- * edge its stack sticks to. Top items stack from the first; bottom items stack upward, so the
- * LAST bottom-pinned item sits at 0 and the ones above it are offset by the heights below them.
+ * Where each of `count` stacked items sits, and the height of them all: the summed heights of the items
+ * between it and the edge its stack sticks to. Top items stack from the first; bottom items stack upward,
+ * so the LAST bottom-pinned item sits at 0 and the ones above it are offset by the heights below them.
  */
-function stackedOffsets(elements: ReadonlyArray<Element | null>, count: number, edge: "top" | "bottom"): number[] {
+function stacked(
+  elements: ReadonlyArray<Element | null>,
+  count: number,
+  edge: "top" | "bottom"
+): { offsets: number[]; height: number } {
   const offsets: number[] = [];
   let sum = 0;
 
@@ -35,14 +53,7 @@ function stackedOffsets(elements: ReadonlyArray<Element | null>, count: number, 
     sum += elements[index]?.getBoundingClientRect().height ?? 0;
   }
 
-  return offsets;
-}
-
-/**
- * Whether two measurements place every item alike.
- */
-function sameOffsets(previous: PinnedRowOffsets, next: PinnedRowOffsets): boolean {
-  return previous.top.join(",") === next.top.join(",") && previous.bottom.join(",") === next.bottom.join(",");
+  return { offsets, height: sum };
 }
 
 /**
@@ -100,7 +111,7 @@ function stackItemRef(
 }
 
 export function usePinnedRowOffsets(topCount: number, bottomCount: number): PinnedRowMeasurer {
-  const [offsets, setOffsets] = useState<PinnedRowOffsets>(NONE);
+  const [places, setPlaces] = useState<PinnedRowPlaces>(NONE);
   const top = useRef<PinnedStack>({ elements: [], refs: [] });
   const bottom = useRef<PinnedStack>({ elements: [], refs: [] });
   const observerRef = useRef<ResizeObserver | null>(null);
@@ -119,12 +130,14 @@ export function usePinnedRowOffsets(topCount: number, bottomCount: number): Pinn
     // not committed yet is not part of the layout, and a row that has is, whether or not anything
     // has re-attached its element since.
     const counts = committedCounts.current;
-    const next = {
-      bottom: stackedOffsets(bottom.current.elements, counts.bottom, "bottom"),
-      top: stackedOffsets(top.current.elements, counts.top, "top")
+    const topStack = stacked(top.current.elements, counts.top, "top");
+    const bottomStack = stacked(bottom.current.elements, counts.bottom, "bottom");
+    const next: PinnedRowPlaces = {
+      offsets: { top: topStack.offsets, bottom: bottomStack.offsets },
+      heights: { top: topStack.height, bottom: bottomStack.height }
     };
 
-    setOffsets(previous => sameOffsets(previous, next) ? previous : next);
+    setPlaces(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
   }, []);
 
   useLayoutEffect(() => {
@@ -174,8 +187,18 @@ export function usePinnedRowOffsets(topCount: number, bottomCount: number): Pinn
   );
 
   return {
-    offsets,
+    ...places,
     registerTopRow,
     registerBottomRow
   };
+}
+
+/**
+ * Has what is scrolled into view, a box reached by Tab or a row asked for, stop clear of the rows pinned
+ * over the body's edges. Written on the viewport, which stands above the body whose rows are measured.
+ */
+export function usePinnedRowScrollPadding(viewportRef: RefObject<HTMLElement | null>, { top, bottom }: PinnedRowHeights): void {
+  useLayoutEffect(() => {
+    viewportRef.current?.style.setProperty("scroll-padding-block", `${top}px ${bottom}px`);
+  }, [viewportRef, top, bottom]);
 }

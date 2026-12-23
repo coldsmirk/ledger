@@ -67,7 +67,8 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `measured-view.ts` | What measured widths rest on, pure: the view they were taken in — the rows shown since they were last taken anew, another view once half of these are gone — and the content they were read from, at hand as long as all of it is drawn |
 | `use-autosize-widths.ts` | The widths kept measured for the width engine — fits, minimums from the header and the content, the injected columns' controls — and when they are taken (anew for another view, only wider while most of the rows are still there or a window settles, read again as a web font arrives, kept with no rows, once there is a layout with rows drawn) |
 | `use-column-reorder.ts` | The header drag as ledger's own pointer session (threshold or touch hold, edge scrolling of the body, the release's click swallowed, Escape) |
-| `use-pinned-row-offsets.ts` | Measured cumulative sticky offsets for pinned rows |
+| `use-pinned-row-offsets.ts` | Measured cumulative sticky offsets for pinned rows, and the viewport's scroll padding from their heights |
+| `own-elements.ts` | A table's own rows and cells in the DOM, told from those of a table drawn in one of its detail panels or cells |
 | `element-props.ts` | The DOM escape hatch: the `TProps \| (subject) => TProps` shape, and the merge rules that keep ledger's structural props authoritative |
 | `truncate.ts` | The hover-time truncation tooltip — measured on the element, never at render |
 | `interactive.ts` | Whether an event is the row's (or the viewport's) own — not a control's inside it, not a portal's bubbling through React — and whether a click ended a text selection: the one definition the row's pointer handlers and the active-row keyboard share |

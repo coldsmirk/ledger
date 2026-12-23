@@ -28,6 +28,10 @@ interface VirtualCenterRowsProps {
   centerDisplayRows: ReadonlyArray<DisplayRow<any>>;
   estimateHeight: number;
   overscan: number;
+  /**
+   * What the rows pinned at both ends take of the viewport the center rows scroll in.
+   */
+  pinnedHeight: number;
   initialScroll: ScrollSnapshotData | null;
   viewportRef: RefObject<HTMLDivElement | null>;
   hidden: boolean;
@@ -44,6 +48,7 @@ function useCenterVirtualizer({
   centerDisplayRows,
   estimateHeight,
   overscan,
+  pinnedHeight,
   initialScroll,
   viewportRef,
   onVirtualizerChange
@@ -79,6 +84,9 @@ function useCenterVirtualizer({
     },
     measureElement: measureRow,
     overscan,
+    // Counted from the first center row, which the rows pinned at the top stand before: one scrolled to
+    // the start is clear of them as it is, and one scrolled to the end has both ends to clear.
+    scrollPaddingEnd: pinnedHeight,
     // The upstream React 19 compatibility setting: with it on, a row measured as its ref
     // attaches (a scrollToIndex landing in unmeasured territory) has the virtualizer calling
     // flushSync inside React's commit — React noops it to a batched update and warns, so the

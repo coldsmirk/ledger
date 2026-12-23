@@ -6,7 +6,7 @@ import { MantineProvider } from "@mantine/core";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { createRef, StrictMode } from "react";
 import { createPortal } from "react-dom";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { DataTable } from "./data-table";
 import { resolveVirtualDisplayIndex } from "./display-snapshot";
@@ -51,6 +51,19 @@ function wrapper({ children }: { children: ReactNode }) {
       <MantineProvider>{children}</MantineProvider>
     </StrictMode>
   );
+}
+
+/**
+ * The widths of the blocks `pinning` pins at the start and at the end, and that of the name's column.
+ */
+function pinnedWidths(pinning: { start: string[]; end: string[] }): string[] {
+  const { container } = render(
+    <DataTable columns={columns} data={people} defaultColumnPinning={pinning} getRowId={getRowId} />,
+    { wrapper }
+  );
+  const { style } = container.querySelector<HTMLElement>(".ledger-root")!;
+
+  return ["--ledger-pinned-start-width", "--ledger-pinned-end-width", "--ledger-col-width-name"].map(name => style.getPropertyValue(name));
 }
 
 describe("DataTable", () => {
@@ -1231,18 +1244,14 @@ describe("DataTable", () => {
     expect(member?.dataset.editable).toBe("true");
   });
 
-  it("tells the stylesheet where the scrolling columns begin", () => {
-    const { container } = render(
-      <DataTable columns={columns} data={people} defaultColumnPinning={{ start: ["name"], end: [] }} getRowId={getRowId} />,
-      { wrapper }
-    );
-    const root = container.querySelector<HTMLElement>(".ledger-root");
+  it("tells the stylesheet where the scrolling columns begin and end", () => {
+    // A group header's label sticks just past the start-pinned block (docs/styling.md), and what is
+    // scrolled into view stops clear of both (docs/pinning.md).
+    const [start, end, name] = pinnedWidths({ start: ["name"], end: [] });
 
-    // A group header's label sticks just past the start-pinned block (docs/styling.md).
-    expect(root?.style.getPropertyValue("--ledger-pinned-start-width")).not.toBe("");
-    expect(root?.style.getPropertyValue("--ledger-pinned-start-width")).toBe(
-      root?.style.getPropertyValue("--ledger-col-width-name")
-    );
+    expect(name).toMatch(/^[1-9]\d*px$/);
+    expect([start, end]).toEqual([name, "0px"]);
+    expect(pinnedWidths({ start: [], end: ["name"] })).toEqual(["0px", name, name]);
   });
 
   it("skips the footer levels a grouped header mirrors but nothing fills", () => {
@@ -1593,6 +1602,26 @@ describe("DataTable", () => {
     expect(screen.getByText("detail:Bob").closest("tr")?.dataset.pinnedRow).toBe("bottom");
     expect(container.querySelectorAll("[data-row-id=\"1\"]")).toHaveLength(1);
     expect(container.querySelectorAll("[data-row-id=\"3\"]")).toHaveLength(1);
+  });
+
+  it("has what is scrolled into view stop clear of the rows pinned at both ends", () => {
+    // Each row 40 tall: two pinned at the top, one at the bottom.
+    const rects = vi.spyOn(HTMLTableRowElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 40));
+
+    onTestFinished(() => rects.mockRestore());
+
+    const { container } = render(
+      <DataTable
+        enableRowPinning
+        columns={columns}
+        data={people}
+        defaultRowPinning={{ top: ["1", "2"], bottom: ["3"] }}
+        getRowId={getRowId}
+      />,
+      { wrapper }
+    );
+
+    expect(container.querySelector<HTMLElement>("[data-scrollarea-viewport]")!.style.getPropertyValue("scroll-padding-block")).toBe("80px 40px");
   });
 
   it("counts every logical virtual row and assigns continuous ARIA indexes across regions", () => {

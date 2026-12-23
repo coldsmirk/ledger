@@ -206,8 +206,8 @@ function columnVariables<TData extends RowData>(
     }
   }
 
-  // Where the scrolling columns begin: what sticks to the start of the scrolling region (a
-  // group header's label) sticks here, clear of the pinned block.
+  // Where the scrolling columns begin, clear of the pinned block: what sticks to the start of the
+  // scrolling region (a group header's label) sticks here, and what is scrolled into view stops here.
   variables["--ledger-pinned-start-width"] = `${leftOffset}px`;
 
   // The visible scrollport width: full-width body cells (`colSpan` detail panels and loader
@@ -226,6 +226,8 @@ function columnVariables<TData extends RowData>(
       rightOffset += widths.byId[column.id] ?? 0;
     }
   }
+
+  variables["--ledger-pinned-end-width"] = `${rightOffset}px`;
 
   return variables;
 }

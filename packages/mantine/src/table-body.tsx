@@ -31,7 +31,7 @@ import { nameRow } from "./row-name";
 import { liftedBy } from "./row-reorder";
 import { computeTreePositions } from "./tree-positions";
 import { renderedCols } from "./use-column-window";
-import { usePinnedRowOffsets } from "./use-pinned-row-offsets";
+import { usePinnedRowOffsets, usePinnedRowScrollPadding } from "./use-pinned-row-offsets";
 import { VirtualCenterRows } from "./virtual-center-rows";
 
 export interface VirtualizationConfig {
@@ -469,6 +469,10 @@ export function TableBody(props: TableBodyProps) {
     bottom: bottomDisplayRows
   } = zones.displayRows;
   const pinnedRowOffsets = usePinnedRowOffsets(topDisplayRows.length, bottomDisplayRows.length);
+  const { heights: pinnedRowHeights } = pinnedRowOffsets;
+
+  usePinnedRowScrollPadding(props.viewportRef, pinnedRowHeights);
+
   // What each rendered col holds; a full-width cell (detail panel, loader) spans them all, spacer
   // cols and the filler col included.
   const cols = renderedCols(columnWindow, table.getVisibleLeafColumns().length, table.getEndVisibleLeafColumns().length, props.filler);
@@ -514,6 +518,7 @@ export function TableBody(props: TableBodyProps) {
             hidden={showSkeleton}
             initialScroll={mountedWithCenterRows ? props.initialScroll : null}
             overscan={virtualization.overscan}
+            pinnedHeight={pinnedRowHeights.top + pinnedRowHeights.bottom}
             renderDisplayRow={renderDisplayRow}
             viewportRef={props.viewportRef}
             onRowsDrawn={props.onRowsDrawn}

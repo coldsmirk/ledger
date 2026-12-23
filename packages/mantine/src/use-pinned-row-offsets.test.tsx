@@ -44,6 +44,7 @@ describe("usePinnedRowOffsets", () => {
       result.current.registerTopRow(1)(rowWithHeight(40));
     });
     expect(result.current.offsets.top).toEqual([0, 20]);
+    expect(result.current.heights).toEqual({ top: 60, bottom: 0 });
 
     act(() => {
       result.current.registerTopRow(0)(rowWithHeight(40));

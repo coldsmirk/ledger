@@ -97,14 +97,15 @@
      (painted in the Borders section: four real sides). It clips its
      own content so a `radius` rounds the header tint, the rows, and the frame together — every
      positioned thing inside it (header actions, the empty state, the seam overlays) lives within
-     its box, and the row-drag ghost is portaled to the body. */
+     its box, and the row-drag ghost is portaled to the body. `clip`, not `hidden`: a hidden box is
+     still one that a script or a focused cell can scroll, and the regions scroll by the body alone. */
   .ledger-main {
     position: relative;
     display: flex;
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-    overflow: hidden;
+    overflow: clip;
     border-radius: var(--ledger-radius, 0);
   }
 
@@ -132,6 +133,13 @@
 
   .ledger-root[data-scrollbars="x"] .ledger-scroller {
     flex: none;
+  }
+
+  /* What is scrolled into view — a box reached by Tab, a cell asked for — stops clear of the columns
+     pinned over the body's edges; clear of the rows pinned there, by the padding table-body.tsx
+     writes from their measured heights. */
+  .ledger-scroller > [data-scrollarea-viewport] {
+    scroll-padding-inline: var(--ledger-pinned-start-width, 0) var(--ledger-pinned-end-width, 0);
   }
 
   /* An empty (or errored-out) body has no rows to give the region height — keep a readable
