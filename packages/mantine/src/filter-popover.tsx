@@ -167,7 +167,7 @@ function SelectFilter<TData extends RowData>({
 
   if (!options) {
     warnOnce(
-      `filter-options-${column.id}`,
+      `filter-options: ${column.id}`,
       `Column "${column.id}" uses a ${config.variant} filter in server mode without options — faceted values need client-side rows. Falling back to a text filter.`
     );
 

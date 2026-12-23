@@ -123,15 +123,22 @@ const handle = useRef<DataTableHandle<Person>>(null);
 
 ## Dev-mode guard rails
 
-Warnings are development-only and fire once per session each:
+Warnings are development-only and fire once per session each, or once for each thing they are about. This is all of them, by the key each has in the source:
 
-| Guard | Trigger |
+| Warning | Given where |
 | --- | --- |
-| `getRowId` missing | selection or expansion enabled without stable row ids |
-| Column identity churn | `columns` has a new identity on almost every render |
-| `tableOptions` collision | a ledger-managed key passed through the escape hatch |
-| Reserved filter function | `filterFns` redefines `ledger-one-of` or `ledger-date-range` |
-| Pagination + `onEndReached` | the two paging models configured together |
-| Unconstrained virtualization | `virtualizedRows` while the viewport cannot scroll |
-| Reordering with header groups | `enableColumnOrdering` ignored under grouped headers |
-| Server select-filter without options | select-family filter in server `filterMode` with no `options` |
+| `missing-get-row-id` | Selection or expansion is on without `getRowId`: ids by place lose their rows across a refetch |
+| `columns-identity` | `columns` has a new identity on almost every render |
+| `tableOptions` | A ledger-managed key is passed through [the escape hatch](#tableoptions--the-escape-hatch), and overridden |
+| `filterFns` | `filterFns` redefines `ledger-one-of` or `ledger-date-range`, which stay ledger's |
+| `idle-options` | An option of `useDataTable` stands beside a ready-made `table`, which reads none ([api.md](api.md#datatablepropstdata)) |
+| `pagination-and-end-reached` | `enablePagination` and `onEndReached`, the two paging models, are configured together |
+| `virtualized-unconstrained` | `virtualizedRows` is on where the viewport cannot scroll ([sizing.md](sizing.md#virtualization-follows-the-viewport)) |
+| `scrollbars-x-virtualized-rows`, `scrollbars-x-end-reached`, `scrollbars-x-row-pinning` | `virtualizedRows`, `onEndReached` or `enableRowPinning` stands beside `scrollbars="x"`, which has no vertical viewport for it ([sizing.md](sizing.md#horizontal-only-scrolling)) |
+| `spanning-virtualized`, `spanning-virtualized-columns`, `spanning-detail-panel` | A column declares merged cells in a table whose rows or columns are virtualized, or whose rows open onto a panel, where they are ignored ([columns.md](columns.md#merged-cells)) |
+| `reorder-grouped-headers` | `enableColumnOrdering` stands beside header groups, where it is ignored |
+| `row-ordering-tree` | `onRowReorder` is given for a tree, which reports to `onTreeRowDrop` ([rows.md](rows.md#row-ordering)) |
+| `filter-options` | A `select` or `multi-select` filter has no `options` in server `filterMode`, and is a text filter instead |
+| `row-mode-editing-cell`, `row-mode-on-edit-commit` | `editingCell` or `onEditCommit`, both of cell mode, is given under `editMode: "row"` |
+| `start-editing-column` | The handle's `startEditing` is called without a column in cell mode |
+| `persist-unserializable` | A persisted slice holds a value JSON cannot say, and is not written |

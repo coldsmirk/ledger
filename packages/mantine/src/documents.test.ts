@@ -1,8 +1,9 @@
 // @vitest-environment node
 
 /**
- * The documents point into one another by their headings, and the source points into them the same way: a
- * heading reworded leaves such a pointer to the top of its page, and nothing else says so.
+ * What the documents and the source say of one another. They point into the documents by their headings: a
+ * heading reworded leaves such a pointer to the top of its page, and nothing else says so. And a list the
+ * documents keep of what the source holds is whole only as long as something counts it.
  */
 import { globSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -35,4 +36,19 @@ it("points only to headings that stand", () => {
 
   expect(anchors.size).toBeGreaterThan(5);
   expect(astray).toEqual([]);
+});
+
+it("lists every development warning the source gives, by its key", () => {
+  const source = globSync("packages/mantine/src/*.{ts,tsx}", { cwd: root }).filter(file => !file.includes(".test."));
+  const given = source.flatMap(file => read(file)
+    .matchAll(/warnOnce\(\s*["`](?<key>[\w-]+)/gu)
+    .map(({ groups }) => groups!.key!)
+    .toArray());
+  const [, guardRails] = read("docs/state.md").split("## Dev-mode guard rails");
+  const listed = guardRails!.matchAll(/^\| (?<keys>`[^|]+`) \|/gmu)
+    .flatMap(({ groups }) => groups!.keys!.split(", "))
+    .map(key => key.replaceAll("`", ""));
+
+  expect(given.length).toBeGreaterThan(5);
+  expect([...listed].toSorted()).toEqual(given.toSorted());
 });
