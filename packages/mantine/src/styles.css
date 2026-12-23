@@ -1090,10 +1090,13 @@
   /* What a pinned zone says beneath its rows of the columns the table has no room to hold, in the
      caption's tone and type. */
   .ledger-columns-panel-zone-note {
-    padding: 4px var(--ledger-columns-panel-inset);
     font-size: var(--mantine-font-size-xs);
     line-height: 1.4;
     color: var(--ledger-color-dimmed);
+  }
+
+  .ledger-columns-panel-zone-note:not(:empty) {
+    padding: 4px var(--ledger-columns-panel-inset);
   }
 
   /* The caption pairs the zone's pin glyph with its name, tying the shelf to the same vocabulary

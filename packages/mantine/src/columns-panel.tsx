@@ -234,7 +234,8 @@ interface ReleasedNoteProps<TData extends RowData> {
 
 /**
  * What a pinned zone says of the columns in it that the table has no room to hold: they stand among the
- * pinned ones, and scroll all the same.
+ * pinned ones, and scroll all the same. It is said aloud as it changes, since who pins one by the keyboard
+ * may not see the table: so the line stands, empty, before there is anything to say.
  */
 function ReleasedNote<TData extends RowData>({
   columns,
@@ -244,7 +245,11 @@ function ReleasedNote<TData extends RowData>({
   const released = useReleasedColumns(table);
   const names = columns.filter(({ id }) => released.includes(id)).map(column => columnHeaderText(column));
 
-  return names.length > 0 && <div className="ledger-columns-panel-zone-note">{labels.releasedColumns(names)}</div>;
+  return (
+    <div className="ledger-columns-panel-zone-note" role="status">
+      {names.length > 0 && labels.releasedColumns(names)}
+    </div>
+  );
 }
 
 interface ColumnsPanelContentProps<TData extends RowData> {

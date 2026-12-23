@@ -121,7 +121,7 @@ function TableAndPanel({ width }: { width: number }) {
  * What each pinned zone of the panel says of the columns there is no room to hold.
  */
 function saidReleased(): string[] {
-  return [...document.querySelectorAll(".ledger-columns-panel-zone-note")].map(note => note.textContent);
+  return [...document.querySelectorAll(".ledger-columns-panel [role=status]")].map(note => note.textContent).filter(Boolean);
 }
 
 async function frames(count: number): Promise<void> {
