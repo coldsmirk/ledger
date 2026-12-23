@@ -432,6 +432,12 @@ describe("resolveColumnWidths", () => {
     });
   });
 
+  describe("a content floor that is no number", () => {
+    it("leaves the column the default basis, as without one", () => {
+      expect(resolveColumnWidths([spec("a", { contentFloor: NaN })], {}, 0).byId).toEqual({ a: 80 });
+    });
+  });
+
   describe("columns stretched alike", () => {
     const columns = [
       spec("name", { content: 200, minSize: 80 }),

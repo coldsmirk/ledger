@@ -30,7 +30,7 @@ export interface ColumnGeometryInput {
   viewport: HTMLDivElement | null;
   tableMinWidth: number | string | undefined;
   minSizeFromHeader: boolean;
-  columnStretch: ColumnStretch;
+  columnStretch: ColumnStretch | undefined;
   horizontalSpacing: MantineSpacing | undefined;
   /**
    * The rows are virtualized, so autosize measures a sample rather than every row.

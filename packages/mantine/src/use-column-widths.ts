@@ -232,7 +232,7 @@ export function resolveColumnWidths(
     if (sized === undefined) {
       // A floor measured from the content stands for the default basis: the column stands as narrow
       // as what it holds.
-      const defaultBasis = column.contentFloor === undefined ? DEFAULT_FLEX_BASIS : 0;
+      const defaultBasis = finiteNumber(column.contentFloor) === undefined ? DEFAULT_FLEX_BASIS : 0;
       const basis = clampWidth(column.minSize ?? defaultBasis, minSize, column.maxSize);
       const max = normalizedBound(column.maxSize);
       byId[column.id] = basis;
@@ -317,7 +317,7 @@ export interface ColumnWidthsInput<TData extends RowData> {
   columns: Array<Column<TData, unknown>>;
   viewport: HTMLDivElement | null;
   tableMinWidth: number | string | undefined;
-  columnStretch: ColumnStretch;
+  columnStretch: ColumnStretch | undefined;
   /**
    * The injected columns' width before their cells are measured, from the table's `size`, for
    * every bound an override left unsaid.

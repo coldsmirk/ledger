@@ -135,6 +135,21 @@ describe("meta.autosize", () => {
     expect(statusWidth(container)).toBe("58px");
   });
 
+  it("only widens when rows go on from those held, though what is typical of them all is narrower", () => {
+    const cut = [{ ...columns[0]!, meta: { autosize: true, truncate: true } }];
+    const held = payments("Partially refunded", "Partially refunded", "Partially refunded");
+    const more = Array.from({ length: 12 }, (_, index) => {
+      return { id: `more-${String(index)}`, status: "Paid" };
+    });
+    const { container, rerender } = render(<DataTable columns={cut} data={held} getRowId={row => row.id} />, { wrapper });
+
+    expect(statusWidth(container)).toBe("188px");
+
+    // Fitted afresh, the three long values would be outliers past the fence and the column 58px.
+    rerender(<DataTable columns={cut} data={[...held, ...more]} getRowId={row => row.id} />);
+    expect(statusWidth(container)).toBe("188px");
+  });
+
   it("refits when the column definitions change under the same rows", () => {
     const { container, rerender } = render(translated({ paid: "Paid", refunded: "Refunded" }), { wrapper });
 

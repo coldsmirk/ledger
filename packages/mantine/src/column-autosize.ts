@@ -6,9 +6,10 @@ import type { ResizerSpec } from "./use-column-resize";
  * Fitting columns to their rendered content (docs/sizing.md#autosize) — one measurement behind
  * each of its uses: the resizer's double-click, which writes the fit as a `columnSizing` entry,
  * `meta.autosize`, which keeps a column fitted as its content changes, `meta.growToContentFirst`, whose
- * column grows to its content before it shares in the rest, and `meta.minSizeFromHeader`, which
- * keeps a column at least as wide as its header (`use-autosize-widths.ts`) — and the injected
- * columns, which are as wide as the controls they hold.
+ * column grows to its content before it shares in the rest, `meta.minSizeFromHeader`, which
+ * keeps a column at least as wide as its header, and `meta.minSizeFromContent`, which keeps one at
+ * least as wide as its typical content up to a cap — and the injected columns, which are as wide as
+ * the controls they hold (`use-autosize-widths.ts`).
  *
  * What is measured is what the column has to hold: the header cell, every RENDERED body cell —
  * under virtualization that is the current window, the industry contract for autosize (unrendered

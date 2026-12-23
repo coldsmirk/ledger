@@ -25,9 +25,12 @@ import type { Column, Row } from "./types";
  * row ids or their order), new column definitions (a renderer, a translated header) or another
  * set of visible columns, another density, or a web font that finished loading: the content is
  * new, so the widths follow it in both directions.
- * - **The same rows again only widen.** A refetch that hands back the same rows (a poll, an
- * edit) may make a cell wider, never a column narrower — otherwise a value that alternates
- * between short and long would shake the columns on every refresh.
+ * - **The same rows again, or rows that go on from them, only widen.** A refetch that hands back
+ * the same rows (a poll, an edit) may make a cell wider, never a column narrower — otherwise a value
+ * that alternates between short and long would shake the columns on every refresh. Rows loaded after
+ * those held (the ids held are the first of the new ones, in order) are the same view continued: the
+ * columns do not narrow under the reader, and what earlier rows needed is kept though a window no
+ * longer renders them.
  * - **Content that arrives with a window only widens, once the scrolling settles.** Under
  * virtualization the rows and columns scrolled into view were never measured; fitting them on
  * every window shift would reflow the table each step of a scroll, and narrowing would move the
@@ -253,8 +256,12 @@ function byUse(widths: MeasuredWidths, targets: readonly WidthTarget[]): Autosiz
   };
 }
 
-function sameIds(previous: readonly string[], next: readonly string[]): boolean {
-  return previous.length === next.length && previous.every((id, index) => id === next[index]);
+/**
+ * Whether the rows drawn are those a fit was taken of, or go on from them: the ids held are the
+ * first of the drawn ones, in order. Rows drawn where none was held go on from nothing.
+ */
+function goesOnFrom(held: readonly string[], drawn: readonly string[]): boolean {
+  return (held.length > 0 || drawn.length === 0) && held.every((id, index) => id === drawn[index]);
 }
 
 function mergeWidth(held: number | undefined, fresh: number | undefined, mode: FitMode): number | undefined {
@@ -460,7 +467,7 @@ export function useAutosizeWidths<TData extends RowData>({
     const sameView = view.current !== null
       && view.current.columns === columns
       && view.current.signature === signature
-      && sameIds(view.current.rowIds, rowIds);
+      && goesOnFrom(view.current.rowIds, rowIds);
 
     view.current = {
       columns,
