@@ -5,10 +5,17 @@
 const TABLE = ".ledger-main";
 
 /**
+ * The table `element` is a part of: the nearest around it.
+ */
+export function tableOf(element: Element): Element | null {
+  return element.closest(TABLE);
+}
+
+/**
  * The elements `selector` finds in `region`, a part of a table, that are that table's own.
  */
 export function ownElements<Found extends HTMLElement>(region: HTMLElement, selector: string): Found[] {
-  const table = region.closest(TABLE);
+  const table = tableOf(region);
 
-  return [...region.querySelectorAll<Found>(selector)].filter(element => element.closest(TABLE) === table);
+  return [...region.querySelectorAll<Found>(selector)].filter(element => tableOf(element) === table);
 }

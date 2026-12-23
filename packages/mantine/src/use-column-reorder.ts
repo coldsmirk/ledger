@@ -32,6 +32,7 @@ import { keepEscapeForDrag } from "./drag-escape";
 import { holdPageForDrag } from "./drag-page-hold";
 import { DRAG_DISTANCE_PX, TOUCH_HOLD_MS, TOUCH_HOLD_TOLERANCE_PX } from "./drag-preset";
 import { warnOnce } from "./env";
+import { tableOf } from "./own-elements";
 import { landingIndex } from "./reorder-landing";
 import { narrateReorder } from "./reorder-narration";
 
@@ -126,20 +127,22 @@ interface Point {
 
 /**
  * The header edge under the pointer a drag of `columnId` would drop at: an orderable column of the
- * same zone, before or after it by the half the pointer is over. `before`/`after` are logical, like
- * the indicator that draws them: in RTL a cell's leading half is its RIGHT half.
+ * same zone of the same table, before or after it by the half the pointer is over. `before`/`after` are
+ * logical, like the indicator that draws them: in RTL a cell's leading half is its RIGHT half.
  */
-function dropTargetAt<TData extends RowData>(
-  table: TableInstance<TData>,
-  columnId: string,
-  zone: ColumnZone,
-  pointer: Point
-): ColumnDropTarget | null {
+function dropTargetAt<TData extends RowData>({
+  table,
+  column: { id: columnId },
+  zone,
+  pointer,
+  within
+}: HeaderPress<TData>): ColumnDropTarget | null {
   const headerCell = document.elementFromPoint(pointer.x, pointer.y)?.closest<HTMLElement>("[data-ledger-column-id]");
   const targetId = headerCell?.dataset.ledgerColumnId;
 
   if (
     !headerCell
+    || tableOf(headerCell) !== within
     || targetId === undefined
     || targetId === columnId
     || !isColumnIdOrderable(table, targetId)
@@ -169,6 +172,11 @@ interface HeaderPressInput<TData extends RowData> {
  * One press on a header, from its pointerdown to the pointerup or pointercancel that ends it.
  */
 interface HeaderPress<TData extends RowData> extends Omit<HeaderPressInput<TData>, "event"> {
+  /**
+   * The table's own element: a table in a detail panel, or another on the page, may have a column of the
+   * same id.
+   */
+  within: Element | null;
   pointerId: number;
   touch: boolean;
   start: Point;
@@ -233,7 +241,7 @@ function stopHolding<TData extends RowData>(press: HeaderPress<TData>): void {
  */
 function aim<TData extends RowData>(press: HeaderPress<TData>): void {
   const { target } = press;
-  press.target = dropTargetAt(press.table, press.column.id, press.zone, press.pointer);
+  press.target = dropTargetAt(press);
   press.narration.movedTo(landing(press));
 
   if (press.target?.id !== target?.id || press.target?.side !== target?.side) {
@@ -389,6 +397,7 @@ function pressHeader<TData extends RowData>({ event, ...input }: HeaderPressInpu
   const start = { x: event.clientX, y: event.clientY };
   const press: HeaderPress<TData> = {
     ...input,
+    within: tableOf(event.currentTarget),
     pointerId: event.pointerId,
     touch: event.pointerType === "touch",
     start,

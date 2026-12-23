@@ -148,6 +148,19 @@ describe("useColumnReorder", () => {
     expect(onColumnOrderChange).toHaveBeenLastCalledWith(["age", "name"]);
   });
 
+  it("drops at no head of another table, though its columns go by the same ids", () => {
+    const { onColumnOrderChange, header } = renderReorderable();
+    const other = renderReorderable();
+    stubHitTest(other.header("age"));
+
+    fireEvent.pointerDown(header("name"), { button: 0, clientX: 10 });
+    fireEvent.pointerMove(document, { clientX: 60 });
+    fireEvent.pointerUp(document);
+
+    expect(onColumnOrderChange).not.toHaveBeenCalled();
+    expect(other.onColumnOrderChange).not.toHaveBeenCalled();
+  });
+
   it("abandons a canceled drag instead of committing it on the next pointerup", () => {
     const { onColumnOrderChange, header } = renderReorderable();
     stubHitTest(header("age"));
