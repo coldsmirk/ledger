@@ -926,6 +926,9 @@
      resting names keep the full row width. Where hover does not exist the toolbar sits inline
      (the hover-none block after the base panel rules). */
   .ledger-columns-panel {
+    /* The rows' inline inset, and so the panel's one start edge: the title, a pinned zone's
+       caption and what a row begins with all stand at it, inside the hover's plane. */
+    --ledger-columns-panel-inset: 8px;
     display: flex;
     flex-direction: column;
     width: 100%;
@@ -934,13 +937,13 @@
     padding: var(--mantine-spacing-xs);
   }
 
-  /* No inline padding: the title and the reset button align to the zone slabs' edges below,
-     which are the panel's visual frame — the rows' own 8px inset is interior to that frame. */
-
   /* The gap under the hairline repeats the panel's own padding token, so the content block
      sits at the same distance from all four of its frame edges. */
   .ledger-columns-panel-header {
-    padding: 4px 0 10px;
+    padding-block: 4px 10px;
+
+    /* At the end the reset button's own inline padding and border already make up the inset. */
+    padding-inline: var(--ledger-columns-panel-inset) 0;
     margin-block-end: var(--mantine-spacing-xs);
     border-block-end: 1px solid var(--ledger-border-color, var(--mantine-color-default-border));
   }
@@ -981,7 +984,7 @@
     display: flex;
     gap: 4px;
     align-items: center;
-    padding: 4px 8px;
+    padding: 4px var(--ledger-columns-panel-inset);
     font-size: var(--mantine-font-size-xs);
     font-weight: 500;
     line-height: 1;
@@ -994,7 +997,7 @@
   .ledger-columns-panel-item {
     position: relative;
     min-height: 36px;
-    padding: 2px 8px;
+    padding: 2px var(--ledger-columns-panel-inset);
     border-radius: var(--mantine-radius-default);
   }
 
@@ -1015,6 +1018,8 @@
   /* A translucent grip is enough of a "this list reorders" hint; the hovered row sharpens it.
      Its cursor is set inline, since Mantine's button carries an unlayered one. */
   .ledger-columns-panel-handle {
+    /* The 14px glyph stands at the inset, not the box of the 24px target round it. */
+    margin-inline-start: -5px;
     opacity: 0.3;
     transition: opacity 120ms ease;
   }
