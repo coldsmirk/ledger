@@ -527,7 +527,7 @@ describe("useColumnResize", () => {
 
     fireEvent.doubleClick(resizer);
 
-    // Content width plus the breathing-room slack.
+    // Content width plus the breathing room.
     expect(onColumnSizingChange).toHaveBeenLastCalledWith({ name: 260 });
   });
 

@@ -38,7 +38,7 @@ const ROUNDING_PX = 1;
 /**
  * Breathing room over the tightest fit — content flush against the column edge reads clipped.
  */
-const SLACK_PX = 7;
+const BREATHING_ROOM_PX = 7;
 
 /**
  * Reserved for the hover-revealed header actions overlay (the filter button) so a fit does not
@@ -121,13 +121,22 @@ function horizontalPadding(element: HTMLElement): number {
   return asPx(style.paddingInlineStart) + asPx(style.paddingInlineEnd);
 }
 
+/**
+ * What an element's own borders take of its column, which its `scrollWidth` leaves out.
+ */
+function horizontalBorders(element: HTMLElement): number {
+  const { borderInlineStartWidth, borderInlineEndWidth } = getComputedStyle(element);
+
+  return asPx(borderInlineStartWidth) + asPx(borderInlineEndWidth);
+}
+
 function headerCellWidth(th: HTMLElement, hasFilter: boolean): number {
   // The label's truncate span clips its own overflow, so the th box never reports the full
   // text — read the span, then re-add the chrome around it.
   const labelText = th.querySelector<HTMLElement>(":scope .ledger-header-label [data-truncate]");
 
   if (!labelText) {
-    return th.scrollWidth;
+    return th.scrollWidth + horizontalBorders(th);
   }
 
   const indicator = th.querySelector<HTMLElement>(":scope .ledger-sort-indicator");
@@ -136,6 +145,7 @@ function headerCellWidth(th: HTMLElement, hasFilter: boolean): number {
   return labelText.scrollWidth
     + indicatorWidth
     + horizontalPadding(th)
+    + horizontalBorders(th)
     + (hasFilter ? HEADER_ACTIONS_ALLOWANCE_PX : 0);
 }
 
@@ -157,7 +167,7 @@ export interface MeasuredWidth {
  * The two forms of a width measured `tight`, neither past `most`.
  */
 export function measuredWidth(tight: number, most = Infinity): MeasuredWidth {
-  return { tight: Math.min(tight, most), roomy: Math.min(tight + SLACK_PX, most) };
+  return { tight: Math.min(tight, most), roomy: Math.min(tight + BREATHING_ROOM_PX, most) };
 }
 
 /**
@@ -240,14 +250,23 @@ function holding(width: number): number {
  */
 function controlWidth(cells: readonly HTMLElement[], emptyContent: number): number {
   const drawn = cells.map(cell => {
-    const style = getComputedStyle(cell);
-    const around = horizontalPadding(cell) + asPx(style.borderInlineStartWidth) + asPx(style.borderInlineEndWidth);
+    const around = horizontalPadding(cell) + horizontalBorders(cell);
 
     return { content: cell.offsetWidth - around, around };
   });
   const content = Math.max(0, ...drawn.map(cell => cell.content));
 
   return Math.ceil((content || emptyContent) + Math.max(0, ...drawn.map(cell => cell.around)));
+}
+
+/**
+ * What each of `cells` needs, cells of one column in one region: they draw the same borders, so the first
+ * speaks for them all.
+ */
+function cellWidths(cells: readonly HTMLElement[]): number[] {
+  const borders = cells[0] === undefined ? 0 : horizontalBorders(cells[0]);
+
+  return cells.map(cell => holding(cell.scrollWidth + borders));
 }
 
 /**
@@ -279,10 +298,10 @@ function readColumn({
     };
   }
 
-  const bodyWidths = body.map(cell => holding(cell.scrollWidth));
+  const bodyWidths = cellWidths(body);
   // The header and the footer are one cell each, never a crowd to find outliers in: a fit that
   // clips either is no fit.
-  const held = Math.max(header ?? 0, ...footer.map(cell => holding(cell.scrollWidth)));
+  const held = Math.max(header ?? 0, ...cellWidths(footer));
   const widest = Math.max(held, ...bodyWidths);
 
   return {

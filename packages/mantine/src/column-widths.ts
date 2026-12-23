@@ -26,7 +26,8 @@ import type { ContentWidths, MeasuredWidth } from "./column-autosize";
  * Where the columns stand at more than the room there is, the table overflows into horizontal scroll —
  * for what they hold, never for the breathing room around it. A measured width comes with some, and where
  * the columns would fit without, they start there and have back what is left of it, equally. So a table
- * either fits, or scrolls by all the breathing room it has and more, never by the odd pixel.
+ * of measured columns either fits, or scrolls by all the breathing room it has and more, never by the odd
+ * pixel; one of declared widths scrolls by what these come to over the room.
  */
 
 /**
