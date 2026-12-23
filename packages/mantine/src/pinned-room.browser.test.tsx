@@ -438,12 +438,61 @@ describe("the edge of a held column", () => {
     });
   });
 
-  it("goes as far as anyone asks who says it in a number, and the column is released", async () => {
-    const { rerender } = render(table(600, wide), { wrapper });
-    await expect.poll(held).toEqual(["number"]);
+  describe("given a width there is no room for", () => {
+    const given = { ...wide, defaultColumnSizing: { number: 372 } };
 
-    rerender(table(600, { ...wide, columnSizing: { number: 500 } }));
-    await expect.poll(held).toEqual([]);
+    it("is drawn as far as there is, and where it was asked for once the table widens", async () => {
+      const tell = vi.fn();
+      const { rerender } = render(table(390, { ...given, onReleasedColumnsChange: tell }), { wrapper });
+      await scrolledTo(300);
+
+      expect(held()).toEqual(["number"]);
+      expect(from("start", cell("number"))).toBe(0);
+      expect(edgeOf("number")).toBe(270);
+
+      rerender(table(900, { ...given, onReleasedColumnsChange: tell }));
+      await frames(3);
+      expect(edgeOf("number")).toBe(372);
+      expect(tell, "no column left its edge").not.toHaveBeenCalled();
+    });
+
+    it("leaves every other its place first", async () => {
+      render(table(390, {
+        ...given,
+        columnPinning: { start: ["number"], end: ["state"] },
+        columns: [...resizable.slice(0, 5), column("state", 56)]
+      }), { wrapper });
+      await frames(3);
+
+      expect(held()).toEqual(["number", "state"]);
+      expect(edgeOf("number")).toBe(214);
+    });
+
+    it("stands where it is drawn as it is pressed, goes on from there, and back there by Escape", async () => {
+      render(table(390, given), { wrapper });
+      await frames(3);
+
+      const edge = pressEdge("number");
+
+      await edge.carry(0);
+      expect(edgeOf("number")).toBe(270);
+
+      await edge.carry(-40);
+      expect(edgeOf("number")).toBe(230);
+
+      dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+      await frames(3);
+      expect(edgeOf("number")).toBe(270);
+      expect(held()).toEqual(["number"]);
+    });
+
+    it("scrolls by at that width where there is not even room for its own", async () => {
+      render(table(300, given), { wrapper });
+      await scrolledTo(100);
+
+      expect(held()).toEqual([]);
+      expect(edgeOf("number")).toBe(272);
+    });
   });
 });
 

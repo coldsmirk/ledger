@@ -145,8 +145,40 @@ export function layOutColumns(layout: ColumnLayout | undefined, input: ColumnLay
 }
 
 /**
- * The widths the columns of `layout` would stand at, were `columnId` given `width`.
+ * The layout `layout` would come to, were `columnId` given `width`.
  */
-export function widthsGiven(layout: ColumnLayout, columnId: string, width: number): Readonly<Record<string, number>> {
-  return layOutColumns(layout, { ...layout, columnSizing: { ...layout.columnSizing, [columnId]: width } }).widths.byId;
+export function layOutGiven(layout: ColumnLayout, columnId: string, width: number): ColumnLayout {
+  return layOutColumns(layout, { ...layout, columnSizing: { ...layout.columnSizing, [columnId]: width } });
+}
+
+/**
+ * The width `columnId` would stand at in `layout` had nobody given it one; none where nobody did.
+ */
+export function widthOfItsOwn({
+  columns,
+  columnSizing,
+  available,
+  kept
+}: ColumnLayout, columnId: string): number | undefined {
+  const { [columnId]: given, ...others } = columnSizing;
+
+  return given === undefined ? undefined : resolveColumnWidths(columns, others, available, kept).byId[columnId];
+}
+
+/**
+ * The widths of `layout` with the ones given to some columns met in part, as `met` says; every other
+ * stands as the layout has it.
+ */
+export function widthsMeeting(layout: ColumnLayout, met: Readonly<Record<string, number>>): ColumnWidths {
+  const {
+    columns,
+    columnSizing,
+    available,
+    kept,
+    widths
+  } = layout;
+
+  return Object.keys(met).length === 0
+    ? widths
+    : resolveColumnWidths(columns, { ...columnSizing, ...met }, available, kept);
 }

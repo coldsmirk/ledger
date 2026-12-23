@@ -1,8 +1,17 @@
 import type { MantineSize, MantineSpacing } from "@mantine/core";
-import type { RowData } from "@tanstack/react-table";
+import type { ColumnSizingState, RowData } from "@tanstack/react-table";
 import type { ReactNode } from "react";
 
-import type { ColumnZones, HeldColumns, HeldWidths, PinnedRoom } from "./pinning";
+import type { ColumnLayout } from "./column-layout";
+import type {
+  ColumnZones,
+  GivenWidths,
+  HeldColumns,
+  HeldWidths,
+  Holding,
+  MetWidths,
+  PinnedRoom
+} from "./pinning";
 import type { Column, TableInstance } from "./types";
 import type { ColumnResize } from "./use-column-resize";
 import type { MeasuredColumnWidths } from "./use-column-widths";
@@ -16,7 +25,7 @@ import type { ColumnWindowInput, ColumnWindowView } from "./use-column-window";
  */
 import { useLayoutEffect, useMemo, useState } from "react";
 
-import { widthsGiven } from "./column-layout";
+import { layOutGiven, widthOfItsOwn, widthsMeeting } from "./column-layout";
 import { displayedColumns } from "./column-order";
 import { heldColumns, heldWidths, releasedColumns, widestHeld } from "./pinning";
 import { SIZES } from "./size";
@@ -126,18 +135,14 @@ function useDisplayColumns<TData extends RowData>(table: TableInstance<TData>): 
 }
 
 /**
- * The columns by their zones, in the room the table has for them.
+ * The columns by the zones they are drawn in.
  */
-function usePinnedRoom<TData extends RowData>(
-  {
-    columns,
-    pinnedStartCount,
-    pinnedEndCount
-  }: DisplayColumns<TData>,
-  { byId, viewportWidth }: MeasuredColumnWidths,
-  scrollingMinWidth: number
-): PinnedRoom {
-  const zones = useMemo<ColumnZones>(
+function useColumnZones<TData extends RowData>({
+  columns,
+  pinnedStartCount,
+  pinnedEndCount
+}: DisplayColumns<TData>): ColumnZones {
+  return useMemo(
     () => {
       const ids = columns.map(column => column.id);
       const centerEnd = ids.length - pinnedEndCount;
@@ -150,14 +155,23 @@ function usePinnedRoom<TData extends RowData>(
     },
     [columns, pinnedStartCount, pinnedEndCount]
   );
+}
 
+/**
+ * The columns of `zones` at `widths`, in the room the table has for them.
+ */
+function usePinnedRoom(
+  zones: ColumnZones,
+  { byId, viewportWidth }: MeasuredColumnWidths,
+  scrollingMinWidth: number
+): PinnedRoom {
   return useMemo(
     () => {
       return {
         ...zones,
         viewportWidth,
         scrollingMinWidth,
-        widthOf: columnId => byId[columnId] ?? 0
+        widths: byId
       };
     },
     [zones, byId, viewportWidth, scrollingMinWidth]
@@ -165,22 +179,62 @@ function usePinnedRoom<TData extends RowData>(
 }
 
 /**
- * The pinned columns held in the room there is, of one identity until others are, so that the rows hear
- * of it only then. While an edge is dragged they stay as they are: the edge goes where the pointer does,
- * and a column that came back to its edge or left it would carry the one under the pointer away.
+ * What the widths in `layout` somebody gave would come to, met in part.
  */
-function useHeldColumns(room: PinnedRoom, isResizing: boolean): HeldColumns {
-  const [held, setHeld] = useState(() => heldColumns(room));
-  const next = isResizing ? held : heldColumns(room);
+function givenWidthsOf(layout: ColumnLayout): GivenWidths {
+  return { leastOf: columnId => widthOfItsOwn(layout, columnId), meeting: met => widthsMeeting(layout, met).byId };
+}
 
-  if (JSON.stringify(next) === JSON.stringify(held)) {
-    return held;
-  }
+/**
+ * What of `holding`, worked out over `standing`, is still so over `columnSizing`: the widths met in part of
+ * columns that have been given no other since.
+ */
+function stillHolding({ held, met }: Holding, standing: ColumnSizingState, columnSizing: ColumnSizingState): Holding {
+  return { held, met: Object.fromEntries(Object.entries(met).filter(([id]) => standing[id] === columnSizing[id])) };
+}
+
+/**
+ * `next`, or `current` where it says the same.
+ */
+function unlessSame<Said>(current: Said, next: Said): Said {
+  return JSON.stringify(next) === JSON.stringify(current) ? current : next;
+}
+
+/**
+ * The pinned columns held in the room there is, and the widths met in part for it, each of one identity
+ * until it is another, so that the rows hear of the columns only then. While an edge is dragged both stay
+ * as they are, but for the width of the column in hand: the edge goes where the pointer does, and a column
+ * that came back to its edge, left it or took more room would carry the one under the pointer away.
+ */
+function useHeldColumns(room: PinnedRoom, layout: ColumnLayout, isResizing: boolean): Holding {
+  const { columnSizing } = layout;
+  const worked = useMemo(() => isResizing ? undefined : heldColumns(room, givenWidthsOf(layout)), [room, layout, isResizing]);
+  const [standing, setStanding] = useState(() => {
+    return { holding: worked ?? heldColumns(room, givenWidthsOf(layout)), columnSizing };
+  });
+  const next = worked ?? stillHolding(standing.holding, standing.columnSizing, columnSizing);
+  const holding = unlessSame(standing.holding, {
+    held: unlessSame(standing.holding.held, next.held),
+    met: unlessSame(standing.holding.met, next.met)
+  });
 
   // Set as it renders, so that the next render works from this one, and no frame shows another.
-  setHeld(next);
+  if (holding !== standing.holding || (!isResizing && columnSizing !== standing.columnSizing)) {
+    setStanding({ holding, columnSizing });
+  }
 
-  return next;
+  return holding;
+}
+
+/**
+ * The widths of `layout` with those given to held columns met as far as there is room: its own where all
+ * are.
+ */
+function useDrawnWidths(asked: MeasuredColumnWidths, layout: ColumnLayout, met: MetWidths): MeasuredColumnWidths {
+  return useMemo(
+    () => Object.keys(met).length === 0 ? asked : { ...widthsMeeting(layout, met), viewportWidth: asked.viewportWidth },
+    [asked, layout, met]
+  );
 }
 
 interface CenterWindow {
@@ -330,7 +384,7 @@ export function useColumnGeometry<TData extends RowData>(
     viewport: input.viewport,
     virtualized: input.virtualizedRows || Boolean(input.virtualizedColumns)
   });
-  const { widths, layout } = useColumnWidths(table, {
+  const { widths: asked, layout } = useColumnWidths(table, {
     autosizeWidths,
     columns,
     columnGrow: input.columnGrow,
@@ -340,8 +394,10 @@ export function useColumnGeometry<TData extends RowData>(
     viewport: input.viewport
   });
   const resize = useColumnResize(table.setColumnSizing);
-  const room = usePinnedRoom(display, widths, input.scrollingMinWidth);
-  const held = useHeldColumns(room, resize.resizingId !== null);
+  const zones = useColumnZones(display);
+  const { held, met } = useHeldColumns(usePinnedRoom(zones, asked, input.scrollingMinWidth), layout, resize.resizingId !== null);
+  const widths = useDrawnWidths(asked, layout, met);
+  const room = usePinnedRoom(zones, widths, input.scrollingMinWidth);
   const covered = useMemo(() => heldWidths(room, held), [room, held]);
   const released = useMemo(() => releasedColumns(room, held), [room, held]);
   const { columnWindow, displayIndexById } = useCenterWindow(display, room.center, { widths: widths.byId, held: covered }, input);
@@ -361,7 +417,11 @@ export function useColumnGeometry<TData extends RowData>(
     held,
     heldWidths: covered,
     released,
-    widestHeld: columnId => widestHeld(columnId, room, held, width => widthsGiven(layout, columnId, width)),
+    widestHeld: columnId => {
+      const { [columnId]: _own, ...others } = met;
+
+      return widestHeld(columnId, room, held, width => widthsMeeting(layOutGiven(layout, columnId, width), others).byId);
+    },
     widths,
     resize,
     columnWindow,

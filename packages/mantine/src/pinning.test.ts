@@ -2,7 +2,7 @@
  * Which pinned columns are held at their edge in the room there is, what they come to there, and where
  * their cells stick (docs/pinning.md#room-for-what-scrolls).
  */
-import type { PinnedRoom } from "./pinning";
+import type { GivenWidths, PinnedRoom } from "./pinning";
 
 import { describe, expect, it } from "vitest";
 
@@ -43,11 +43,16 @@ function room(viewportWidth: number, zones: Partial<PinnedRoom>): PinnedRoom {
     center: ORDINARY,
     end: [],
     scrollingMinWidth: 120,
+    widths: WIDTHS,
     ...zones,
-    viewportWidth,
-    widthOf: id => WIDTHS[id] ?? 0
+    viewportWidth
   };
 }
+
+/**
+ * A table no column of which was given a width.
+ */
+const NONE_GIVEN: GivenWidths = { leastOf: () => undefined, meeting: () => WIDTHS };
 
 describe("heldColumns", () => {
   it.each([
@@ -142,7 +147,7 @@ describe("heldColumns", () => {
     zones,
     held
   }) => {
-    expect(heldColumns(room(width, zones))).toEqual(held);
+    expect(heldColumns(room(width, zones), NONE_GIVEN)).toEqual({ held, met: {} });
   });
 
   it.each([
@@ -151,7 +156,90 @@ describe("heldColumns", () => {
     { scrollingMinWidth: 200, held: ["code"] },
     { scrollingMinWidth: Infinity, held: ["code"] }
   ])("leaves the $scrollingMinWidth px the host asks, and no more than the widest column takes", ({ scrollingMinWidth, held }) => {
-    expect(heldColumns(room(341, { start: ["place", "code"], scrollingMinWidth })).start).toEqual(held);
+    expect(heldColumns(room(341, { start: ["place", "code"], scrollingMinWidth }), NONE_GIVEN).held.start).toEqual(held);
+  });
+});
+
+/**
+ * What is held of `zones`, and how far the widths `given` to some of them are met, each column having by
+ * itself what `WIDTHS` says.
+ */
+function givenIn(viewportWidth: number, zones: Partial<PinnedRoom>, given: Record<string, number>) {
+  const widths = { ...WIDTHS, ...given };
+
+  return heldColumns(room(viewportWidth, { ...zones, widths }), {
+    leastOf: id => given[id] === undefined ? undefined : WIDTHS[id],
+    meeting: met => {
+      return { ...widths, ...met };
+    }
+  });
+}
+
+describe("heldColumns of widths somebody gave", () => {
+  it.each<{
+    what: string;
+    width: number;
+    zones: Partial<PinnedRoom>;
+    given: Record<string, number>;
+    held: { start: string[]; end: string[] };
+    met: Record<string, number>;
+  }>([
+    {
+      what: "whole where there is room",
+      width: 700,
+      zones: { start: ["name"], end: ["acts"] },
+      given: { name: 372 },
+      held: { start: ["name"], end: ["acts"] },
+      met: {}
+    },
+    {
+      what: "as far as what scrolls keeps its room",
+      width: 390,
+      zones: { start: ["name"], end: ["acts"] },
+      given: { name: 372 },
+      held: { start: ["name"], end: ["acts"] },
+      met: { name: 390 - 120 - 56 }
+    },
+    {
+      what: "after every column that can be held beside it is, ledger's own among them",
+      width: 600,
+      zones: { start: ["ledger:select", "name"], end: ["acts"] },
+      given: { name: 420 },
+      held: { start: ["ledger:select", "name"], end: ["acts"] },
+      met: { name: 600 - 120 - 56 - 44 }
+    },
+    {
+      what: "from the edge inward, the first before the second",
+      width: 500,
+      zones: { start: ["name", "code"] },
+      given: { name: 260, code: 220 },
+      held: { start: ["name", "code"], end: [] },
+      met: { code: 500 - 120 - 260 }
+    },
+    {
+      what: "not at all where the column has no room by itself, which then scrolls as wide as it was given",
+      width: 270,
+      zones: { start: ["name"] },
+      given: { name: 372 },
+      held: { start: [], end: [] },
+      met: {}
+    },
+    {
+      what: "as it is where it is less than the column has by itself",
+      width: 270,
+      zones: { start: ["name"] },
+      given: { name: 150 },
+      held: { start: ["name"], end: [] },
+      met: {}
+    }
+  ])("meets one $what", ({
+    width,
+    zones,
+    given,
+    held,
+    met
+  }) => {
+    expect(givenIn(width, zones, given)).toEqual({ held, met });
   });
 });
 
@@ -196,7 +284,7 @@ describe("widestHeld", () => {
       };
     };
 
-    const heldAt = (name: number) => heldColumns({ ...room(600, zones), widthOf: id => widthsAt(name)[id] ?? 0 });
+    const heldAt = (name: number) => heldColumns(room(600, { ...zones, widths: widthsAt(name) }), { leastOf: () => undefined, meeting: () => widthsAt(name) }).held;
 
     expect(widestHeld("name", room(600, zones), zones, widthsAt)).toBe(widest);
     expect(heldAt(widest)).toEqual(zones);

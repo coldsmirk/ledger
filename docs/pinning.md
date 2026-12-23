@@ -38,6 +38,8 @@ The room is given in the order of what a reader needs:
 
 One that would leave less is **released**: it keeps its place in the row and scrolls away with the rest, and carries no `data-pinned`. The pinning itself is not touched — `columnPinning` and `onColumnPinningChange` go on saying what was pinned — and the column is held again as soon as the table is wide enough, with no code of yours. So pin the column that names a row at every width, and leave the phone to the table.
 
+**A width somebody gave gives way first.** A column dragged to 372 px on a wide screen would take a phone's whole width, and be released with the names of the rows in it. So a width in `columnSizing` is met, for a pinned column, as far as there is room: who is held is settled with each column at no more than the width it would have by itself, and what is left then widens those that were given more, in the order above. The entry is not touched, and the column is as wide as it was made once the table is. A column with no room even at the width of its own is released, and scrolls by as wide as it was made.
+
 **How much is left is yours to say.** `scrollingMinWidth` is that width for one table, or, set in the theme, for all of an application's:
 
 ```tsx
@@ -55,7 +57,7 @@ It never asks for more than the widest column that scrolls. `0` holds as many co
 />
 ```
 
-**An edge under the pointer stays under it.** A held column is dragged, or fitted by a double click, only as wide as leaves what scrolls its room once the columns beside it have given way, and nothing is released or held anew until the pointer lets go. A width written in the columns panel's field, or given by your own `columnSizing`, is taken as it is: a column made too wide for the table is released.
+**An edge under the pointer stays under it.** A held column is dragged, or fitted by a double click, only as wide as leaves what scrolls its room once the columns beside it have given way, and nothing is released or held anew until the pointer lets go. A width written in the columns panel's field, or given by your own `columnSizing`, is met as far as there is room.
 
 **A header over several columns** of which only some are held is drawn once over each part, as TanStack draws one that is pinned in part, so that every column goes on standing under its own group.
 
