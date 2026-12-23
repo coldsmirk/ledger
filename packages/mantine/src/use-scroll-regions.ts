@@ -4,8 +4,8 @@ import type { ScrollSnapshotData } from "./scroll-snapshot";
 
 /**
  * The body's scroll as the rest of the table follows it (docs/sizing.md): the header and footer
- * mirror its horizontal offset, a horizontal wheel over them moves it, the pinned edges shade by
- * it, and the mount restores it from a snapshot.
+ * mirror its horizontal offset, a horizontal wheel over them and a control brought into view in them
+ * move it, the pinned edges shade by it, and the mount restores it from a snapshot.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -51,13 +51,17 @@ export interface ScrollRegions {
 }
 
 /**
- * A dominantly horizontal wheel over the header or footer belongs to the body scroller;
- * vertical-leaning wheels bubble on so the page keeps scrolling naturally.
+ * What moves the header or the footer sideways moves the body, and the two with it:
+ * - a dominantly horizontal wheel over them; vertical-leaning wheels bubble on so the page keeps scrolling
+ * naturally;
+ * - a control in them that takes the focus out of view: the browser scrolls the one region it stands in,
+ * and its column would be left behind. What a region was last given to mirror is no move of its own.
  */
-function useWheelForwarding(
+function useRegionForwarding(
   headerViewportRef: RefObject<HTMLDivElement | null>,
   footerViewportRef: RefObject<HTMLDivElement | null>,
   viewportRef: RefObject<HTMLDivElement | null>,
+  mirrored: RefObject<WeakMap<HTMLElement, number>>,
   hasFooter: boolean
 ): void {
   useEffect(() => {
@@ -81,18 +85,29 @@ function useWheelForwarding(
       event.preventDefault();
     };
 
+    const forwardScroll = ({ currentTarget }: Event) => {
+      const region = currentTarget as HTMLDivElement;
+      const element = viewportRef.current;
+
+      if (element && region.scrollLeft !== mirrored.current.get(region)) {
+        element.scrollLeft = region.scrollLeft;
+      }
+    };
+
     // React root wheel listeners are passive; preventDefault needs native non-passive ones.
     for (const region of regions) {
       region.addEventListener("wheel", forwardWheel, { passive: false });
+      region.addEventListener("scroll", forwardScroll, { passive: true });
     }
 
     return () => {
       for (const region of regions) {
         region.removeEventListener("wheel", forwardWheel);
+        region.removeEventListener("scroll", forwardScroll);
       }
     };
     // The refs never change; the footer coming or going is what changes the regions they hold.
-  }, [headerViewportRef, footerViewportRef, viewportRef, hasFooter]);
+  }, [headerViewportRef, footerViewportRef, viewportRef, mirrored, hasFooter]);
 }
 
 export function useScrollRegions(input: ScrollRegionsInput): ScrollRegions {
@@ -106,6 +121,10 @@ export function useScrollRegions(input: ScrollRegionsInput): ScrollRegions {
   const [scrollEdges, setScrollEdges] = useState<ScrollEdges>({ start: false, end: false });
   const headerViewportRef = useRef<HTMLDivElement | null>(null);
   const footerViewportRef = useRef<HTMLDivElement | null>(null);
+  /**
+   * The offset each region was last given.
+   */
+  const mirrored = useRef(new WeakMap<HTMLElement, number>());
 
   const updateScrollEdges = useEventCallback(() => {
     const element = viewportRef.current;
@@ -129,10 +148,13 @@ export function useScrollRegions(input: ScrollRegionsInput): ScrollRegions {
     }
 
     for (const mirror of [headerViewportRef.current, footerViewportRef.current]) {
-      if (mirror && mirror.scrollLeft !== element.scrollLeft) {
-        // Assigned inside the scroll event, before paint — all regions move in the same frame.
-        mirror.scrollLeft = element.scrollLeft;
+      if (!mirror || mirror.scrollLeft === element.scrollLeft) {
+        continue;
       }
+
+      // Assigned inside the scroll event, before paint — all regions move in the same frame.
+      mirror.scrollLeft = element.scrollLeft;
+      mirrored.current.set(mirror, mirror.scrollLeft);
     }
   });
 
@@ -171,7 +193,7 @@ export function useScrollRegions(input: ScrollRegionsInput): ScrollRegions {
     mirrorBodyScrollLeft();
   }, [viewport, columnVariables, hasFooter, updateScrollEdges, mirrorBodyScrollLeft]);
 
-  useWheelForwarding(headerViewportRef, footerViewportRef, viewportRef, hasFooter);
+  useRegionForwarding(headerViewportRef, footerViewportRef, viewportRef, mirrored, hasFooter);
 
   const onScrollPositionChange = useEventCallback(() => {
     mirrorBodyScrollLeft();

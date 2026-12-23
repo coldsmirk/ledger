@@ -12,7 +12,7 @@ import type { ColumnWindowView } from "./use-column-window";
  * variables and cols those pixels are written as — a resize updates variables, never re-renders
  * rows.
  */
-import { useMemo } from "react";
+import { useLayoutEffect, useMemo } from "react";
 
 import { SIZES } from "./size";
 import { useAutosizeWidths } from "./use-autosize-widths";
@@ -66,9 +66,9 @@ export interface ColumnGeometry<TData extends RowData> {
    */
   filler: boolean;
   /**
-   * To be called as a window first draws rows, in a layout effect: they are fitted before they are seen.
+   * To be called by the window of the rows, in a layout effect, as it draws others.
    */
-  onRowsDrawn: () => void;
+  onWindowDrawn: () => void;
 }
 
 interface DisplayColumns<TData extends RowData> {
@@ -283,7 +283,7 @@ export function useColumnGeometry<TData extends RowData>(
 ): ColumnGeometry<TData> {
   const display = useDisplayColumns(table);
   const { columns } = display;
-  const { widths: autosizeWidths, onRowsDrawn } = useAutosizeWidths({
+  const { widths: autosizeWidths, onWindowDrawn } = useAutosizeWidths({
     appearance: `${input.size} ${String(input.horizontalSpacing)}`,
     controlSize: SIZES[input.size].action,
     columnSizing: table.state.columnSizing,
@@ -305,6 +305,15 @@ export function useColumnGeometry<TData extends RowData>(
   });
   const pinned = pinnedWidths(display, widths.byId);
   const { columnWindow, displayIndexById } = useCenterWindow(display, widths.byId, pinned, input);
+  const firstDrawn = columnWindow?.start;
+  const lastDrawn = columnWindow?.end;
+
+  useLayoutEffect(() => {
+    if (firstDrawn !== undefined) {
+      onWindowDrawn();
+    }
+  }, [firstDrawn, lastDrawn, onWindowDrawn]);
+
   const { columnPinning } = table.state;
   // getIsPinned reads the pinning slice — columnPinning is its identity in the deps.
   // eslint-disable-next-line @eslint-react/exhaustive-deps -- see comment above
@@ -320,6 +329,6 @@ export function useColumnGeometry<TData extends RowData>(
     variables,
     cols: colElements(display, columnWindow, widths.filler),
     filler: widths.filler > 0,
-    onRowsDrawn
+    onWindowDrawn
   };
 }

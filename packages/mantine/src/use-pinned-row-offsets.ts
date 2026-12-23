@@ -194,11 +194,13 @@ export function usePinnedRowOffsets(topCount: number, bottomCount: number): Pinn
 }
 
 /**
- * Has what is scrolled into view, a box reached by Tab or a row asked for, stop clear of the rows pinned
- * over the body's edges. Written on the viewport, which stands above the body whose rows are measured.
+ * Tells the stylesheet how far the rows pinned at each end reach over those that scroll, which stop clear
+ * of them as they are scrolled into view. Written on the viewport, which stands above the body whose rows
+ * are measured, for every table, so that one inside a detail panel never goes by the heights of its host's.
  */
-export function usePinnedRowScrollPadding(viewportRef: RefObject<HTMLElement | null>, { top, bottom }: PinnedRowHeights): void {
+export function usePinnedHeightVariables(viewportRef: RefObject<HTMLElement | null>, { top, bottom }: PinnedRowHeights): void {
   useLayoutEffect(() => {
-    viewportRef.current?.style.setProperty("scroll-padding-block", `${top}px ${bottom}px`);
+    viewportRef.current?.style.setProperty("--ledger-pinned-top-height", `${top}px`);
+    viewportRef.current?.style.setProperty("--ledger-pinned-bottom-height", `${bottom}px`);
   }, [viewportRef, top, bottom]);
 }

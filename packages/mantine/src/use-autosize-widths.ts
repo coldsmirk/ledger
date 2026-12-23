@@ -3,6 +3,7 @@ import type { RefObject } from "react";
 
 import type { AutosizeTarget, ContentWidths, MeasuredColumn, MeasuredWidth } from "./column-autosize";
 import type { LedgerFeatures } from "./ledger-features";
+import type { DrawnContent } from "./measured-view";
 import type { Column } from "./types";
 
 /**
@@ -24,10 +25,11 @@ import type { Column } from "./types";
  * more room, but no column narrows under the reader, and a value that alternates between short and long
  * does not shake the table.
  * - **A table left with no rows keeps its widths**, and compares the next rows with the last there were.
- * - **Content that arrives with a window only widens, once the scrolling settles.** Under
- * virtualization the rows and columns scrolled into view were never measured; fitting them on
- * every window shift would reflow the table each step of a scroll, and narrowing would move the
- * columns under the reader.
+ * - **Content that arrives with a window only widens, and under a scroll once that settles.** Under
+ * virtualization the rows and columns brought into view were never measured. What the window draws on its
+ * own account, as its viewport is first measured or new widths make room, is read before it is seen;
+ * fitting on every shift of a scroll would reflow the table each step of it, and narrowing would move
+ * the columns under the reader.
  * - **A web font that arrives has its text read again, and narrows only what is read whole.** Until it
  * has loaded, its text is drawn in a fallback face and is the wrong width, whichever way. While all that
  * the widths were read from is still drawn, they follow what it comes to now; once some of it has left a
@@ -108,9 +110,10 @@ export interface AutosizeWidths {
 export interface AutosizeSession {
   widths: AutosizeWidths;
   /**
-   * To be called as a window first draws rows, in a layout effect: they are fitted before they are seen.
+   * To be called, in a layout effect, as a window of rows or columns draws others: what no scroll brought is
+   * fitted before it is seen.
    */
-  onRowsDrawn: () => void;
+  onWindowDrawn: () => void;
 }
 
 export interface AutosizeWidthsInput<TData extends RowData> {
@@ -332,13 +335,13 @@ function mergeWidths(
 }
 
 /**
- * The content the body draws: the data of each of its rows, or the id of one the row model holds no
- * more, as a row pinned on another page.
+ * The content the body draws: the data of each of its rows by the row's id, or nothing of one the row
+ * model holds no more, as a row pinned on another page.
  */
-function drawnContent<TData extends RowData>(main: HTMLElement, { rowsById }: RowModel<LedgerFeatures, TData>): ReadonlySet<unknown> {
+function drawnContent<TData extends RowData>(main: HTMLElement, { rowsById }: RowModel<LedgerFeatures, TData>): DrawnContent {
   const rows = ownElements(main, ":scope .ledger-tbody [data-row-id]");
 
-  return new Set(rows.map(({ dataset: { rowId } }) => rowsById[rowId!]?.original ?? rowId));
+  return new Map(rows.map(({ dataset: { rowId } }) => [rowId!, rowsById[rowId!]?.original]));
 }
 
 interface FitSession {
@@ -365,7 +368,7 @@ function useFit<TData extends RowData>({
   /**
    * The content the widths were read from, as long as all of it is drawn.
    */
-  const read = useRef<ReadonlySet<unknown> | undefined>(undefined);
+  const read = useRef<DrawnContent | undefined>(undefined);
 
   const fit = useEventCallback((asked: FitMode) => {
     // Another view drawn while there was no layout is still owed its own widths, whatever is asked since.
@@ -415,24 +418,23 @@ interface FitsBetweenRenders extends Pick<FitSession, "due" | "fit"> {
   main: HTMLElement | null;
   viewport: HTMLElement | null;
   virtualized: boolean;
-  widths: MeasuredWidths;
 }
 
 /**
  * Asks a fit where the view moved under the widths without a render of the table: one laid out at last
  * takes the fit it was waiting for, a web font that arrived has its text read again, and a virtualized
- * table, which measures only the rows and columns its window holds, widens once a scroll, a resize or the
- * widths' own move of its window settle.
+ * table, which measures only the rows and columns its window holds, widens for what the window draws anew:
+ * at once, or once the scroll or the resize that brought it settles. Answers what a window is to call as
+ * it draws others.
  */
 function useFitsBetweenRenders({
   enabled,
   main,
   viewport,
   virtualized,
-  widths,
   due,
   fit
-}: FitsBetweenRenders): void {
+}: FitsBetweenRenders): () => void {
   const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const stopSettling = useCallback(() => {
@@ -470,13 +472,6 @@ function useFitsBetweenRenders({
     return () => document.fonts.removeEventListener("loadingdone", reread);
   }, [enabled, due, fit]);
 
-  // New widths move a column window, which may bring columns into view that were never measured.
-  useEffect(() => {
-    if (enabled && virtualized && widths !== NO_WIDTHS) {
-      fitWhenSettled();
-    }
-  }, [enabled, virtualized, widths, fitWhenSettled]);
-
   useEffect(() => {
     if (!enabled || !main) {
       return;
@@ -505,6 +500,12 @@ function useFitsBetweenRenders({
       viewport.removeEventListener("scroll", fitWhenSettled);
     };
   }, [enabled, main, viewport, virtualized, due, fit, fitWhenSettled]);
+
+  return useEventCallback(() => {
+    if (enabled && settleTimer.current === undefined) {
+      fit(due.current ?? "widen");
+    }
+  });
 }
 
 export function useAutosizeWidths<TData extends RowData>({
@@ -564,20 +565,13 @@ export function useAutosizeWidths<TData extends RowData>({
     fit(goneOn === undefined ? "refit" : "widen");
   }, [enabled, main, columns, rowModel, signature, measured, fit, forget]);
 
-  useFitsBetweenRenders({
+  const onWindowDrawn = useFitsBetweenRenders({
     enabled,
     main,
     viewport,
     virtualized,
-    widths: taken.widths,
     due,
     fit
-  });
-
-  const onRowsDrawn = useEventCallback(() => {
-    if (due.current !== null) {
-      fit(due.current);
-    }
   });
 
   const widths = useMemo(() => {
@@ -585,5 +579,5 @@ export function useAutosizeWidths<TData extends RowData>({
     // eslint-disable-next-line @eslint-react/exhaustive-deps -- `signature` and `measured` encode `targets`, whose array is new each render
   }, [taken, signature, measured]);
 
-  return { widths, onRowsDrawn };
+  return { widths, onWindowDrawn };
 }

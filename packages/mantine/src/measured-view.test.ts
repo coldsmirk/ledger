@@ -1,3 +1,5 @@
+import type { DrawnContent } from "./measured-view";
+
 import { describe, expect, it } from "vitest";
 
 import { contentAtHand, viewGoneOn } from "./measured-view";
@@ -78,23 +80,31 @@ describe("a view", () => {
   });
 });
 
+/**
+ * What a body draws: each row's data by its id.
+ */
+function drawnRows(...drawn: Array<[string, unknown]>): DrawnContent {
+  return new Map(drawn);
+}
+
 describe("the content widths were read from", () => {
-  const [first, second, third] = [{ name: "Harbour" }, { name: "Shipping" }, { name: "Main" }];
+  const [harbour, shipping, main] = [{ name: "Harbour" }, { name: "Shipping" }, { name: "Main" }];
 
   it("is at hand while all of it is drawn, with whatever joined it", () => {
-    const drawn = new Set([third, second, first]);
+    const drawn = drawnRows(["3", main], ["2", shipping], ["1", harbour]);
 
-    expect(contentAtHand(new Set([first, second]), drawn)).toBe(drawn);
-    expect(contentAtHand(new Set(), drawn)).toBe(drawn);
+    expect(contentAtHand(drawnRows(["1", harbour], ["2", shipping]), drawn)).toBe(drawn);
+    expect(contentAtHand(drawnRows(), drawn)).toBe(drawn);
   });
 
   it.each([
-    { what: "scrolled out of the window", drawn: [second, third] },
-    { what: "replaced by other data of its row", drawn: [{ ...first }, second] }
+    { what: "scrolled out of the window", drawn: drawnRows(["2", shipping], ["3", main]) },
+    { what: "replaced by other data of its row", drawn: drawnRows(["1", { ...harbour }], ["2", shipping]) },
+    { what: "a group's row, gone while the first of its members stays", drawn: drawnRows(["member", harbour], ["2", shipping]) }
   ])("is not once some of it is $what, whatever is drawn after", ({ drawn }) => {
-    const atHand = contentAtHand(new Set([first, second]), new Set(drawn));
+    const atHand = contentAtHand(drawnRows(["1", harbour], ["2", shipping]), drawn);
 
     expect(atHand).toBeUndefined();
-    expect(contentAtHand(atHand, new Set([first, second, third]))).toBeUndefined();
+    expect(contentAtHand(atHand, drawnRows(["1", harbour], ["2", shipping], ["3", main]))).toBeUndefined();
   });
 });

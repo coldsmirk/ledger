@@ -1,4 +1,4 @@
-import type { Virtualizer } from "@tanstack/react-virtual";
+import type { Rect, Virtualizer } from "@tanstack/react-virtual";
 import type { ReactNode, RefObject } from "react";
 
 import type { DisplayRow, DisplayRowRenderOptions } from "./display-rows";
@@ -8,7 +8,7 @@ import type { ScrollSnapshotData } from "./scroll-snapshot";
  * The center zone's rows under row virtualization: the window TanStack Virtual keeps, and the
  * spacer rows standing for the rows outside it.
  */
-import { measureElement, useVirtualizer } from "@tanstack/react-virtual";
+import { measureElement, observeElementRect, useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { resolveInitialVirtualRestore } from "./scroll-snapshot";
@@ -35,9 +35,43 @@ interface VirtualCenterRowsProps {
   initialScroll: ScrollSnapshotData | null;
   viewportRef: RefObject<HTMLDivElement | null>;
   hidden: boolean;
-  onRowsDrawn: () => void;
+  /**
+   * To be called, in a layout effect, as the window draws other rows.
+   */
+  onWindowDrawn: () => void;
   onVirtualizerChange: (virtualizer: Virtualizer<HTMLDivElement, Element> | null) => void;
   renderDisplayRow: (displayRow: DisplayRow<any>, options: DisplayRowRenderOptions) => ReactNode;
+}
+
+/**
+ * The strip of a viewport's `rect` that the center rows scroll in: what the rows pinned at both ends leave
+ * of it, and a pixel at the least, so that a table they cover whole still draws the row it stands at.
+ */
+function strip({ width, height }: Rect, pinnedHeight: number): Rect {
+  return { width, height: height === 0 ? 0 : Math.max(1, height - pinnedHeight) };
+}
+
+type ObserveRect = typeof observeElementRect<HTMLDivElement>;
+
+/**
+ * Has the virtualizer reckon with that strip for its viewport. It counts its rows from the first of the
+ * center, which the rows pinned at the top stand before, so everything it works out comes right by the
+ * one rule: which rows are in view, and where one stops that is brought to the start, the middle or the
+ * end. Told again as the pinned rows change their height.
+ */
+function useStripObserver(pinnedHeight: number): ObserveRect {
+  const viewport = useRef<{ rect: Rect; report: (rect: Rect) => void } | null>(null);
+  const covered = useRef(pinnedHeight);
+
+  useLayoutEffect(() => {
+    covered.current = pinnedHeight;
+    viewport.current?.report(strip(viewport.current.rect, pinnedHeight));
+  }, [pinnedHeight]);
+
+  return useCallback<ObserveRect>((instance, report) => observeElementRect(instance, rect => {
+    viewport.current = { rect, report };
+    report(strip(rect, covered.current));
+  }), []);
 }
 
 /**
@@ -52,7 +86,7 @@ function useCenterVirtualizer({
   initialScroll,
   viewportRef,
   onVirtualizerChange
-}: Omit<VirtualCenterRowsProps, "hidden" | "renderDisplayRow" | "onRowsDrawn">): Virtualizer<HTMLDivElement, Element> {
+}: Omit<VirtualCenterRowsProps, "hidden" | "renderDisplayRow" | "onWindowDrawn">): Virtualizer<HTMLDivElement, Element> {
   /**
    * `getItemKey` sits in virtual-core's `getMeasurementOptions` memo **by reference**, and that
    * memo feeds `getMeasurements`. A fresh closure per render therefore invalidates the whole
@@ -65,6 +99,7 @@ function useCenterVirtualizer({
     [centerDisplayRows]
   );
   const estimateSize = useCallback(() => estimateHeight, [estimateHeight]);
+  const observeStrip = useStripObserver(pinnedHeight);
   const [initialRestore] = useState(() => resolveInitialVirtualRestore(
     initialScroll,
     centerDisplayRows.map(row => row.key),
@@ -83,10 +118,8 @@ function useCenterVirtualizer({
       ...initialRestore.rect !== undefined && { initialRect: initialRestore.rect }
     },
     measureElement: measureRow,
+    observeElementRect: observeStrip,
     overscan,
-    // Counted from the first center row, which the rows pinned at the top stand before: one scrolled to
-    // the start is clear of them as it is, and one scrolled to the end has both ends to clear.
-    scrollPaddingEnd: pinnedHeight,
     // The upstream React 19 compatibility setting: with it on, a row measured as its ref
     // attaches (a scrollToIndex landing in unmeasured territory) has the virtualizer calling
     // flushSync inside React's commit — React noops it to a batched update and warns, so the
@@ -130,27 +163,28 @@ function useCenterVirtualizer({
 export function VirtualCenterRows({
   hidden,
   renderDisplayRow,
-  onRowsDrawn,
+  onWindowDrawn,
   ...options
 }: VirtualCenterRowsProps) {
   const { centerDisplayRows } = options;
   const virtualizer = useCenterVirtualizer(options);
   const items = hidden ? [] : virtualizer.getVirtualItems();
-  const drawsRows = items.length > 0;
+  const firstItem = items[0];
+  const lastItem = items.at(-1);
+  const firstIndex = firstItem?.index;
+  const lastIndex = lastItem?.index;
 
   // A window holds no row until its viewport has been measured, which is after the table has mounted.
   useLayoutEffect(() => {
-    if (drawsRows) {
-      onRowsDrawn();
+    if (firstIndex !== undefined) {
+      onWindowDrawn();
     }
-  }, [drawsRows, onRowsDrawn]);
+  }, [firstIndex, lastIndex, onWindowDrawn]);
 
   if (hidden) {
     return null;
   }
 
-  const firstItem = items[0];
-  const lastItem = items.at(-1);
   const topSpace = firstItem ? firstItem.start : 0;
   // A viewport with no height yet windows nothing, so the rows' estimated height has to stand
   // in for them: under a max height (`mah`) or an indefinite parent the table grows into the

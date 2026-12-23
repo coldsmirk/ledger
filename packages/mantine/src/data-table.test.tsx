@@ -1604,7 +1604,7 @@ describe("DataTable", () => {
     expect(container.querySelectorAll("[data-row-id=\"3\"]")).toHaveLength(1);
   });
 
-  it("has what is scrolled into view stop clear of the rows pinned at both ends", () => {
+  it("tells the stylesheet how far the rows pinned at each end reach over those that scroll", () => {
     // Each row 40 tall: two pinned at the top, one at the bottom.
     const rects = vi.spyOn(HTMLTableRowElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 40));
 
@@ -1621,7 +1621,9 @@ describe("DataTable", () => {
       { wrapper }
     );
 
-    expect(container.querySelector<HTMLElement>("[data-scrollarea-viewport]")!.style.getPropertyValue("scroll-padding-block")).toBe("80px 40px");
+    const { style } = container.querySelector<HTMLElement>("[data-scrollarea-viewport]")!;
+
+    expect([style.getPropertyValue("--ledger-pinned-top-height"), style.getPropertyValue("--ledger-pinned-bottom-height")]).toEqual(["80px", "40px"]);
   });
 
   it("counts every logical virtual row and assigns continuous ARIA indexes across regions", () => {

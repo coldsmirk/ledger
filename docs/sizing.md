@@ -185,7 +185,7 @@ Either raises the declared `minSize` and nothing else: `maxSize` still caps it, 
 
 ### Measured widths
 
-**What is measured.** The header (its label, the sort mark, and room for the filter button's hover overlay), every rendered body cell and the footer cell, each at its content's own width out of the table's layout, plus 8px: one that rounding may have taken from it, and seven of breathing room, [the first to go](#too-little-room) where the table runs short. Cells that span columns and cells holding an editor are not: they say nothing about the column's own content. Under virtualization only rendered content is measured, as for the double-click. All of a table's columns are measured in one reflow, before the browser paints, so new widths are never seen to arrive; a column the user resized is not measured, and a table that asks for nothing measured pays for nothing.
+**What is measured.** The header (its label, the sort mark, and room for the filter button's hover overlay), every rendered body cell and the footer cell, each at its content's own width out of the table's layout and with its own borders, plus 8px: one that rounding may have taken from it, and seven of breathing room, [the first to go](#too-little-room) where the table runs short. Cells that span columns and cells holding an editor are not: they say nothing about the column's own content. Under virtualization only rendered content is measured, as for the double-click. All of a table's columns are measured in one reflow, before the browser paints, so new widths are never seen to arrive; a column the user resized is not measured, and a table that asks for nothing measured pays for nothing.
 
 **When, and which way the widths may move.** What counts is what the reader is still reading: the rows shown since the widths were last taken anew.
 
@@ -196,7 +196,7 @@ Either raises the declared `minSize` and nothing else: `maxSize` still caps it, 
 | **No rows**: the next page is on its way, a search found nothing | Kept; the rows that come next are compared with the last there were |
 | New column definitions (a renderer, a translated header) or another set of visible columns, another `size` | Taken anew |
 | A web font finished loading, its text drawn in a fallback face until then | Taken anew while all they were measured from is still drawn; only wider once some of it has left the window or been replaced, since that can no longer be measured again |
-| A row or column window scrolled into view (virtualization) | Only wider, once the scroll has rested for 150ms |
+| A row or column window scrolled into view (virtualization) | Only wider, once the scroll has rested for 150ms; what the window draws on its own account, as its viewport is first measured or new widths make room, is read before it is painted |
 | The table has no layout (a hidden tab, a collapsed panel), or its window has yet to draw its first rows | Kept, and the room they stand in with them; what was due is done as soon as there is something to measure, before it is painted |
 
 A viewport that changes its width gives its new room out with nothing measured again.

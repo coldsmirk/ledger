@@ -19,7 +19,8 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `use-column-geometry.tsx` | Column geometry: display order, the width engine's pixels, the column window, and the CSS variables and cols they are written as |
 | `display-snapshot.ts` | The rows one committed render shows in display order — what the keyboard, the announcements and the handle answer from |
 | `body-status.ts` / `body-panels.tsx` | What the body shows — rows, skeletons, the empty or the error panel — with the ARIA row counts, and the two panels |
-| `use-infinite-loading.ts` / `use-scroll-regions.ts` | `onEndReached` once per data and on retry; the header and footer following the body's scroll, the pinned-edge shadows, the mount's scroll restoration |
+| `use-infinite-loading.ts` / `use-scroll-regions.ts` | `onEndReached` once per data and on retry; the header and footer following the body's scroll and taking it along with their own, the pinned-edge shadows, the mount's scroll restoration |
+| `use-focus-reveal.ts` | A control that takes the focus beneath what is pinned, brought out from under it |
 | `use-table-handle.ts` | The imperative handle: scrolling to a row, an index or a column, the scroll snapshot, starting and stopping an edit |
 | `active-row-keyboard.ts` | The active row's keys — move, open, activate, F2 — and the announcement of where the row rests |
 | `use-table-row-reorder.ts` / `use-table-context-value.ts` | Row drags wired to the rows on screen; the context value, held across the table wrapper's identity changes |
@@ -30,7 +31,7 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `display-rows.ts` | The body's display rows: each data row, and an expanded row's detail panel as a row of its own |
 | `data-row.tsx` / `detail-row.tsx` | A data row (its cells against the column window, or one full-width cell; its pointer handlers) and a detail panel's row |
 | `data-cell.tsx` | A data row's cell: the value or what stands in its place — group head, aggregate, instant control, open editor — and the first cell's tree indent |
-| `virtual-center-rows.tsx` | The center zone under row virtualization: TanStack Virtual's window and the spacer rows around it |
+| `virtual-center-rows.tsx` | The center zone under row virtualization: TanStack Virtual's window over the strip the pinned rows leave, and the spacer rows around it |
 | `loading-rows.tsx` | The skeleton rows, and the row under the rows while the next page loads or after it failed |
 | `cell-session.ts` / `use-cell-editing.ts` | The cell editing session's state — draft, write record, pending, error, gate — and its boundaries and reconciliation; the controller over it: commit, navigation, editor registry, deferred unmount-commit |
 | `row-session.ts` / `use-row-editing.ts` | The row editing session's state — the per-row draft store and its baseline, pending, error, gate — and its reconciliation; the controller over it: the atomic commit, start and stop, editor registry |
@@ -67,7 +68,7 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `measured-view.ts` | What measured widths rest on, pure: the view they were taken in — the rows shown since they were last taken anew, another view once half of these are gone — and the content they were read from, at hand as long as all of it is drawn |
 | `use-autosize-widths.ts` | The widths kept measured for the width engine — fits, minimums from the header and the content, the injected columns' controls — and when they are taken (anew for another view, only wider while most of the rows are still there or a window settles, read again as a web font arrives, kept with no rows, once there is a layout with rows drawn) |
 | `use-column-reorder.ts` | The header drag as ledger's own pointer session (threshold or touch hold, edge scrolling of the body, the release's click swallowed, Escape) |
-| `use-pinned-row-offsets.ts` | Measured cumulative sticky offsets for pinned rows, and the viewport's scroll padding from their heights |
+| `use-pinned-row-offsets.ts` | Measured cumulative sticky offsets for pinned rows, and the variables that say how far each end's reach |
 | `own-elements.ts` | A table's own rows and cells in the DOM, told from those of a table drawn in one of its detail panels or cells |
 | `element-props.ts` | The DOM escape hatch: the `TProps \| (subject) => TProps` shape, and the merge rules that keep ledger's structural props authoritative |
 | `truncate.ts` | The hover-time truncation tooltip — measured on the element, never at render |
@@ -163,7 +164,7 @@ Vitest 4 + jsdom + Testing Library; specs colocated as `<name>.test.{ts,tsx}`; c
 
 What jsdom cannot express — real geometry (pinned-row stacking, scroll windows, adaptive resize, edge shadows) — is verified interactively in the playground with a real browser. When touching those areas, run the relevant playground demo and scroll/drag it. **Dragging is half in that category.** `vitest.setup.ts` stubs what dnd-kit reads that jsdom lacks (pointer capture, hit-testing, animations, intersection observation), so a spec can lift and drop and assert what a drag says, holds and injects; nothing is laid out, though, so no pointer ever lands over another item. Where a move lands is proved apart: the panel's order logic through its hook with the events dnd-kit would hand it (`columns-panel-drag.test.tsx`), the keyboard's stepping on the row handles, the header's own hit-test stubbed, and the pure order math in `column-order.test.ts`. The feel of a pointer drag belongs to the browser pass.
 
-Gates (all must stay green): `pnpm test`, `pnpm typecheck`, `pnpm lint:check`, `pnpm lint:css:check` (mechanical kebab-case enforcement), `pnpm build`, `pnpm check:package` (publint + attw on the packed output; `.attw.json` excludes the typeless `styles.css` entrypoint and pins the `node16` profile). Tests run against TS source through the root `vitest.config.ts`'s `resolve.alias` (the exports map's `source` condition serves TypeScript resolution instead, via `customConditions` in `tsconfig.base.json`) — a green suite does not prove the build; the last two gates do.
+Gates (all must stay green): `pnpm test`, `pnpm test:browser` (Chromium, by Vitest's browser mode: what only a laid-out table shows, `*.browser.test.tsx`; `pnpm exec playwright install chromium` once), `pnpm typecheck`, `pnpm lint:check`, `pnpm lint:css:check` (mechanical kebab-case enforcement), `pnpm build`, `pnpm check:package` (publint + attw on the packed output; `.attw.json` excludes the typeless `styles.css` entrypoint and pins the `node16` profile). Tests run against TS source through the root `vitest.config.ts`'s `resolve.alias` (the exports map's `source` condition serves TypeScript resolution instead, via `customConditions` in `tsconfig.base.json`) — a green suite does not prove the build; the last two gates do.
 
 ## Build and release
 

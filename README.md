@@ -109,6 +109,7 @@ Node >= 24, pnpm (see `packageManager`).
 ```bash
 pnpm install
 pnpm test              # vitest, once; test:watch for the loop
+pnpm test:browser      # what only a laid-out table shows, in Chromium
 pnpm typecheck         # root config files + every package
 pnpm lint:check        # eslint (@coldsmirk/eslint-config + browser-floor compat check on src)
 pnpm lint:css:check    # stylelint (kebab-case class contract, @coldsmirk/stylelint-config)
@@ -123,7 +124,7 @@ Releases are tag-driven — see [RELEASING.md](RELEASING.md).
 Issues and pull requests are welcome. Before opening a PR:
 
 - Read [docs/architecture.md](docs/architecture.md) for the module map and invariants, and [docs/DESIGN.md](docs/DESIGN.md) for the naming and API rules a change must respect.
-- Run the full gate locally: `pnpm typecheck && pnpm lint:check && pnpm lint:css:check && pnpm test && pnpm build && pnpm check:package`.
+- Run the full gate locally: `pnpm typecheck && pnpm lint:check && pnpm lint:css:check && pnpm test && pnpm test:browser && pnpm build && pnpm check:package`.
 - Commits follow single-line [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/) (enforced by commitlint).
 
 ## License

@@ -135,13 +135,6 @@
     flex: none;
   }
 
-  /* What is scrolled into view — a box reached by Tab, a cell asked for — stops clear of the columns
-     pinned over the body's edges; clear of the rows pinned there, by the padding table-body.tsx
-     writes from their measured heights. */
-  .ledger-scroller > [data-scrollarea-viewport] {
-    scroll-padding-inline: var(--ledger-pinned-start-width, 0) var(--ledger-pinned-end-width, 0);
-  }
-
   /* An empty (or errored-out) body has no rows to give the region height — keep a readable
      floor under indefinite parents; the overlaid state block itself adds none. */
   .ledger-root[data-empty] .ledger-scroller,
@@ -894,7 +887,9 @@
      ordinary width, and the cell's own block padding is deeper still, so the room is there to
      scroll to. */
   .ledger-loader-row-retry {
-    scroll-margin-block: var(--mantine-spacing-xs);
+    scroll-margin-block:
+      calc(var(--ledger-pinned-top-height, 0px) + var(--mantine-spacing-xs))
+      calc(var(--ledger-pinned-bottom-height, 0px) + var(--mantine-spacing-xs));
   }
 
   .ledger-pagination-bar {
@@ -1115,6 +1110,30 @@
      them. */
   .ledger-columns-panel-width-input {
     font-variant-numeric: tabular-nums;
+  }
+
+  /* ------------------------------------------------------------------------------------------
+   * What is scrolled into view
+   * ------------------------------------------------------------------------------------------ */
+
+  /* A box reached by Tab, a row asked for: each stops clear of the columns and the rows pinned over its
+     region's edges (docs/pinning.md#columns). It is said on what scrolls, never as the viewport's
+     `scroll-padding`: what is pinned stands in the very strip that would keep clear, so a browser would
+     scroll the table to its end for a box that was in view all along. */
+  :is(.ledger-header-cell, .ledger-cell, .ledger-footer-cell):not([data-pinned]),
+  :is(.ledger-header-cell, .ledger-cell, .ledger-footer-cell):not([data-pinned]) * {
+    scroll-margin-inline: var(--ledger-pinned-start-width, 0) var(--ledger-pinned-end-width, 0);
+  }
+
+  .ledger-row:not([data-pinned-row]),
+  .ledger-row:not([data-pinned-row]) * {
+    scroll-margin-block: var(--ledger-pinned-top-height, 0) var(--ledger-pinned-bottom-height, 0);
+  }
+
+  /* A full-width row's content stays with the viewport as the columns scroll. */
+  .ledger-cell > [data-full-width-content],
+  .ledger-cell > [data-full-width-content] * {
+    scroll-margin-inline: 0;
   }
 
   /* ------------------------------------------------------------------------------------------

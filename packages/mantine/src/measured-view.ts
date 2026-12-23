@@ -22,11 +22,16 @@ export function viewGoneOn(seen: ReadonlySet<string>, drawn: readonly string[]):
 }
 
 /**
+ * What a body draws: the data of each row by its id. Neither tells the content alone — a row keeps its id
+ * as its data is replaced, and a group's row stands for the data of its first member.
+ */
+export type DrawnContent = ReadonlyMap<string, unknown>;
+
+/**
  * The content to read once `drawn` is, for widths that were read from `read`: all of `drawn` while it
  * still holds everything read, or `undefined` where some of that is gone, scrolled out of a window or
- * replaced by other data, so that no reading of what is drawn makes up for it. Content is told apart by
- * identity, a row's by its data.
+ * replaced by other data, so that no reading of what is drawn makes up for it.
  */
-export function contentAtHand(read: ReadonlySet<unknown> | undefined, drawn: ReadonlySet<unknown>): ReadonlySet<unknown> | undefined {
-  return read !== undefined && [...read].every(content => drawn.has(content)) ? drawn : undefined;
+export function contentAtHand(read: DrawnContent | undefined, drawn: DrawnContent): DrawnContent | undefined {
+  return read !== undefined && [...read].every(([id, data]) => drawn.has(id) && drawn.get(id) === data) ? drawn : undefined;
 }

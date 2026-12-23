@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 
+import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 
 const fromHere = (path: string): string => fileURLToPath(new URL(path, import.meta.url));
@@ -17,9 +18,34 @@ export default defineConfig({
   },
   test: {
     globals: true,
-    environment: "jsdom",
-    setupFiles: ["./vitest.setup.ts"],
-    include: ["packages/*/src/**/*.test.{ts,tsx}"],
-    clearMocks: true
+    clearMocks: true,
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "unit",
+          environment: "jsdom",
+          setupFiles: ["./vitest.setup.ts"],
+          include: ["packages/*/src/**/*.test.{ts,tsx}"],
+          exclude: ["**/*.browser.test.tsx", "**/node_modules/**"]
+        }
+      },
+      {
+        // What jsdom cannot say, since it lays nothing out: where a thing stands once it is drawn.
+        extends: true,
+        test: {
+          name: "browser",
+          include: ["packages/*/src/**/*.browser.test.tsx"],
+          browser: {
+            enabled: true,
+            headless: true,
+            provider: playwright(),
+            instances: [{ browser: "chromium" }],
+            viewport: { width: 1200, height: 700 },
+            screenshotFailures: false
+          }
+        }
+      }
+    ]
   }
 });

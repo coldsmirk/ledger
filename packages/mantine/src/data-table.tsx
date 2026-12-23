@@ -52,6 +52,7 @@ import { tableHasFooter } from "./table-footer";
 import { bodyViewportProps, useBodyLayout } from "./use-body-layout";
 import { useColumnGeometry } from "./use-column-geometry";
 import { useDataTable } from "./use-data-table";
+import { useFocusReveal } from "./use-focus-reveal";
 import { useInfiniteLoading } from "./use-infinite-loading";
 import { useScrollRegions } from "./use-scroll-regions";
 import { useStylesRevision } from "./use-styles-revision";
@@ -337,6 +338,9 @@ function useBodyScrolling<TData extends RowData>(
     rowsLength: table.getRowModel().rows.length,
     onBodyScroll: maybeFireEndReached
   });
+
+  useFocusReveal(body.main);
+
   const handle = useTableHandle({
     handleRef: presentation.handleRef,
     table,

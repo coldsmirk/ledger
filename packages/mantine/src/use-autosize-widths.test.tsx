@@ -161,7 +161,7 @@ describe("meta.autosize", () => {
   it("fits the column to its widest cell before the first paint", () => {
     const { container } = render(<DataTable columns={columns} data={payments("Paid", "Refunded")} getRowId={row => row.id} />, { wrapper });
 
-    // "Refunded" is 80 wide, the header 50; the fit adds the 8px slack.
+    // "Refunded" is 80 wide, the header 50; the fit adds 1px for rounding and 7px of breathing room.
     expect(statusWidth(container)).toBe("88px");
   });
 
@@ -859,7 +859,7 @@ describe("meta.minSizeFromHeader", () => {
       { wrapper }
     );
 
-    // "Buying rate" is 110 wide, plus the 8px slack; the 140-wide cell is the column's to clip.
+    // "Buying rate" is 110 wide, plus 1px for rounding and 7px of breathing room; the 140-wide cell is the column's to clip.
     expect(columnWidth(container, "buying")).toBe("118px");
   });
 
