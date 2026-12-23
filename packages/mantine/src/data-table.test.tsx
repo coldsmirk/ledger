@@ -1993,7 +1993,7 @@ describe("getRowLabel and safe row announcement fallback", () => {
 });
 
 describe("scrollbars=\"x\"", () => {
-  it("renders a horizontal-only viewport with no nested Mantine ScrollArea and mirrors scrollLeft", () => {
+  it("scrolls sideways alone in the ScrollArea every table has, and mirrors scrollLeft", () => {
     const handle = createRef<DataTableHandle<Person>>();
     const onViewportScroll = vi.fn();
     const footedColumns: Array<ColumnDef<Person, any>> = [
@@ -2024,11 +2024,9 @@ describe("scrollbars=\"x\"", () => {
 
     const root = container.querySelector<HTMLElement>(".ledger-root")!;
     expect(root.dataset.scrollbars).toBe("x");
-    expect(container.querySelector(".mantine-ScrollArea-root")).toBeNull();
-    expect(container.querySelector(".mantine-ScrollArea-viewport")).toBeNull();
 
-    const viewport = container.querySelector<HTMLElement>(":scope .ledger-scroller > [data-ledger-viewport]")!;
-    expect(viewport).toBeTruthy();
+    const viewport = container.querySelector<HTMLElement>(":scope .ledger-scroller.mantine-ScrollArea-root > .mantine-ScrollArea-viewport")!;
+    expect([viewport.style.overflowX, viewport.style.overflowY]).toEqual(["scroll", "hidden"]);
     expect(viewport.getAttribute("role")).toBe("rowgroup");
     expect(handle.current?.viewport).toBe(viewport);
 
@@ -2063,7 +2061,7 @@ describe("scrollbars=\"x\"", () => {
         { wrapper }
       );
       const root = container.querySelector<HTMLElement>(".ledger-root")!;
-      const viewport = container.querySelector<HTMLElement>("[data-ledger-viewport]")!;
+      const viewport = container.querySelector<HTMLElement>(":scope .mantine-ScrollArea-viewport")!;
 
       expect(viewport.style.overscrollBehaviorY).toBe("auto");
       expect(viewport.hasAttribute("tabindex")).toBe(false);

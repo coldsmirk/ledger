@@ -7,7 +7,7 @@ import type { DataTableBaseProps } from "./data-table-props";
 import type { LoadMoreRow } from "./load-more-retry";
 import type { RowNaming } from "./row-name";
 import type { TableBodyProps } from "./table-body";
-import type { TableInstance } from "./types";
+import type { DataTableScrollbars, TableInstance } from "./types";
 import type { BodyLayout } from "./use-body-layout";
 import type { ColumnGeometry } from "./use-column-geometry";
 import type { ScrollRegions } from "./use-scroll-regions";
@@ -24,7 +24,6 @@ import { Table as MantineTable, ScrollArea } from "@mantine/core";
 
 import { BodyPanels } from "./body-panels";
 import { useDataTableContext } from "./context";
-import { mergeElementProps } from "./element-props";
 import { SIZES } from "./size";
 import { TableBody } from "./table-body";
 import { TableFooter } from "./table-footer";
@@ -119,10 +118,7 @@ export function FooterRegion({
 }
 
 interface BodyScrollerProps {
-  /**
-   * The body grows to its rows and scrolls sideways alone (`scrollbars="x"`).
-   */
-  horizontalOnly: boolean;
+  scrollbars: DataTableScrollbars;
   viewportRef: Ref<HTMLDivElement>;
   viewportProps: Omit<ComponentProps<"div">, "ref">;
   onScrollPositionChange: () => void;
@@ -130,6 +126,9 @@ interface BodyScrollerProps {
 }
 
 /**
+ * One scroller whichever axes it scrolls, so that a theme reaches its bars alike. An axis without a
+ * bar is `overflow: hidden`: nothing scrolls on it and the wheel goes on to the page.
+ *
  * overscroll-behavior: none on each axis the body scrolls — rubber-band overscroll translates the
  * body past its clamped scroll position, which the mirrored header/footer can never follow; the
  * regions shear apart for the duration of the bounce. On an axis whose content fits, nothing
@@ -141,7 +140,7 @@ interface BodyScrollerProps {
  * its background.
  */
 export function BodyScroller({
-  horizontalOnly,
+  scrollbars,
   viewportRef,
   viewportProps,
   onScrollPositionChange,
@@ -149,24 +148,10 @@ export function BodyScroller({
 }: BodyScrollerProps) {
   const { getStyles } = useDataTableContext();
 
-  if (horizontalOnly) {
-    return (
-      <div {...getStyles("scroller")}>
-        <div
-          ref={viewportRef}
-          data-ledger-viewport
-          {...mergeElementProps(viewportProps, { onScroll: onScrollPositionChange })}
-        >
-          {children}
-        </div>
-      </div>
-    );
-  }
-
   return (
     <ScrollArea
       {...getStyles("scroller")}
-      scrollbars="xy"
+      scrollbars={scrollbars}
       type="hover"
       viewportProps={viewportProps}
       viewportRef={viewportRef}
@@ -363,7 +348,7 @@ export function TableGrid<TData extends RowData>(props: TableGridProps<TData>) {
       )}
 
       <BodyScroller
-        horizontalOnly={body.horizontalOnly}
+        scrollbars={body.scrollbars}
         viewportProps={props.viewportProps}
         viewportRef={body.assignViewport}
         onScrollPositionChange={scroll.onScrollPositionChange}

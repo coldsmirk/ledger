@@ -133,9 +133,9 @@ export interface DataTableBaseProps<TData extends RowData>
   tableMinWidth?: number | string;
   /**
    * Which axes the table body may scroll on ([sizing.md](../docs/sizing.md#horizontal-only-scrolling)):
-   * `"xy"` (default) hosts the body inside a `ScrollArea` so the table fills its container with a
+   * The axes the body scrolls by its `ScrollArea`. `"xy"` (default) fills the container, under a
    * fixed header; `"x"` grows the table to its rows' full height and scrolls sideways alone,
-   * letting an enclosing page scroll vertically without a nested scroll container. With `"x"`,
+   * letting an enclosing page scroll vertically with no vertical scroller within it. With `"x"`,
    * features that require an internal vertical viewport (`virtualizedRows`, `onEndReached`,
    * `enableRowPinning`, vertical `initialScroll`) do not apply.
    */

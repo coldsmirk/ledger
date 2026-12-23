@@ -154,7 +154,7 @@ One trio per slice — `x` (controlled) / `defaultX` (uncontrolled) / `onXChange
 | `horizontalSpacing` | `MantineSpacing` | the size's | Overrides the size's inline padding |
 | `tabularNums` | `boolean` | `false` | |
 | `tableMinWidth` | `number \| string` | — | Content-width floor ([sizing.md](sizing.md)) |
-| `scrollbars` | `"xy" \| "x"` | `"xy"` | `"x"` grows the table to its rows' full height with horizontal-only scrolling and no nested `ScrollArea` ([sizing.md](sizing.md#horizontal-only-scrolling)) |
+| `scrollbars` | `"xy" \| "x"` | `"xy"` | `"x"` grows the table to its rows' full height and scrolls sideways alone ([sizing.md](sizing.md#horizontal-only-scrolling)) |
 | `columnMinSizeFromHeader` | `boolean \| number` | `false` | Every column at least as wide as its header, or as that many pixels of it, unless its own `meta.minSizeFromHeader` says otherwise ([sizing.md](sizing.md#a-minimum-from-what-is-drawn)) |
 | `columnGrow` | `boolean` | — | What a column that has no `meta.grow` of its own does with the room to spare: an equal part of it, or none. Unsaid, the columns with no width of their own take it — every column, where all have one ([sizing.md](sizing.md#room-to-spare)) |
 | `virtualizedRows` | `boolean \| { estimateHeight?: number; overscan?: number }` | `false` | Object defaults: `rowHeight` / `--ledger-row-height` if set, else the size's row height / 8 ([virtualization.md](virtualization.md)) |

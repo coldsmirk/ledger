@@ -25,7 +25,7 @@ There is no "fixed-height mode" versus "flow mode" — the internal structure is
 .ledger-pagination-bar { flex: none; }                                   /* chrome rows are rigid */
 ```
 
-The scroller is a Mantine `ScrollArea` (`scrollbars="xy"`, hover type) holding the body table; everything elastic happens inside it. Horizontal scrolling moves header and body together — the header viewport's `scrollLeft` mirrors the body's within the same frame, and a horizontal wheel over the header forwards to the body. Empty and error states are overlaid on the scroller region and centered in its visible area (an empty or errored body puts a `min-height: 16rem` floor on the scroller itself, keyed by `data-empty` / `data-error` on the root; the overlaid state block adds no height of its own). Loading is different: with no rows it renders skeleton rows in the body, and over existing rows it is a `LoadingOverlay` spanning the root.
+The scroller is a Mantine `ScrollArea` (hover type) holding the body table; everything elastic happens inside it. Horizontal scrolling moves header and body together — the header viewport's `scrollLeft` mirrors the body's within the same frame, and a horizontal wheel over the header forwards to the body. Empty and error states are overlaid on the scroller region and centered in its visible area (an empty or errored body puts a `min-height: 16rem` floor on the scroller itself, keyed by `data-empty` / `data-error` on the root; the overlaid state block adds no height of its own). Loading is different: with no rows it renders skeleton rows in the body, and over existing rows it is a `LoadingOverlay` spanning the root.
 
 ## The four scenarios
 
@@ -40,13 +40,13 @@ There are **no** `height` / `maxHeight` props. The root extends Mantine `BoxProp
 
 ### Horizontal-only scrolling
 
-When a table sits inside a page or form that owns vertical scrolling (for example, an embedded line-items grid or a master–detail panel), nesting a second vertical `ScrollArea` steals scroll gestures and confuses scroll containers. Pass `scrollbars="x"` (default `"xy"`) so the table grows to its rows' full height and scrolls sideways alone:
+When a table sits inside a page or form that owns vertical scrolling (for example, an embedded line-items grid or a master–detail panel), a second vertical scroller within it steals its gestures. Pass `scrollbars="x"` (default `"xy"`) so the table grows to its rows' full height and scrolls sideways alone:
 
 ```tsx
 <DataTable scrollbars="x" … />
 ```
 
-Under `scrollbars="x"`, ledger renders a plain horizontal scroll viewport (`[data-ledger-viewport]`) rather than a Mantine `ScrollArea`, drops the root's `height: 100%` / `1fr` stretch, and sets `data-scrollbars="x"` on the root (default `"xy"`). Header and footer horizontal scroll mirroring, pinned columns, and horizontal overscroll behavior keep working unchanged.
+The scroller stays the Mantine `ScrollArea` of every table, with its horizontal bar alone: vertically nothing scrolls in it, and a wheel over the rows scrolls the page. The root drops its `height: 100%` / `1fr` stretch and carries `data-scrollbars="x"` (default `"xy"`). Header and footer horizontal scroll mirroring, pinned columns, and horizontal overscroll behavior keep working unchanged.
 
 Features that depend on an internal vertical viewport do not apply with `scrollbars="x"`:
 

@@ -123,8 +123,8 @@
   }
 
   /* Horizontal-only mode (`scrollbars="x"`): the table grows to its rows and the enclosing page
-     owns vertical scrolling. The root drops its `1fr` height stretch, the scroller drops its
-     flex growth, and the plain `[data-ledger-viewport]` scrolls sideways alone. */
+     owns vertical scrolling. The root drops its `1fr` height stretch, and the scroller its flex
+     growth. */
   .ledger-root[data-scrollbars="x"] {
     grid-template-rows: auto auto;
     height: auto;
@@ -132,11 +132,6 @@
 
   .ledger-root[data-scrollbars="x"] .ledger-scroller {
     flex: none;
-  }
-
-  .ledger-scroller > [data-ledger-viewport] {
-    width: 100%;
-    overflow: auto hidden;
   }
 
   /* An empty (or errored-out) body has no rows to give the region height — keep a readable

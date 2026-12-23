@@ -64,7 +64,7 @@ A footer always separates from the body with the same seam above it while row bo
 | `root` | `.ledger-root` | The outer box: a one-column grid of the table and the pagination bar ([sizing.md](sizing.md#the-root-box)) |
 | `main` | `.ledger-main` | The header + body frame (ARIA table; carries the `withTableBorder` border) |
 | `header` | `.ledger-header` | The header viewport — mirrors the body's horizontal scroll |
-| `scroller` | `.ledger-scroller` | The body scroll container (a Mantine `ScrollArea` under `scrollbars="xy"`, or a plain horizontal-only wrapper under `scrollbars="x"`) |
+| `scroller` | `.ledger-scroller` | The body scroll container, a Mantine `ScrollArea`: its bars take the look a theme gives `ScrollArea`, on one axis (`scrollbars="x"`) as on both |
 | `footer` | `.ledger-footer` | The totals viewport below the scroller — mirrors the body's horizontal scroll |
 | `table` | `.ledger-table` | Every `<table>` element (header, body, and footer tables) |
 | `thead` / `tbody` / `tfoot` | `.ledger-thead` … | Table sections |
