@@ -1,7 +1,7 @@
 import type { ColumnSizingState, RowData, RowModel } from "@tanstack/react-table";
 import type { RefObject } from "react";
 
-import type { AutosizeTarget, ContentWidths, MeasuredColumn } from "./column-autosize";
+import type { AutosizeTarget, ContentWidths, MeasuredColumn, MeasuredWidth } from "./column-autosize";
 import type { LedgerFeatures } from "./ledger-features";
 import type { Column } from "./types";
 
@@ -44,7 +44,7 @@ import type { Column } from "./types";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { isInternalColumn } from "./build-columns";
-import { measureColumnWidths } from "./column-autosize";
+import { measureColumnWidths, measuredWidth } from "./column-autosize";
 import { contentAtHand, viewGoneOn } from "./measured-view";
 import { useEventCallback } from "./utils";
 
@@ -86,15 +86,15 @@ export interface AutosizeWidths {
   /**
    * What the content of each `meta.autosize` column that has been measured needs.
    */
-  fits: Readonly<Record<string, ContentWidths>>;
+  fits: Readonly<Record<string, ContentWidths<MeasuredWidth>>>;
   /**
    * What each column that asks never to be narrower than its header takes from it.
    */
-  headerFloors: Readonly<Record<string, number>>;
+  headerFloors: Readonly<Record<string, MeasuredWidth>>;
   /**
    * What each column that asks never to be narrower than its content takes from its widest cell.
    */
-  contentFloors: Readonly<Record<string, number>>;
+  contentFloors: Readonly<Record<string, MeasuredWidth>>;
   /**
    * The width each injected column that has been measured takes from the controls it holds.
    */
@@ -218,17 +218,17 @@ function autosizeTargets<TData extends RowData>(
   });
 }
 
-function floorOf(measured: number | undefined, floor: MeasuredFloor): number | undefined {
-  return measured === undefined || floor === false ? undefined : Math.min(measured, floor === true ? Infinity : floor);
+function floorOf(measured: number | undefined, floor: MeasuredFloor): MeasuredWidth | undefined {
+  return measured === undefined || floor === false ? undefined : measuredWidth(measured, floor === true ? undefined : floor);
 }
 
 /**
  * The measured widths, told apart by what each is to the width engine.
  */
 function byUse(widths: MeasuredWidths, targets: readonly WidthTarget[]): Omit<AutosizeWidths, "view"> {
-  const fits: Record<string, ContentWidths> = {};
-  const headerFloors: Record<string, number> = {};
-  const contentFloors: Record<string, number> = {};
+  const fits: Record<string, ContentWidths<MeasuredWidth>> = {};
+  const headerFloors: Record<string, MeasuredWidth> = {};
+  const contentFloors: Record<string, MeasuredWidth> = {};
   const controlWidths: Record<string, number> = {};
 
   for (const {
@@ -250,7 +250,7 @@ function byUse(widths: MeasuredWidths, targets: readonly WidthTarget[]): Omit<Au
     }
 
     if (content !== undefined && fitted) {
-      fits[columnId] = content;
+      fits[columnId] = { typical: measuredWidth(content.typical), widest: measuredWidth(content.widest) };
     }
 
     if (headerFloor !== undefined) {
@@ -274,7 +274,11 @@ function mergeWidth(held: number | undefined, fresh: number | undefined, follows
   return held === undefined || fresh === undefined || follows ? fresh ?? held : Math.max(held, fresh);
 }
 
-function mergeContent(held: ContentWidths | undefined, fresh: ContentWidths | undefined, follows: boolean): ContentWidths | undefined {
+function mergeContent(
+  held: MeasuredColumn["content"],
+  fresh: MeasuredColumn["content"],
+  follows: boolean
+): MeasuredColumn["content"] {
   return held === undefined || fresh === undefined || follows
     ? fresh ?? held
     : { typical: Math.max(held.typical, fresh.typical), widest: Math.max(held.widest, fresh.widest) };

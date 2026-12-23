@@ -1,4 +1,4 @@
-import type { ContentWidths } from "./column-autosize";
+import type { ContentWidths, MeasuredWidth } from "./column-autosize";
 
 /**
  * The width engine (docs/sizing.md#column-widths): every visible leaf column resolves to an exact
@@ -21,8 +21,12 @@ import type { ContentWidths } from "./column-autosize";
  * that grow and still cut a cell, equally, until none does; and the rest to those that grow, by their
  * shares, up to each maximum. What no column may take is the filler, an empty col between the
  * scrolling columns and the end-pinned ones that every row carries a cell of, so the table still
- * spans the viewport (docs/sizing.md#the-filler). Where there is no room to give out, the table
- * overflows into horizontal scroll.
+ * spans the viewport (docs/sizing.md#the-filler).
+ *
+ * Where the columns stand at more than the room there is, the table overflows into horizontal scroll —
+ * for what they hold, never for the breathing room around it. A measured width comes with some, and where
+ * the columns would fit without, they start there and have back what is left of it, equally. So a table
+ * either fits, or scrolls by all the breathing room it has and more, never by the odd pixel.
  */
 
 /**
@@ -37,17 +41,17 @@ export interface ColumnWidthSpec {
    * What the column's rendered content needs, for a column under `meta.autosize` that has been
    * measured (`use-autosize-widths.ts`).
    */
-  fit: ContentWidths | undefined;
+  fit: ContentWidths<MeasuredWidth> | undefined;
   /**
    * What was measured of the column's header, as far as it asks never to be narrower
    * (`meta.minSizeFromHeader`).
    */
-  headerFloor: number | undefined;
+  headerFloor: MeasuredWidth | undefined;
   /**
    * What was measured of the column's widest cell, as far as it asks never to be narrower
    * (`meta.minSizeFromContent`).
    */
-  contentFloor: number | undefined;
+  contentFloor: MeasuredWidth | undefined;
   size: number | undefined;
   minSize: number | undefined;
   maxSize: number | undefined;
@@ -102,6 +106,10 @@ function clampWidth(value: number, min: number | undefined, max: number | undefi
 interface ColumnTrack {
   id: string;
   /**
+   * Its floor without the breathing room of what was measured of it.
+   */
+  tight: number;
+  /**
    * Its least where it shrinks, else its basis.
    */
   floor: number;
@@ -133,6 +141,7 @@ function resizedTrack({
 
   return {
     id,
+    tight: width,
     floor: width,
     basis: width,
     whole: width,
@@ -142,25 +151,43 @@ function resizedTrack({
   };
 }
 
-function columnTrack(column: ColumnWidthSpec): ColumnTrack {
-  const { id, maxSize } = column;
+/**
+ * The width a column says of itself, fitted or declared, with what was measured taken in `form`.
+ */
+function ownWidth({ fit, size }: ColumnWidthSpec, form: keyof MeasuredWidth): number | undefined {
+  return finiteNumber(fit?.typical[form]) ?? finiteNumber(size);
+}
+
+/**
+ * Where a column stands before any room is given out, and what it is raised to first, with what was
+ * measured of it taken in `form`.
+ */
+function standing(column: ColumnWidthSpec, form: keyof MeasuredWidth): Pick<ColumnTrack, "floor" | "basis"> {
+  const { maxSize } = column;
   const declared = finiteNumber(column.minSize);
-  const contentFloor = finiteNumber(column.contentFloor);
-  const minimum = Math.max(declared ?? 0, contentFloor ?? 0, finiteNumber(column.headerFloor) ?? 0);
+  const contentFloor = finiteNumber(column.contentFloor?.[form]);
+  const minimum = Math.max(declared ?? 0, contentFloor ?? 0, finiteNumber(column.headerFloor?.[form]) ?? 0);
   // Where a column that wants no width of its own stands, and one that shrinks stops. A floor taken
   // from the content stands in for the default, which only guesses at one.
   const least = Math.max(minimum, declared === undefined && contentFloor === undefined ? DEFAULT_MIN_SIZE : 0);
-  const wanted = finiteNumber(column.fit?.typical) ?? finiteNumber(column.size);
-  const basis = clampWidth(wanted ?? least, minimum, maxSize);
+  const basis = clampWidth(ownWidth(column, form) ?? least, minimum, maxSize);
+
+  return { floor: column.shrink ? clampWidth(Math.min(least, basis), 0, maxSize) : basis, basis };
+}
+
+function columnTrack(column: ColumnWidthSpec): ColumnTrack {
+  const { id, maxSize } = column;
+  const { floor, basis } = standing(column, "roomy");
 
   return {
     id,
-    floor: column.shrink ? clampWidth(Math.min(least, basis), 0, maxSize) : basis,
+    tight: standing(column, "tight").floor,
+    floor,
     basis,
-    whole: Math.max(basis, clampWidth(column.fit?.widest ?? 0, 0, maxSize)),
+    whole: Math.max(basis, clampWidth(column.fit?.widest.roomy ?? 0, 0, maxSize)),
     max: normalizedBound(maxSize) ?? Infinity,
     share: column.grow === undefined ? undefined : Math.max(0, finiteNumber(Number(column.grow)) ?? 0) * DEFAULT_MIN_SIZE,
-    sized: wanted !== undefined
+    sized: ownWidth(column, "roomy") !== undefined
   };
 }
 
@@ -168,10 +195,11 @@ function columnTrack(column: ColumnWidthSpec): ColumnTrack {
  * The track of a column that stays at the `width` it stands at, unless it can no longer be so narrow.
  */
 function keptTrack(track: ColumnTrack, width: number): ColumnTrack {
-  const stands = Math.max(width, track.floor);
+  const stands = Math.max(width, track.tight);
 
   return {
     ...track,
+    tight: stands,
     floor: stands,
     basis: stands,
     whole: stands,
@@ -249,7 +277,7 @@ function giveRoom(byId: Record<string, number>, recipients: RoomRecipient[], roo
 /**
  * The tracks as recipients of equal parts, each until it stands at its `limit`.
  */
-function equallyUpTo(tracks: ColumnTrack[], limit: "basis" | "whole"): RoomRecipient[] {
+function equallyUpTo(tracks: ColumnTrack[], limit: "floor" | "basis" | "whole"): RoomRecipient[] {
   return tracks.map(track => {
     return {
       id: track.id,
@@ -257,6 +285,17 @@ function equallyUpTo(tracks: ColumnTrack[], limit: "basis" | "whole"): RoomRecip
       max: track[limit]
     };
   });
+}
+
+/**
+ * The widths the columns stand at before any room is given out: their floors, or, where that spares a
+ * table `targetWidth` wide a scroll, their floors without any breathing room.
+ */
+function standingWidths(tracks: ColumnTrack[], targetWidth: number): Record<string, number> {
+  const floors = Object.fromEntries(tracks.map(({ id, floor }) => [id, floor]));
+  const tight = Object.fromEntries(tracks.map(track => [track.id, track.tight]));
+
+  return totalOf(floors) > targetWidth && totalOf(tight) <= targetWidth ? tight : floors;
 }
 
 /**
@@ -281,15 +320,16 @@ export function resolveColumnWidths(
   });
   // Who grows is the table's to say, whichever of them stay: the others do not take their part.
   const growing = growingTracks(free).filter(({ id }) => kept[id] === undefined);
-  const byId = Object.fromEntries(tracks.map(({ id, floor }) => [id, floor]));
   const targetWidth = Number.isFinite(availableWidth) ? Math.max(0, Math.round(availableWidth)) : 0;
+  const byId = standingWidths(tracks, targetWidth);
   const spare = targetWidth - totalOf(byId);
 
   // CSS Grid's rule for a `minmax(<minimum>, auto)` track (Level 2, §12.6): equal parts, each track
   // leaving as it reaches its limit, so that the short contents are whole first and the longest is what is
   // cut. The typical cells of all go before the outliers of any, so that one long note does not take the
   // room of every other column.
-  const pastBases = giveRoom(byId, equallyUpTo(tracks, "basis"), spare);
+  const pastFloors = giveRoom(byId, equallyUpTo(tracks, "floor"), spare);
+  const pastBases = giveRoom(byId, equallyUpTo(tracks, "basis"), pastFloors);
   const pastContent = giveRoom(byId, equallyUpTo(growing, "whole"), pastBases);
 
   giveRoom(byId, growing.map(({

@@ -28,9 +28,15 @@ import type { ResizerSpec } from "./use-column-resize";
  */
 
 /**
+ * What rounding may have taken from a measured width: boxes answer in whole pixels, and text a fraction of
+ * one short of its column ends in an ellipsis.
+ */
+const ROUNDING_PX = 1;
+
+/**
  * Breathing room over the tightest fit — content flush against the column edge reads clipped.
  */
-const AUTOSIZE_SLACK_PX = 8;
+const SLACK_PX = 7;
 
 /**
  * Reserved for the hover-revealed header actions overlay (the filter button) so a fit does not
@@ -132,22 +138,43 @@ function headerCellWidth(th: HTMLElement, hasFilter: boolean): number {
 }
 
 /**
- * What a column's rendered content needs: its header, its body cells and its footer together.
+ * A width measured of what a column draws, as its column may take it.
  */
-export interface ContentWidths {
+export interface MeasuredWidth {
   /**
-   * With the outliers of a column that truncates left out.
+   * The least that cuts none of it.
    */
-  typical: number;
+  tight: number;
   /**
-   * With every cell held.
+   * With the breathing room it has as long as that alone would not scroll the table (`column-widths.ts`).
    */
-  widest: number;
+  roomy: number;
 }
 
 /**
- * What a pass measured of a column, slack included, in integer pixels — before the column's own
- * `minSize`/`maxSize`, which are the caller's to apply.
+ * The two forms of a width measured `tight`, neither past `most`.
+ */
+export function measuredWidth(tight: number, most = Infinity): MeasuredWidth {
+  return { tight: Math.min(tight, most), roomy: Math.min(tight + SLACK_PX, most) };
+}
+
+/**
+ * What a column's rendered content needs: its header, its body cells and its footer together.
+ */
+export interface ContentWidths<Width> {
+  /**
+   * With the outliers of a column that truncates left out.
+   */
+  typical: Width;
+  /**
+   * With every cell held.
+   */
+  widest: Width;
+}
+
+/**
+ * What a pass measured of a column, in integer pixels: the least that cuts nothing, before any breathing
+ * room and the column's own `minSize`/`maxSize`, which are the caller's to apply.
  */
 export interface MeasuredColumn {
   /**
@@ -157,10 +184,10 @@ export interface MeasuredColumn {
   /**
    * The whole of it, for a `content` target.
    */
-  content: ContentWidths | undefined;
+  content: ContentWidths<number> | undefined;
   /**
-   * For a `control` target: its widest control between the cells' own inline padding and borders,
-   * with no slack, so that a control begins where a cell's words do.
+   * For a `control` target: its widest control between the cells' own inline padding and borders, exactly,
+   * so that a control begins where a cell's words do.
    */
   control: number | undefined;
 }
@@ -198,8 +225,11 @@ function bodyCells(main: HTMLElement, { extent }: AutosizeTarget, selector: stri
   return cells.slice(first, first + 1);
 }
 
-function withSlack(width: number): number {
-  return Math.round(width) + AUTOSIZE_SLACK_PX;
+/**
+ * The least whole number of pixels that holds content read as `width`.
+ */
+function holding(width: number): number {
+  return Math.round(width) + ROUNDING_PX;
 }
 
 /**
@@ -237,7 +267,7 @@ function readColumn({
     };
   }
 
-  const header = headerCell && withSlack(headerCellWidth(headerCell, target.hasFilter));
+  const header = headerCell && holding(headerCellWidth(headerCell, target.hasFilter));
 
   if (target.extent === "header") {
     return {
@@ -247,10 +277,10 @@ function readColumn({
     };
   }
 
-  const bodyWidths = body.map(cell => withSlack(cell.scrollWidth));
+  const bodyWidths = body.map(cell => holding(cell.scrollWidth));
   // The header and the footer are one cell each, never a crowd to find outliers in: a fit that
   // clips either is no fit.
-  const held = Math.max(header ?? 0, ...footer.map(cell => withSlack(cell.scrollWidth)));
+  const held = Math.max(header ?? 0, ...footer.map(cell => holding(cell.scrollWidth)));
   const widest = Math.max(held, ...bodyWidths);
 
   return {
@@ -328,9 +358,10 @@ export function measureColumnWidths(main: HTMLElement, targets: readonly Autosiz
 export interface AutosizeSpec extends Omit<AutosizeTarget, "extent">, Pick<ResizerSpec, "minSize" | "maxSize"> {}
 
 /**
- * The resizer's double-click: fit the column once and write the fit through `columnSizing`, clamped
- * like an interactive resize. The column, its constraints and whether it carries a filter all
- * arrive from the render that put the handle on screen, for the reason `use-column-resize.ts` gives.
+ * The resizer's double-click: fit the column once, breathing room included, and write the fit through
+ * `columnSizing`, clamped like an interactive resize. The column, its constraints and whether it carries
+ * a filter all arrive from the render that put the handle on screen, for the reason `use-column-resize.ts`
+ * gives.
  */
 export function autosizeColumn(
   setColumnSizing: (updater: (previous: ColumnSizingState) => ColumnSizingState) => void,
@@ -347,7 +378,7 @@ export function autosizeColumn(
     return;
   }
 
-  const next = Math.min(Math.max(fitted, minSize), maxSize);
+  const next = Math.min(Math.max(measuredWidth(fitted).roomy, minSize), maxSize);
 
   setColumnSizing(previous => previous[target.columnId] === next ? previous : { ...previous, [target.columnId]: next });
 }

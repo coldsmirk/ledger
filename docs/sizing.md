@@ -164,6 +164,8 @@ Only once every column that shrinks stands at its minimum does the table scroll.
 
 This is a CSS Grid track of `minmax(<minimum>, auto)`: its tracks are raised equally, each freezing as it reaches its content (Grid Level 2, §12.6). Flexbox's `flex-shrink` takes a part of every item instead, which would cut the short ones too.
 
+**A table scrolls for what its columns hold, never for the room around it.** A [measured width](#measured-widths) stands with 7px of breathing room, whether or not its column shrinks, and that is the first to go: where the columns would fit without it they do, each giving up as much as the next and none of them cut. Where they would not, the table scrolls, and every column has its breathing room back. So a table either fits or scrolls by a distance worth scrolling, never by the two pixels that would bring a bar and a pinned column's shade with them. A width that was declared, or given by the user, has no such room to give.
+
 ### A minimum from what is drawn
 
 A `minSize` is a guess at what a column will hold. Two keys take the minimum from what it does hold, measured as [`meta.autosize`](#measured-widths) measures and kept measured. Each is `true`, for the whole of it, or a number, for that many pixels of it at most:
@@ -183,7 +185,7 @@ Either raises the declared `minSize` and nothing else: `maxSize` still caps it, 
 
 ### Measured widths
 
-**What is measured.** The header (its label, the sort mark, and room for the filter button's hover overlay), every rendered body cell and the footer cell, each at its content's own width out of the table's layout, plus 8px of slack. Cells that span columns and cells holding an editor are not: they say nothing about the column's own content. Under virtualization only rendered content is measured, as for the double-click. All of a table's columns are measured in one reflow, before the browser paints, so new widths are never seen to arrive; a column the user resized is not measured, and a table that asks for nothing measured pays for nothing.
+**What is measured.** The header (its label, the sort mark, and room for the filter button's hover overlay), every rendered body cell and the footer cell, each at its content's own width out of the table's layout, plus 8px: one that rounding may have taken from it, and seven of breathing room, [the first to go](#too-little-room) where the table runs short. Cells that span columns and cells holding an editor are not: they say nothing about the column's own content. Under virtualization only rendered content is measured, as for the double-click. All of a table's columns are measured in one reflow, before the browser paints, so new widths are never seen to arrive; a column the user resized is not measured, and a table that asks for nothing measured pays for nothing.
 
 **When, and which way the widths may move.** What counts is what the reader is still reading: the rows shown since the widths were last taken anew.
 
@@ -216,7 +218,7 @@ This is MUI X's filler (its `cellEmpty` cell of every row and the header's fille
 
 ### Injected columns
 
-The selection, expander and drag-handle columns are as wide as the control they hold between their cells' own inline padding — measured in the same pass, exactly, with no slack — so that a control begins where the words of a cell padded alike do, and they never grow. The header's control is measured, and that of the first row that draws one, since every row draws the same: a cell of your own whose width differs from row to row gives the column its `size` and `maxSize` ([selection.md](selection.md#overriding-the-injected-column)). What moves the padding moves them: the table's `size`, its `horizontalSpacing`, or the host's own rule on those cells. A column that renders no control (an expander with no row to open) holds the action target's width. Where nothing can be measured (jsdom, a table with no layout), the width the `size` gives stands ([styling.md](styling.md#size)).
+The selection, expander and drag-handle columns are as wide as the control they hold between their cells' own inline padding — measured in the same pass, exactly, with nothing added — so that a control begins where the words of a cell padded alike do, and they never grow. The header's control is measured, and that of the first row that draws one, since every row draws the same: a cell of your own whose width differs from row to row gives the column its `size` and `maxSize` ([selection.md](selection.md#overriding-the-injected-column)). What moves the padding moves them: the table's `size`, its `horizontalSpacing`, or the host's own rule on those cells. A column that renders no control (an expander with no row to open) holds the action target's width. Where nothing can be measured (jsdom, a table with no layout), the width the `size` gives stands ([styling.md](styling.md#size)).
 
 ### Resizing interplay
 

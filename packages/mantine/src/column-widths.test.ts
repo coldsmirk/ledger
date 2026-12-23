@@ -1,28 +1,44 @@
+import type { MeasuredWidth } from "./column-autosize";
 import type { ColumnWidthSpec } from "./column-widths";
 
 import { describe, expect, it } from "vitest";
 
 import { resolveColumnWidths } from "./column-widths";
 
-interface Sizing extends Partial<Omit<ColumnWidthSpec, "id" | "fit">> {
+/**
+ * A measured width, or both of its forms where it stands with breathing room.
+ */
+type Measured = number | [tight: number, roomy: number];
+
+interface Sizing extends Partial<Omit<ColumnWidthSpec, "id" | "fit" | "headerFloor" | "contentFloor">> {
   /**
    * What the column's typical cells need, for one fitted to its content; `widest`, what all of them do
    * where one stands out.
    */
-  fit?: number;
-  widest?: number;
+  fit?: Measured;
+  widest?: Measured;
+  headerFloor?: Measured;
+  contentFloor?: Measured;
+}
+
+function measured(width: Measured): MeasuredWidth {
+  const [tight, roomy] = typeof width === "number" ? [width, width] : width;
+
+  return { tight, roomy };
 }
 
 function spec(id: string, {
   fit,
-  widest,
+  widest = fit,
+  headerFloor,
+  contentFloor,
   ...said
 }: Sizing = {}): ColumnWidthSpec {
   return {
     id,
-    fit: fit === undefined ? undefined : { typical: fit, widest: widest ?? fit },
-    headerFloor: undefined,
-    contentFloor: undefined,
+    fit: fit === undefined || widest === undefined ? undefined : { typical: measured(fit), widest: measured(widest) },
+    headerFloor: headerFloor === undefined ? undefined : measured(headerFloor),
+    contentFloor: contentFloor === undefined ? undefined : measured(contentFloor),
     size: undefined,
     minSize: undefined,
     maxSize: undefined,
@@ -375,5 +391,72 @@ describe("too little room", () => {
 
     // Shared by what the widest cells need, both would stand at 220 and every customer be cut.
     expect(widthsIn(440, columns)).toEqual({ customer: 300, note: 140 });
+  });
+});
+
+describe("the breathing room of measured widths", () => {
+  // 340 with all of it, 319 without.
+  const columns = [
+    spec("customer", {
+      fit: [193, 200],
+      contentFloor: [160, 160],
+      shrink: true
+    }),
+    spec("amount", { fit: [73, 80] }),
+    spec("state", { size: 40, headerFloor: [43, 50] }),
+    spec("note", {
+      fit: [193, 200],
+      contentFloor: [43, 50],
+      shrink: true
+    })
+  ];
+
+  it("is given up before the table scrolls, alike by every column, and none of what they hold with it", () => {
+    expect(widthsIn(340, columns)).toEqual({
+      customer: 160,
+      amount: 80,
+      state: 50,
+      note: 50
+    });
+    expect(widthsIn(338, columns)).toEqual({
+      customer: 160,
+      amount: 80,
+      state: 49,
+      note: 49
+    });
+    expect(widthsIn(319, columns)).toEqual({
+      customer: 160,
+      amount: 73,
+      state: 43,
+      note: 43
+    });
+  });
+
+  it("is had whole by a table that scrolls all the same, which so never scrolls by the odd pixel", () => {
+    expect(resolveColumnWidths(columns, {}, 318)).toEqual({
+      byId: {
+        customer: 160,
+        amount: 80,
+        state: 50,
+        note: 50
+      },
+      total: 340,
+      filler: 0
+    });
+  });
+
+  it("is no part of a width that was declared, or given by the user", () => {
+    const said = [spec("name", { size: 200 }), spec("amount", { fit: [73, 80] }), spec("code", { fit: [53, 60] })];
+
+    expect(widthsIn(330, said, { code: 60 })).toEqual({
+      name: 200,
+      amount: 80,
+      code: 60
+    });
+    expect(widthsIn(335, said, { code: 60 })).toEqual({
+      name: 200,
+      amount: 75,
+      code: 60
+    });
   });
 });

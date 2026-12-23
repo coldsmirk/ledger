@@ -531,6 +531,14 @@ describe("a fitted column that shrinks and grows", () => {
     expect(drawnWidths(360, accountColumns({ ...FLEXIBLE, truncate: true }), data)).toEqual(["258px", "102px"]);
   });
 
+  it("gives up its breathing room before the table scrolls, and no more of it than that takes", () => {
+    const fitted = accountColumns({ autosize: true, grow: false });
+
+    // They need 251 and 61, and stand at 258 and 68 where there is the room.
+    expect(drawnWidths(320, fitted)).toEqual(["255px", "65px"]);
+    expect(drawnWidths(311, fitted)).toEqual(["258px", "68px"]);
+  });
+
   it("shares a new width of the viewport out with nothing measured again", () => {
     inViewport(200);
 

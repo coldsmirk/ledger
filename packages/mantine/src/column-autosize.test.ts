@@ -2,7 +2,7 @@ import type { AutosizeExtent, AutosizeTarget } from "./column-autosize";
 
 import { describe, expect, it } from "vitest";
 
-import { fencedMax, measureColumnWidths } from "./column-autosize";
+import { fencedMax, measureColumnWidths, measuredWidth } from "./column-autosize";
 
 describe("fencedMax", () => {
   it("is the widest value when nothing stands apart", () => {
@@ -25,6 +25,14 @@ describe("fencedMax", () => {
 
   it("is zero for no values", () => {
     expect(fencedMax([])).toBe(0);
+  });
+});
+
+describe("measuredWidth", () => {
+  it("has breathing room over the least that cuts nothing, both up to the most that is asked of it", () => {
+    expect(measuredWidth(100)).toEqual({ tight: 100, roomy: 107 });
+    expect(measuredWidth(157, 160)).toEqual({ tight: 157, roomy: 160 });
+    expect(measuredWidth(240, 160)).toEqual({ tight: 160, roomy: 160 });
   });
 });
 
@@ -126,13 +134,13 @@ function contentWidths(main: HTMLElement, ...targets: AutosizeTarget[]): Record<
 }
 
 describe("measureColumnWidths", () => {
-  it("fits every column in one pass, each to its widest cell plus the slack", () => {
+  it("measures every column in one pass, each by its widest cell and the pixel rounding may have taken", () => {
     const main = renderTable({
       status: { header: 52, body: [{ width: 40 }, { width: 76 }] },
       code: { header: 30, body: [{ width: 20 }] }
     });
 
-    expect(contentWidths(main, target("status"), target("code"))).toEqual({ status: 84, code: 38 });
+    expect(contentWidths(main, target("status"), target("code"))).toEqual({ status: 77, code: 31 });
     main.remove();
   });
 
@@ -153,7 +161,7 @@ describe("measureColumnWidths", () => {
       }
     });
 
-    expect(contentWidths(main, target("note", true), target("total", true))).toEqual({ note: 128, total: 268 });
+    expect(contentWidths(main, target("note", true), target("total", true))).toEqual({ note: 121, total: 261 });
     main.remove();
   });
 
@@ -166,7 +174,7 @@ describe("measureColumnWidths", () => {
       }
     });
 
-    expect(contentWidths(main, target("badge"))).toEqual({ badge: 408 });
+    expect(contentWidths(main, target("badge"))).toEqual({ badge: 401 });
     main.remove();
   });
 
@@ -175,7 +183,7 @@ describe("measureColumnWidths", () => {
       name: { body: [{ width: 90 }, { width: 900, colSpan: 3 }, { width: 400, editing: true }] }
     });
 
-    expect(contentWidths(main, target("name"))).toEqual({ name: 98 });
+    expect(contentWidths(main, target("name"))).toEqual({ name: 91 });
     main.remove();
   });
 
@@ -189,7 +197,7 @@ describe("measureColumnWidths", () => {
       note: { body: [{ width: 300 }] }
     });
 
-    expect(measureColumnWidths(main, [target("rate", false, "header"), target("note", false, "header")]).get("rate")?.header).toBe(104);
+    expect(measureColumnWidths(main, [target("rate", false, "header"), target("note", false, "header")]).get("rate")?.header).toBe(97);
     expect(measureColumnWidths(main, [target("note", false, "header")]).size).toBe(0);
     main.remove();
   });
@@ -203,7 +211,7 @@ describe("measureColumnWidths", () => {
       }
     });
 
-    expect(measureColumnWidths(main, [target("name")]).get("name")).toEqual({ header: 104, content: { typical: 104, widest: 104 } });
+    expect(measureColumnWidths(main, [target("name")]).get("name")).toEqual({ header: 97, content: { typical: 97, widest: 97 } });
     main.remove();
   });
 
@@ -221,11 +229,11 @@ describe("measureColumnWidths", () => {
     expect(measureColumnWidths(main, [target("name", true), target("headless")])).toEqual(new Map([
       [
         "name",
-        { header: 104, content: { typical: 128, widest: 648 } }
+        { header: 97, content: { typical: 121, widest: 641 } }
       ],
       [
         "headless",
-        { header: undefined, content: { typical: 48, widest: 48 } }
+        { header: undefined, content: { typical: 41, widest: 41 } }
       ]
     ]));
     main.remove();
@@ -237,7 +245,7 @@ describe("measureColumnWidths", () => {
 
     cell.style.width = "12px";
 
-    expect(contentWidths(main, target("shown"), target("windowed-out"))).toEqual({ shown: 68 });
+    expect(contentWidths(main, target("shown"), target("windowed-out"))).toEqual({ shown: 61 });
     expect(cell.style.width).toBe("12px");
     expect(cell.style.display).toBe("");
     expect(cell.style.whiteSpace).toBe("");

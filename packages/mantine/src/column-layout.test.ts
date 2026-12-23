@@ -141,6 +141,15 @@ describe("the columns that stay as another is given a width", () => {
     expect(widthsOf(through(resized, change))).toEqual(widths);
   });
 
+  it("stay without the breathing room the table had to give up, too", () => {
+    const fitted = { typical: { tight: 93, roomy: 100 }, widest: { tight: 93, roomy: 100 } };
+    const squeezed = { columns: ["a", "b", "c"].map(id => growing(id, 0, { fit: fitted })), available: 294 };
+
+    expect(widthsOf(through(squeezed))).toEqual([98, 98, 98]);
+    expect(widthsOf(through(squeezed, { columnSizing: { c: 110 } }))).toEqual([98, 98, 110]);
+    expect(widthsOf(through(squeezed, { columnSizing: { b: 90 } }))).toEqual([98, 90, 106]);
+  });
+
   it("are those before the last one given a width, at the widths they stand at", () => {
     // The first was before the second; the third, before the edge now dragged, stays at what the first drag left it.
     expect(widthsOf(through(resized, { columnSizing: { b: 260, c: 200 } }))).toEqual([200, 260, 200, 140]);
