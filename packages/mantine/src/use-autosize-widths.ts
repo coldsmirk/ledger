@@ -50,6 +50,16 @@ type MeasuredWidths = Readonly<Record<string, MeasuredColumn>>;
 
 const NO_WIDTHS: MeasuredWidths = {};
 
+/**
+ * The widths taken, and the view they were taken in.
+ */
+interface TakenWidths {
+  widths: MeasuredWidths;
+  view: object;
+}
+
+const NOTHING_TAKEN: TakenWidths = { widths: NO_WIDTHS, view: {} };
+
 type FitMode = "refit" | "widen";
 
 export interface AutosizeWidths {
@@ -69,6 +79,10 @@ export interface AutosizeWidths {
    * The width each injected column that has been measured takes from the controls it holds.
    */
   controlWidths: Readonly<Record<string, number>>;
+  /**
+   * The view they were measured in: another object once they were taken anew.
+   */
+  view: object;
 }
 
 export interface AutosizeWidthsInput<TData extends RowData> {
@@ -149,20 +163,15 @@ function controlTarget(columnId: string, controlSize: number): WidthTarget {
 }
 
 /**
- * The columns to measure: the injected ones and those that ask to be, never one a user resized.
+ * The columns that are measured: the injected ones and those that ask to be.
  */
 function autosizeTargets<TData extends RowData>(
   columns: ReadonlyArray<Column<TData, unknown>>,
-  columnSizing: ColumnSizingState,
   minSizeFromHeader: MeasuredFloor,
   controlSize: number
 ): WidthTarget[] {
   return columns.flatMap(column => {
     const { meta } = column.columnDef;
-
-    if (columnSizing[column.id] !== undefined) {
-      return [];
-    }
 
     if (isInternalColumn(column.id)) {
       return [controlTarget(column.id, controlSize)];
@@ -196,7 +205,7 @@ function floorOf(measured: number | undefined, floor: MeasuredFloor): number | u
 /**
  * The measured widths, told apart by what each is to the width engine.
  */
-function byUse(widths: MeasuredWidths, targets: readonly WidthTarget[]): AutosizeWidths {
+function byUse(widths: MeasuredWidths, targets: readonly WidthTarget[]): Omit<AutosizeWidths, "view"> {
   const fits: Record<string, ContentWidths> = {};
   const headerFloors: Record<string, number> = {};
   const contentFloors: Record<string, number> = {};
@@ -408,13 +417,17 @@ export function useAutosizeWidths<TData extends RowData>({
   virtualized,
   minSizeFromHeader
 }: AutosizeWidthsInput<TData>): AutosizeWidths {
-  const targets = autosizeTargets(columns, columnSizing, minSizeFromHeader, controlSize);
+  const asking = autosizeTargets(columns, minSizeFromHeader, controlSize);
+  // A column at the user's width is not measured, and one that leaves it is the only one to measure:
+  // neither makes another view of the others.
+  const targets = asking.filter(({ columnId }) => columnSizing[columnId] === undefined);
   // A table that fits nothing and injects no column pays for no observer, no listener and no pass
   // over its cells.
   const enabled = targets.length > 0;
   const fontsVersion = useFontsVersion(enabled);
-  const signature = JSON.stringify([targets, appearance, fontsVersion]);
-  const [widths, setWidths] = useState(NO_WIDTHS);
+  const signature = JSON.stringify([asking, appearance, fontsVersion]);
+  const measured = JSON.stringify(targets.map(({ columnId }) => columnId));
+  const [taken, setTaken] = useState<TakenWidths>(NOTHING_TAKEN);
   const view = useRef<{
     columns: ReadonlyArray<Column<TData, unknown>>;
     signature: string;
@@ -438,15 +451,21 @@ export function useAutosizeWidths<TData extends RowData>({
 
     awaitingLayout.current = false;
 
-    const measured = measureColumnWidths(main, targets);
+    const fresh = measureColumnWidths(main, targets);
 
-    setWidths(previous => mergeWidths(previous, measured, targets, mode));
+    setTaken(previous => {
+      const widths = mergeWidths(previous.widths, fresh, targets, mode);
+
+      return widths === previous.widths
+        ? previous
+        : { widths, view: mode === "refit" ? {} : previous.view };
+    });
   });
 
   useLayoutEffect(() => {
     if (!enabled) {
       view.current = null;
-      setWidths(NO_WIDTHS);
+      setTaken(NOTHING_TAKEN);
 
       return;
     }
@@ -463,18 +482,20 @@ export function useAutosizeWidths<TData extends RowData>({
       rowIds: waits ? held : drawn
     };
     fit(waits || (held !== undefined && goesOn(held, drawn)) ? "widen" : "refit");
-  }, [enabled, main, columns, rows, signature, fit]);
+  }, [enabled, main, columns, rows, signature, measured, fit]);
 
   useFitsBetweenRenders({
     enabled,
     main,
     viewport,
     virtualized,
-    widths,
+    widths: taken.widths,
     awaitingLayout,
     fit
   });
 
-  // eslint-disable-next-line @eslint-react/exhaustive-deps -- `signature` encodes `targets`, whose array is new each render
-  return useMemo(() => byUse(widths, targets), [widths, signature]);
+  return useMemo(() => {
+    return { ...byUse(taken.widths, targets), view: taken.view };
+    // eslint-disable-next-line @eslint-react/exhaustive-deps -- `signature` and `measured` encode `targets`, whose array is new each render
+  }, [taken, signature, measured]);
 }

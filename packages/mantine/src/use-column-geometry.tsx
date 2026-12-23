@@ -292,6 +292,7 @@ export function useColumnGeometry<TData extends RowData>(
     autosizeWidths,
     columns,
     columnGrow: input.columnGrow,
+    pinnedEndCount: display.pinnedEndCount,
     injectedWidth: SIZES[input.size].injectedWidth,
     tableMinWidth: input.tableMinWidth,
     viewport: input.viewport

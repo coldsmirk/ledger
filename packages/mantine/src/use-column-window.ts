@@ -7,7 +7,7 @@ import type { Header } from "./types";
  * Column virtualization (docs/virtualization.md#column-virtualization). Only the center zone
  * windows — pinned columns are sticky and always mounted — and the window is the width
  * engine's own numbers, not a second virtualizer: every column width is already an exact
- * integer pixel (use-column-widths.ts), so the rendered range is a binary search over their
+ * integer pixel (column-widths.ts), so the rendered range is a binary search over their
  * prefix sums, derived in the same render pass that draws the colgroup. A measuring
  * virtualizer would hold a parallel copy of the horizontal geometry that resize, responsive
  * breakpoints, and grow redistribution would each have to invalidate by hand.

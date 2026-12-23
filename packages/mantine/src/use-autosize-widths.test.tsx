@@ -341,6 +341,36 @@ describe("a fitted column that shrinks and grows", () => {
   });
 });
 
+const FITTED = accountColumns({ autosize: true });
+
+/**
+ * The accounts in columns fitted to what they hold, those of `columnSizing` at the user's widths.
+ */
+function fittedTable(columnSizing: Record<string, number>, data: Account[]) {
+  return <DataTable columns={FITTED} columnSizing={columnSizing} data={data} getRowId={row => row.id} />;
+}
+
+describe("a column the user gives a width", () => {
+  it("leaves the others as they were measured, and is measured again once it is given back", () => {
+    inViewport(100);
+
+    // The same row again with a shorter name: the column stays as wide as it was.
+    const renamed = SHIPPING.map(account => {
+      return { ...account, customer: "Harbour" };
+    });
+    const { container, rerender } = render(fittedTable({}, SHIPPING), { wrapper });
+
+    rerender(fittedTable({}, renamed));
+    expect(accountWidths(container)).toEqual(["258px", "68px"]);
+
+    rerender(fittedTable({ branch: 90 }, renamed));
+    expect(accountWidths(container)).toEqual(["258px", "90px"]);
+
+    rerender(fittedTable({}, renamed));
+    expect(accountWidths(container)).toEqual(["258px", "68px"]);
+  });
+});
+
 describe("columnGrow", () => {
   const sized = accountColumns({}).map(column => {
     return { ...column, size: 100 };

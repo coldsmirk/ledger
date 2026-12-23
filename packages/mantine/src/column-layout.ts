@@ -1,0 +1,141 @@
+import type { ColumnSizingState } from "@tanstack/react-table";
+
+import type { ColumnWidths, ColumnWidthSpec } from "./column-widths";
+
+/**
+ * The columns' layout on screen, worked out from the one before it, so that a width given to one
+ * column moves no column before it (docs/sizing.md#resizing-interplay): the edge under the pointer goes
+ * where the pointer does, and the columns after it give and take the room. Were the room given out anew
+ * at each move, those before it would take their part, and the edge would fall behind.
+ *
+ * What stays does so while its reader goes on with what is on screen, long past the drag, since nothing
+ * may jump as the pointer lets go: until there is another room, another set of columns or another view
+ * of the rows, or a second column's width changes. The room is given out anew then.
+ */
+import { resolveColumnWidths } from "./column-widths";
+
+type WidthsKept = Readonly<Record<string, number>>;
+
+export interface ColumnLayoutInput {
+  /**
+   * Visible leaf columns in display order.
+   */
+  columns: ColumnWidthSpec[];
+  /**
+   * How many of them, the last ones, are pinned to the end.
+   */
+  pinnedEndCount: number;
+  columnSizing: ColumnSizingState;
+  available: number;
+  /**
+   * The view the columns were measured in: another object once they are measured anew.
+   */
+  view: object;
+}
+
+/**
+ * A layout as far as another is worked out from it.
+ */
+interface LaidOut {
+  columnSizing: ColumnSizingState;
+  kept: WidthsKept;
+  widths: ColumnWidths;
+}
+
+export interface ColumnLayout extends ColumnLayoutInput, LaidOut {
+  /**
+   * The column whose width was given last, and the layout as it stood before that.
+   */
+  given: { columnId: string; before: LaidOut } | undefined;
+}
+
+const NOTHING_KEPT: WidthsKept = {};
+
+/**
+ * Whether two sets of columns say the same, though they were read from the definitions twice.
+ */
+function saysTheSame(columns: ColumnWidthSpec[], others: ColumnWidthSpec[]): boolean {
+  return columns === others || JSON.stringify(columns) === JSON.stringify(others);
+}
+
+function isSameInput(layout: ColumnLayout, input: ColumnLayoutInput): boolean {
+  return saysTheSame(layout.columns, input.columns)
+    && layout.pinnedEndCount === input.pinnedEndCount
+    && layout.columnSizing === input.columnSizing
+    && layout.available === input.available
+    && layout.view === input.view;
+}
+
+/**
+ * Whether the reader still has the same columns before them, in the same room, over the same view.
+ */
+function goesOn(layout: ColumnLayout, input: ColumnLayoutInput): boolean {
+  return layout.available === input.available
+    && layout.view === input.view
+    && layout.columns.length === input.columns.length
+    && layout.columns.every(({ id }, index) => id === input.columns[index]!.id);
+}
+
+/**
+ * What stays, and the column it stays for, after a change to `layout`'s widths given by the user.
+ */
+function keptThrough(layout: ColumnLayout, {
+  columns,
+  columnSizing,
+  pinnedEndCount
+}: ColumnLayoutInput): Pick<ColumnLayout, "kept" | "given"> {
+  const changed = columns.flatMap(({ id }, index) => columnSizing[id] === layout.columnSizing[id] ? [] : [{ id, index }]);
+  const [resized, second] = changed;
+
+  if (resized === undefined) {
+    return { kept: layout.kept, given: layout.given };
+  }
+
+  const { id: columnId, index } = resized;
+  const before = layout.given?.columnId === columnId ? layout.given.before : layout;
+
+  // Given back the width it had — a drag that Escape ended — the layout is the one it had, too.
+  if (second === undefined && columnSizing[columnId] === before.columnSizing[columnId]) {
+    return { kept: before.kept, given: undefined };
+  }
+
+  // A column pinned to the end stands at the viewport's edge, and gives way at its other side.
+  if (second !== undefined || columnSizing[columnId] === undefined || index >= columns.length - pinnedEndCount) {
+    return { kept: NOTHING_KEPT, given: undefined };
+  }
+
+  return {
+    kept: Object.fromEntries(columns.slice(0, index)
+      .filter(({ id }) => columnSizing[id] === undefined)
+      .map(({ id }) => [id, before.widths.byId[id]!])),
+    given: {
+      columnId,
+      before: {
+        columnSizing: before.columnSizing,
+        kept: before.kept,
+        widths: before.widths
+      }
+    }
+  };
+}
+
+/**
+ * The layout of `input`, worked out from the `layout` on screen; that layout itself where nothing
+ * changed.
+ */
+export function layOutColumns(layout: ColumnLayout | undefined, input: ColumnLayoutInput): ColumnLayout {
+  if (layout !== undefined && isSameInput(layout, input)) {
+    return layout;
+  }
+
+  const { kept, given } = layout !== undefined && goesOn(layout, input)
+    ? keptThrough(layout, input)
+    : { kept: NOTHING_KEPT, given: undefined };
+
+  return {
+    ...input,
+    kept,
+    given,
+    widths: resolveColumnWidths(input.columns, input.columnSizing, input.available, kept)
+  };
+}
