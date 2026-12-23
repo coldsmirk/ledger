@@ -1,6 +1,6 @@
 /**
  * The row under the rows while the next page is asked for or could not be read: a retry held from
- * its press until the page is answered (docs/rows.md#infinite-loading).
+ * its press until the page is answered (docs/rows.md#asking-for-the-next-page-again).
  */
 
 import type { FocusEvent, ReactNode, RefObject } from "react";
