@@ -87,8 +87,8 @@ export interface DataTableLabels {
   ungroupColumn: string;
   columnWidth: string;
   /**
-   * Width placeholder for a column whose definition declares no `size` — it grows to share the
-   * leftover viewport. A column that declares one shows that number instead.
+   * Width placeholder for a column whose definition declares no `size` — the table's room says how
+   * wide it is. A column that declares one shows that number instead.
    */
   columnWidthAuto: string;
   /**

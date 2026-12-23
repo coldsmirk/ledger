@@ -195,9 +195,19 @@ function usePeoplePage(dataset: Person[], query: PeopleQuery) {
 type ServerSideCopy = typeof copy.en;
 
 /**
+ * Columns of words: as wide as each page of them needs, first to give way where the room runs short
+ * and first to have what is left over.
+ */
+const WORDS = {
+  truncate: true,
+  autosize: true,
+  shrink: true,
+  grow: true
+} as const;
+
+/**
  * The people columns for a server page: filters whose options are declared, since a page holds
- * one slice of the rows, sorting left off where the backend does not sort, and the names and the
- * e-mails sharing the room by what each page of them needs.
+ * one slice of the rows, and sorting left off where the backend does not sort.
  */
 function peopleColumns(t: ServerSideCopy, lang: Lang) {
   return [
@@ -205,8 +215,7 @@ function peopleColumns(t: ServerSideCopy, lang: Lang) {
       header: t.name,
       minSize: 96,
       meta: {
-        truncate: true,
-        growToContentFirst: true,
+        ...WORDS,
         filter: "text"
       }
     }),
@@ -214,7 +223,7 @@ function peopleColumns(t: ServerSideCopy, lang: Lang) {
       header: t.email,
       minSize: 96,
       enableSorting: false,
-      meta: { truncate: true, growToContentFirst: true }
+      meta: WORDS
     }),
     helper.accessor("role", {
       header: t.role,
@@ -309,7 +318,7 @@ export function ServerSideDemo() {
     // No page-reset wiring here on purpose: a narrowed result set has fewer pages, and ledger
     // already sends `pageIndex` back to 0 on any sorting / column-filter / global-filter change
     // — deterministically, in server mode too, where TanStack's own auto-reset is off
-    // (docs/state.md#the-client-server-split). Doing it again here would just fight it.
+    // (docs/state.md#clientserver-modes). Doing it again here would just fight it.
     pagination,
     onPaginationChange: setPagination
   });

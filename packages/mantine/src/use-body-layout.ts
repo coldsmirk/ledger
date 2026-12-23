@@ -34,8 +34,7 @@ export interface BodyLayout {
   assignViewport: (element: HTMLDivElement | null) => void;
   fit: ViewportFit;
   /**
-   * The element the header, body and footer render in — where `meta.autosize` and
-   * `meta.minSizeFromHeader` measure.
+   * The element the header, body and footer render in, where the columns' content is measured.
    */
   main: HTMLDivElement | null;
   setMain: (element: HTMLDivElement | null) => void;

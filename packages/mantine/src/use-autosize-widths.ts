@@ -5,18 +5,12 @@ import type { AutosizeTarget, ContentWidths, MeasuredColumn } from "./column-aut
 import type { Column, Row } from "./types";
 
 /**
- * The widths ledger measures and keeps measured (docs/sizing.md#autosize), for the width engine:
- * - **fits** — `meta.autosize`: each such column fitted to its rendered content, a width that
- * ranks between a user's resize and the author's `size`;
- * - **content widths** — `meta.growToContentFirst`: what each such column's rendered content needs,
- * its typical cells and then all of them, which it grows to before it shares in the rest
- * (docs/sizing.md#growing-to-the-content-first);
- * - **header widths** — `meta.minSizeFromHeader`, or the table's `columnMinSizeFromHeader`: each
- * such column's header measured whole, a floor under the column's width
- * (docs/sizing.md#a-header-held-whole). A column fitted by `autosize` holds its header already.
- * - **content floors** — `meta.minSizeFromContent`: what each such column's widest cell needs,
- * its cap at most, a floor under the column's width (docs/sizing.md#a-floor-from-the-content). A
- * column fitted by `autosize` holds its content already.
+ * The widths ledger measures and keeps measured (docs/sizing.md#measured-widths), for the width engine:
+ * - **fits** — `meta.autosize`: the width each such column wants, what its typical cells need, and
+ * what all of them do (docs/sizing.md#a-width-from-the-content);
+ * - **floors** — `meta.minSizeFromHeader`, or the table's `columnMinSizeFromHeader`, and
+ * `meta.minSizeFromContent`: what each such column's header needs, and its widest cell, or as much of
+ * either as it asks for (docs/sizing.md#a-minimum-from-what-is-drawn);
  * - **control widths** — the injected columns: the widest control each holds between its cells' own
  * inline padding (docs/sizing.md#injected-columns).
  *
@@ -60,20 +54,15 @@ type FitMode = "refit" | "widen";
 
 export interface AutosizeWidths {
   /**
-   * The fitted width of each `meta.autosize` column that has been measured.
+   * What the content of each `meta.autosize` column that has been measured needs.
    */
-  fits: Readonly<Record<string, number>>;
+  fits: Readonly<Record<string, ContentWidths>>;
   /**
-   * What the content of each `meta.growToContentFirst` column that has been measured needs.
+   * What each column that asks never to be narrower than its header takes from it.
    */
-  contentWidths: Readonly<Record<string, ContentWidths>>;
+  headerFloors: Readonly<Record<string, number>>;
   /**
-   * The measured header of each column that asks never to be narrower than it.
-   */
-  headerWidths: Readonly<Record<string, number>>;
-  /**
-   * The floor each `meta.minSizeFromContent` column that has been measured takes from its widest
-   * cell.
+   * What each column that asks never to be narrower than its content takes from its widest cell.
    */
   contentFloors: Readonly<Record<string, number>>;
   /**
@@ -116,34 +105,34 @@ export interface AutosizeWidthsInput<TData extends RowData> {
    */
   virtualized: boolean;
   /**
-   * The table's `columnMinSizeFromHeader`: whether a column that does not say otherwise is held
-   * at least as wide as its header.
+   * The table's `columnMinSizeFromHeader`: what a column that says nothing of its own takes from its
+   * header.
    */
-  minSizeFromHeader: boolean;
+  minSizeFromHeader: MeasuredFloor;
 }
+
+/**
+ * How much of what was measured is a floor under a column's width: all of it, up to so many pixels, or
+ * nothing.
+ */
+type MeasuredFloor = boolean | number;
 
 /**
  * A column to measure, with what its widths are to the width engine.
  */
 interface WidthTarget extends AutosizeTarget {
   /**
-   * Its content's width is its own: `meta.autosize`.
+   * Its content is the width it wants: `meta.autosize`.
    */
   fitted: boolean;
   /**
-   * Its content's width is what it grows to first: `meta.growToContentFirst`.
+   * `meta.minSizeFromHeader`, else the table's default.
    */
-  growsToContent: boolean;
+  fromHeader: MeasuredFloor;
   /**
-   * Its header is a floor under its width: `meta.minSizeFromHeader`, else the table's default. A
-   * fitted column holds its header already.
+   * `meta.minSizeFromContent`.
    */
-  holdsHeader: boolean;
-  /**
-   * Its widest cell is a floor under its width, this many pixels at most:
-   * `meta.minSizeFromContent`. A fitted column holds its content already.
-   */
-  contentFloorCap: number | undefined;
+  fromContent: MeasuredFloor;
 }
 
 function controlTarget(columnId: string, controlSize: number): WidthTarget {
@@ -154,9 +143,8 @@ function controlTarget(columnId: string, controlSize: number): WidthTarget {
     truncate: false,
     emptyContent: controlSize,
     fitted: false,
-    growsToContent: false,
-    holdsHeader: false,
-    contentFloorCap: undefined
+    fromHeader: false,
+    fromContent: false
   };
 }
 
@@ -166,7 +154,7 @@ function controlTarget(columnId: string, controlSize: number): WidthTarget {
 function autosizeTargets<TData extends RowData>(
   columns: ReadonlyArray<Column<TData, unknown>>,
   columnSizing: ColumnSizingState,
-  minSizeFromHeader: boolean,
+  minSizeFromHeader: MeasuredFloor,
   controlSize: number
 ): WidthTarget[] {
   return columns.flatMap(column => {
@@ -181,12 +169,11 @@ function autosizeTargets<TData extends RowData>(
     }
 
     const fitted = meta?.autosize === true;
-    const growsToContent = !fitted && meta?.growToContentFirst === true;
-    const holdsHeader = !fitted && (meta?.minSizeFromHeader ?? minSizeFromHeader);
-    const contentFloorCap = fitted ? undefined : meta?.minSizeFromContent;
-    const measuresContent = fitted || growsToContent || contentFloorCap !== undefined;
+    const fromHeader = meta?.minSizeFromHeader ?? minSizeFromHeader;
+    const fromContent = meta?.minSizeFromContent ?? false;
+    const measuresContent = fitted || fromContent !== false;
 
-    return measuresContent || holdsHeader
+    return measuresContent || fromHeader !== false
       ? [
           {
             columnId: column.id,
@@ -194,63 +181,61 @@ function autosizeTargets<TData extends RowData>(
             hasFilter: meta?.filter !== undefined,
             truncate: meta?.truncate === true,
             fitted,
-            growsToContent,
-            holdsHeader,
-            contentFloorCap
+            fromHeader,
+            fromContent
           }
         ]
       : [];
   });
 }
 
+function floorOf(measured: number | undefined, floor: MeasuredFloor): number | undefined {
+  return measured === undefined || floor === false ? undefined : Math.min(measured, floor === true ? Infinity : floor);
+}
+
 /**
  * The measured widths, told apart by what each is to the width engine.
  */
 function byUse(widths: MeasuredWidths, targets: readonly WidthTarget[]): AutosizeWidths {
-  const fits: Record<string, number> = {};
-  const contentWidths: Record<string, ContentWidths> = {};
-  const headerWidths: Record<string, number> = {};
+  const fits: Record<string, ContentWidths> = {};
+  const headerFloors: Record<string, number> = {};
   const contentFloors: Record<string, number> = {};
   const controlWidths: Record<string, number> = {};
 
   for (const {
     columnId,
     fitted,
-    growsToContent,
-    holdsHeader,
-    contentFloorCap
+    fromHeader,
+    fromContent
   } of targets) {
     const {
       content,
       header,
       control
     } = widths[columnId] ?? {};
+    const headerFloor = floorOf(header, fromHeader);
+    const contentFloor = floorOf(content?.widest, fromContent);
 
     if (control !== undefined) {
       controlWidths[columnId] = control;
     }
 
     if (content !== undefined && fitted) {
-      fits[columnId] = content.typical;
+      fits[columnId] = content;
     }
 
-    if (content !== undefined && growsToContent) {
-      contentWidths[columnId] = content;
+    if (headerFloor !== undefined) {
+      headerFloors[columnId] = headerFloor;
     }
 
-    if (header !== undefined && holdsHeader) {
-      headerWidths[columnId] = header;
-    }
-
-    if (content !== undefined && contentFloorCap !== undefined) {
-      contentFloors[columnId] = Math.min(content.widest, contentFloorCap);
+    if (contentFloor !== undefined) {
+      contentFloors[columnId] = contentFloor;
     }
   }
 
   return {
     fits,
-    contentWidths,
-    headerWidths,
+    headerFloors,
     contentFloors,
     controlWidths
   };

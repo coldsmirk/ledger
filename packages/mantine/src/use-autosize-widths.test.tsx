@@ -230,7 +230,14 @@ function accountColumns(meta: ColumnDef<Account, any>["meta"]): Array<ColumnDef<
   });
 }
 
-const GROWING = accountColumns({ growToContentFirst: true });
+/**
+ * Columns that want their content, give way where the room runs short, and share what is left alike.
+ */
+const FLEXIBLE: ColumnDef<Account, any>["meta"] = {
+  autosize: true,
+  shrink: true,
+  grow: true
+};
 
 function accountTable(columns: Array<ColumnDef<Account, any>>, data: Account[]) {
   return <DataTable columns={columns} data={data} getRowId={row => row.id} />;
@@ -259,24 +266,19 @@ function drawnWidths(width: number, columns: Array<ColumnDef<Account, any>>, dat
   return accountWidths(render(accountTable(columns, data), { wrapper }).container);
 }
 
-describe("meta.growToContentFirst", () => {
-  it("gives the room to the content that lacks it, where grow columns share alike without it", () => {
+describe("a fitted column that shrinks and grows", () => {
+  const flexible = accountColumns(FLEXIBLE);
+
+  it("has the room its content needs before any is shared", () => {
     // "Northern Harbour Shipping" needs 258, "Branch" 68: they fit in 360, the 34 left shared alike.
-    expect(drawnWidths(360, GROWING)).toEqual(["275px", "85px"]);
-    expect(drawnWidths(360, accountColumns({}))).toEqual(["180px", "180px"]);
+    expect(drawnWidths(360, flexible)).toEqual(["275px", "85px"]);
   });
 
-  it("yields where the room runs short, and no further than a header held whole", () => {
-    expect(drawnWidths(200, GROWING)).toEqual(["132px", "68px"]);
+  it("gives way where the room runs short, down to its minimum, and then the table scrolls", () => {
+    expect(drawnWidths(200, flexible)).toEqual(["132px", "68px"]);
+    expect(drawnWidths(100, flexible)).toEqual(["60px", "60px"]);
     // The headers need 88 and 68, which is all the room there is and more.
-    expect(drawnWidths(120, accountColumns({ growToContentFirst: true, minSizeFromHeader: true }))).toEqual(["88px", "68px"]);
-  });
-
-  it("holds what is typical of a column that truncates before the one name that stands out", () => {
-    const data = [...accounts("Harbour A", "Harbour B", "Harbour C", "Harbour D"), ...SHIPPING];
-
-    // Typical, 98 beside the branch's 68; the 14 left go to the long name, and leave it cut.
-    expect(drawnWidths(180, accountColumns({ growToContentFirst: true, truncate: true }), data)).toEqual(["112px", "68px"]);
+    expect(drawnWidths(100, accountColumns({ ...FLEXIBLE, minSizeFromHeader: true }))).toEqual(["88px", "68px"]);
   });
 
   it("holds the names of one column before the one long branch of another", () => {
@@ -289,58 +291,13 @@ describe("meta.growToContentFirst", () => {
     });
 
     // The names whole at 258, "Branch" at 68; the 34 left go to the long branch, and leave it cut.
-    expect(drawnWidths(360, accountColumns({ growToContentFirst: true, truncate: true }), data)).toEqual(["258px", "102px"]);
-  });
-
-  it("follows the name that stands out as it follows the typical ones", () => {
-    inViewport(400);
-
-    const columns = accountColumns({ growToContentFirst: true, truncate: true });
-    const page = accounts("Harbour A", "Harbour B", "Harbour C", "Harbour D");
-    const { container, rerender } = render(accountTable(columns, page), { wrapper });
-
-    expect(accountWidths(container)).toEqual(["215px", "185px"]);
-
-    rerender(accountTable(columns, [...page, ...SHIPPING]));
-    expect(accountWidths(container)).toEqual(["295px", "105px"]);
-
-    // The same rows, the long name shortened: a poll moves nothing.
-    const shortened = SHIPPING.map(account => {
-      return { ...account, customer: "Harbour E" };
-    });
-
-    rerender(accountTable(columns, [...page, ...shortened]));
-    expect(accountWidths(container)).toEqual(["295px", "105px"]);
-  });
-
-  it("follows a new page both ways, and the same rows only wider", () => {
-    inViewport(200);
-
-    const { container, rerender } = render(accountTable(GROWING, accounts("Harbour")), { wrapper });
-
-    // 88 and 68, the 44 left shared alike.
-    expect(accountWidths(container)).toEqual(["110px", "90px"]);
-
-    rerender(accountTable(GROWING, SHIPPING));
-    expect(accountWidths(container)).toEqual(["132px", "68px"]);
-
-    rerender(accountTable(GROWING, SHIPPING.map(account => {
-      return { ...account, customer: "Harbour" };
-    })));
-    expect(accountWidths(container)).toEqual(["132px", "68px"]);
-
-    rerender(accountTable(GROWING, accounts("Harbour")));
-    expect(accountWidths(container)).toEqual(["110px", "90px"]);
-  });
-
-  it("has no say in a column fitted to its content", () => {
-    expect(drawnWidths(200, accountColumns({ autosize: true, growToContentFirst: true }))).toEqual(["258px", "68px"]);
+    expect(drawnWidths(360, accountColumns({ ...FLEXIBLE, truncate: true }), data)).toEqual(["258px", "102px"]);
   });
 
   it("shares a new width of the viewport out with nothing measured again", () => {
     inViewport(200);
 
-    const { container } = render(accountTable(GROWING, SHIPPING), { wrapper });
+    const { container } = render(accountTable(flexible, SHIPPING), { wrapper });
 
     // What the cells would say of themselves now is not asked: only the viewport is.
     characterWidth = 20;
@@ -355,42 +312,119 @@ describe("meta.growToContentFirst", () => {
   });
 });
 
+describe("columnGrow", () => {
+  const sized = accountColumns({}).map(column => {
+    return { ...column, size: 100 };
+  });
+
+  it.each([
+    // The branch has no width of its own.
+    {
+      columnGrow: undefined,
+      columns: [sized[0]!, accountColumns({})[1]!],
+      widths: ["100px", "300px"]
+    },
+    {
+      columnGrow: undefined,
+      columns: sized,
+      widths: ["200px", "200px"]
+    },
+    {
+      columnGrow: false,
+      columns: sized,
+      widths: ["100px", "100px"]
+    },
+    {
+      columnGrow: true,
+      columns: [sized[0]!, accountColumns({ grow: false })[1]!],
+      widths: ["340px", "60px"]
+    },
+    {
+      columnGrow: false,
+      columns: [sized[0]!, accountColumns({ grow: true })[1]!],
+      widths: ["100px", "300px"]
+    }
+  ])("$columnGrow is what each column does that does not say for itself", ({
+    columnGrow,
+    columns,
+    widths
+  }) => {
+    inViewport(400);
+
+    const { container } = render(
+      <DataTable columnGrow={columnGrow} columns={columns} data={SHIPPING} getRowId={row => row.id} />,
+      { wrapper }
+    );
+
+    expect(accountWidths(container)).toEqual(widths);
+  });
+
+  it.each([
+    { selectionColumn: undefined, width: "24px" },
+    { selectionColumn: { maxSize: 60, meta: { grow: true } }, width: "60px" }
+  ])("leaves an injected column at the width of what it holds, unless its override grows: $width", ({ selectionColumn, width }) => {
+    inViewport(400);
+
+    const { container } = render(
+      <DataTable
+        columnGrow
+        enableRowSelection
+        columns={sized}
+        data={SHIPPING}
+        getRowId={row => row.id}
+        selectionColumn={selectionColumn}
+      />,
+      { wrapper }
+    );
+
+    expect(columnWidth(container, "ledger_3a_select")).toBe(width);
+  });
+});
+
+/**
+ * The account's columns with no minimum of their own.
+ */
+function floored(meta: ColumnDef<Account, any>["meta"]): Array<ColumnDef<Account, any>> {
+  return accountColumns(meta).map(column => {
+    return { ...column, minSize: undefined };
+  });
+}
+
 interface Rate {
   id: string;
   buying: string;
   selling: string;
 }
 
-function floored(meta: ColumnDef<Account, any>["meta"]): Array<ColumnDef<Account, any>> {
-  return accountColumns({ minSizeFromContent: 160, ...meta }).map(column => {
-    return { ...column, minSize: undefined };
-  });
-}
-
 describe("meta.minSizeFromContent", () => {
-  it("holds a column at its widest cell, its cap at most and as narrow as short values", () => {
+  it.each([
+    { minSizeFromContent: true, widths: ["258px", "68px"] },
+    { minSizeFromContent: 160, widths: ["160px", "68px"] },
+    { minSizeFromContent: false, widths: ["80px", "80px"] }
+  ])("is the widest cell, or that many pixels of it: $minSizeFromContent", ({ minSizeFromContent, widths }) => {
     // "Northern Harbour Shipping" needs 258 and "Branch" 68, which is past the room.
-    expect(drawnWidths(100, floored({}))).toEqual(["160px", "68px"]);
+    expect(drawnWidths(100, floored({ minSizeFromContent }))).toEqual(widths);
   });
 
-  it("holds whole the one name in five that stands out under the cap, on a table with no room to spare", () => {
-    const data = accounts("Harbour A", "Harbour B", "Harbour C", "Harbour D", "Harbour East E");
+  it("holds whole the one name in five that stands out under the number, and leaves what is past it to the ellipsis", () => {
+    const names = ["Harbour A", "Harbour B", "Harbour C", "Harbour D"];
+    const columns = floored({
+      autosize: true,
+      truncate: true,
+      shrink: true,
+      minSizeFromContent: 160
+    });
 
-    // Four names need 98 and one 148: past the fence of a column that truncates, under the cap.
-    expect(drawnWidths(100, floored({ truncate: true }), data)).toEqual(["148px", "68px"]);
-  });
-
-  it("leaves what stands past the cap to the ellipsis of a column that truncates", () => {
-    const data = [...accounts("Harbour A", "Harbour B", "Harbour C", "Harbour D"), ...SHIPPING];
-
-    expect(drawnWidths(100, floored({ truncate: true }), data)).toEqual(["160px", "68px"]);
+    // Four names need 98 and one 148: past the fence of a column that truncates, under the number.
+    expect(drawnWidths(100, columns, accounts(...names, "Harbour East E"))).toEqual(["148px", "68px"]);
+    expect(drawnWidths(100, columns, accounts(...names, "Northern Harbour Shipping"))).toEqual(["160px", "68px"]);
   });
 
   it("is bounded by a user's resize", () => {
     inViewport(100);
 
     const { container } = render(
-      <DataTable columns={floored({})} columnSizing={{ customer: 50 }} data={SHIPPING} getRowId={row => row.id} />,
+      <DataTable columns={floored({ minSizeFromContent: 160 })} columnSizing={{ customer: 50 }} data={SHIPPING} getRowId={row => row.id} />,
       { wrapper }
     );
 
@@ -440,26 +474,6 @@ describe("injected columns", () => {
   });
 });
 
-describe("columnStretch", () => {
-  const columns = [accountColumns({ autosize: true })[0]!, accountColumns({})[1]!];
-
-  it("gives the grow columns what is left by default", () => {
-    expect(drawnWidths(400, columns)).toEqual(["258px", "142px"]);
-  });
-
-  it("gives every column an equal part under `equal`", () => {
-    inViewport(400);
-
-    const { container } = render(
-      <DataTable columns={columns} columnStretch="equal" data={SHIPPING} getRowId={row => row.id} />,
-      { wrapper }
-    );
-
-    // 258 and the branch's basis of 60 leave 82, 41 each.
-    expect(accountWidths(container)).toEqual(["299px", "101px"]);
-  });
-});
-
 const rateColumns: Array<ColumnDef<Rate, any>> = [
   {
     accessorKey: "buying",
@@ -499,13 +513,16 @@ describe("meta.minSizeFromHeader", () => {
     expect(columnWidth(container, "buying")).toBe("118px");
   });
 
-  it("is the table's default for its columns, and a column's own word overrides it", () => {
+  it.each([
+    { columnMinSizeFromHeader: true, buying: "118px" },
+    { columnMinSizeFromHeader: 90, buying: "90px" }
+  ])("is the table's default for its columns, $columnMinSizeFromHeader, and a column's own word overrides it", ({ columnMinSizeFromHeader, buying }) => {
     const { container } = render(
-      <DataTable columnMinSizeFromHeader columns={rateColumns} data={rates} getRowId={row => row.id} />,
+      <DataTable columnMinSizeFromHeader={columnMinSizeFromHeader} columns={rateColumns} data={rates} getRowId={row => row.id} />,
       { wrapper }
     );
 
-    expect(columnWidth(container, "buying")).toBe("118px");
+    expect(columnWidth(container, "buying")).toBe(buying);
     expect(columnWidth(container, "selling")).toBe("60px");
   });
 

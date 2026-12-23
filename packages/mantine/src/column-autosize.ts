@@ -3,13 +3,12 @@ import type { ColumnSizingState } from "@tanstack/react-table";
 import type { ResizerSpec } from "./use-column-resize";
 
 /**
- * Fitting columns to their rendered content (docs/sizing.md#autosize) — one measurement behind
+ * Measuring columns by what they draw (docs/sizing.md#measured-widths) — one measurement behind
  * each of its uses: the resizer's double-click, which writes the fit as a `columnSizing` entry,
- * `meta.autosize`, which keeps a column fitted as its content changes, `meta.growToContentFirst`, whose
- * column grows to its content before it shares in the rest, `meta.minSizeFromHeader`, which
- * keeps a column at least as wide as its header, and `meta.minSizeFromContent`, which keeps one at
- * least as wide as its widest cell up to a cap — and the injected columns, which are as wide as
- * the controls they hold (`use-autosize-widths.ts`).
+ * `meta.autosize`, whose column wants its content's width as the content changes, and
+ * `meta.minSizeFromHeader` and `meta.minSizeFromContent`, which keep a column from being narrower than
+ * its header or its widest cell — and the injected columns, which are as wide as the controls they
+ * hold (`use-autosize-widths.ts`).
  *
  * What is measured is what the column has to hold: the header cell, every RENDERED body cell —
  * under virtualization that is the current window, the industry contract for autosize (unrendered

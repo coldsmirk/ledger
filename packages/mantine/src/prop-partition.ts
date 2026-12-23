@@ -157,7 +157,7 @@ const TABLE_PROP_KEYS = [
   "tableMinWidth",
   "scrollbars",
   "columnMinSizeFromHeader",
-  "columnStretch",
+  "columnGrow",
   "virtualizedRows",
   "virtualizedColumns",
   "initialScroll",

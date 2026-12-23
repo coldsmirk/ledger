@@ -51,7 +51,6 @@ export { DataTableSelectionBar } from "./selection-bar";
 
 export type { DataTableSelectionBarClearPlacement, DataTableSelectionBarProps } from "./selection-bar";
 export type {
-  ColumnStretch,
   DataTableEditCommit,
   DataTableEditConfig,
   DataTableEditContext,

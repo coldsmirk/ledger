@@ -1,33 +1,32 @@
 import type { RowData } from "@tanstack/react-table";
 
 import type { ContentWidths } from "./column-autosize";
-import type { Column, ColumnStretch, TableInstance } from "./types";
+import type { Column, TableInstance } from "./types";
 import type { AutosizeWidths } from "./use-autosize-widths";
 
 /**
- * The width engine (docs/sizing.md): every visible leaf column resolves to an exact integer
- * pixel width, so the rendered width, the specified width, and the pinned-offset basis are one
+ * The width engine (docs/sizing.md#column-widths): every visible leaf column resolves to an exact
+ * integer pixel width, so the rendered width, the specified width, and the pinned-offset basis are one
  * number system — the browser never redistributes anything.
  *
- * Rules, in order:
- * - a column's minimum is its declared `minSize`, raised to its measured header where it asks
- * never to be narrower than it (`meta.minSizeFromHeader`), and to its measured widest cell
- * where it asks never to be narrower than that, up to a cap (`meta.minSizeFromContent`) — except
- * under a user's resize, which the declared bounds alone clamp;
- * - a column with an explicit width (user-resized `columnSizing` entry, else its fitted content
- * width under `meta.autosize`, else the author's `size`, else `defaultColumn.size`) is fixed at
- * that width, clamped to its minimum and its declared max;
- * - a column without one is a grow column with basis `minSize ?? 80`, or, where its content's floor
- * is measured, that floor; container surplus goes first to the grow columns that ask for their
- * content (`meta.growToContentFirst`), in equal shares until each holds its typical cells, then
- * until each holds all of them; when the container is too small every grow column falls back to its
- * basis and the table overflows into horizontal scroll;
- * - what is left goes, under `columnStretch: "grow"`, to every grow column proportionally to the
- * bases (integer floor, remainder in display order), and, with no grow columns at all, over every
- * column; under `"equal"`, to every column in equal parts but those a user resized and the injected
- * ones; always up to each maxSize. Hard maximums win over filling the viewport: what no column may take is the filler,
- * an empty col between the scrolling columns and the end-pinned ones that every row carries a
- * cell of, so the table still spans the viewport (docs/sizing.md#the-filler).
+ * The model is flexbox's, over TanStack's three sizes. A column has
+ * - a **basis**, the width it wants: its fitted content under `meta.autosize`, else its `size`, else
+ * its minimum;
+ * - a **minimum**, its `minSize` raised to what was measured of its header and its content where it
+ * asks (`meta.minSizeFromHeader`, `meta.minSizeFromContent`), and a **maximum**, its `maxSize`, which
+ * wins over everything else;
+ * - a share in the room the table has to spare, `meta.grow`;
+ * - and where the table has too little, whether it gives way down to its minimum, `meta.shrink`.
+ * A width the user gave a column is the user's: it is clamped by the declared bounds alone, and
+ * neither grows nor shrinks.
+ *
+ * The columns stand at their bases, those that shrink at their minimums, and the room beyond that is
+ * given out in three steps: to the columns that shrink, equally, until each has its basis; to those
+ * that grow and still cut a cell, equally, until none does; and the rest to those that grow, by their
+ * shares, up to each maximum. What no column may take is the filler, an empty col between the
+ * scrolling columns and the end-pinned ones that every row carries a cell of, so the table still
+ * spans the viewport (docs/sizing.md#the-filler). Where there is no room to give out, the table
+ * overflows into horizontal scroll.
  *
  * Author sizing comes from the raw-definition registry (`rawColumnSizing`), never from
  * `column.columnDef` — TanStack merges `size: 150, minSize: 20` defaults into every resolved
@@ -38,36 +37,37 @@ import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { isInternalColumn, rawColumnSizing } from "./build-columns";
 
 /**
- * Grow basis for columns that declare neither `size` nor `minSize`.
+ * The minimum of a column that declares none and whose content says none, in pixels; and the basis a
+ * share of 1 stands for, so that `meta.grow: 1` is the share of an unsized column that declares nothing.
  */
-const DEFAULT_FLEX_BASIS = 80;
+const DEFAULT_MIN_SIZE = 80;
 
 export interface ColumnWidthSpec {
   id: string;
   /**
-   * The width the column's rendered content needs, for a column under `meta.autosize` that has
-   * been measured (`use-autosize-widths.ts`).
+   * What the column's rendered content needs, for a column under `meta.autosize` that has been
+   * measured (`use-autosize-widths.ts`).
    */
-  fit: number | undefined;
+  fit: ContentWidths | undefined;
   /**
-   * What the column's rendered content needs, for a grow column that grows to it before it shares
-   * in the rest (`meta.growToContentFirst`).
+   * What was measured of the column's header, as far as it asks never to be narrower
+   * (`meta.minSizeFromHeader`).
    */
-  contentWidths: ContentWidths | undefined;
+  headerFloor: number | undefined;
   /**
-   * The column's measured header, for a column that asks never to be narrower than it
-   * (`meta.minSizeFromHeader`): a floor under every width but a user's resize.
-   */
-  headerWidth: number | undefined;
-  /**
-   * The column's widest cell as measured, its cap at most, for a column that asks never to be
-   * narrower than it (`meta.minSizeFromContent`): a floor under every width but a user's resize,
-   * and a grow column's basis where it declares none.
+   * What was measured of the column's widest cell, as far as it asks never to be narrower
+   * (`meta.minSizeFromContent`).
    */
   contentFloor: number | undefined;
   size: number | undefined;
   minSize: number | undefined;
   maxSize: number | undefined;
+  /**
+   * The column's own word on its share of the room to spare, else the table's; `undefined` where
+   * neither says one.
+   */
+  grow: boolean | number | undefined;
+  shrink: boolean;
 }
 
 export interface ColumnWidths {
@@ -107,72 +107,130 @@ function clampWidth(value: number, min: number | undefined, max: number | undefi
 }
 
 /**
- * The column's declared `minSize`, raised to what was measured of its header and content where it
- * holds them.
+ * A column as the room is given out: where it stands with none to spare, and how far each step may
+ * take it.
  */
-function measuredMinSize(column: ColumnWidthSpec): number | undefined {
-  const floors = [column.headerWidth, column.contentFloor]
-    .map(width => finiteNumber(width))
-    .filter(width => width !== undefined);
-
-  return floors.length === 0 ? column.minSize : Math.max(...floors, finiteNumber(column.minSize) ?? 0);
-}
-
-interface SurplusRecipient {
+interface ColumnTrack {
   id: string;
-  weight: number;
-  max: number | undefined;
+  /**
+   * Its least where it shrinks, else its basis.
+   */
+  floor: number;
+  basis: number;
+  /**
+   * The width that cuts none of its cells: past the basis only for a fitted column that truncates.
+   */
+  whole: number;
+  max: number;
+  /**
+   * Its share of the room to spare, in pixels of basis; `undefined` where nobody said one.
+   */
+  share: number | undefined;
+  /**
+   * It has a width of its own, fitted or declared.
+   */
+  sized: boolean;
 }
 
 /**
- * Weighted water-filling over integer pixels. Recipients that hit their max leave the active set and
- * the remaining space is redistributed over those that can still grow. Answers what none of them
+ * The track of a width the user gave: the declared bounds clamp it, and nothing moves it.
+ */
+function resizedTrack({
+  id,
+  minSize,
+  maxSize
+}: ColumnWidthSpec, resized: number): ColumnTrack {
+  const width = clampWidth(resized, minSize, maxSize);
+
+  return {
+    id,
+    floor: width,
+    basis: width,
+    whole: width,
+    max: width,
+    share: 0,
+    sized: true
+  };
+}
+
+function columnTrack(column: ColumnWidthSpec): ColumnTrack {
+  const { id, maxSize } = column;
+  const declared = finiteNumber(column.minSize);
+  const contentFloor = finiteNumber(column.contentFloor);
+  const minimum = Math.max(declared ?? 0, contentFloor ?? 0, finiteNumber(column.headerFloor) ?? 0);
+  // Where a column that wants no width of its own stands, and one that shrinks stops. A floor taken
+  // from the content stands in for the default, which only guesses at one.
+  const least = Math.max(minimum, declared === undefined && contentFloor === undefined ? DEFAULT_MIN_SIZE : 0);
+  const wanted = finiteNumber(column.fit?.typical) ?? finiteNumber(column.size);
+  const basis = clampWidth(wanted ?? least, minimum, maxSize);
+
+  return {
+    id,
+    floor: column.shrink ? clampWidth(Math.min(least, basis), 0, maxSize) : basis,
+    basis,
+    whole: Math.max(basis, clampWidth(column.fit?.widest ?? 0, 0, maxSize)),
+    max: normalizedBound(maxSize) ?? Infinity,
+    share: column.grow === undefined ? undefined : Math.max(0, finiteNumber(Number(column.grow)) ?? 0) * DEFAULT_MIN_SIZE,
+    sized: wanted !== undefined
+  };
+}
+
+/**
+ * The columns that take the room to spare: those with a share of their own; those that have no
+ * width of their own and say nothing of it, by their bases; and where the table has neither, every
+ * column that says nothing, by its basis, so that the table fills its viewport and keeps the ratios
+ * its widths were written in.
+ */
+function growingTracks(tracks: ColumnTrack[]): ColumnTrack[] {
+  const growing = tracks.filter(({ share, sized }) => share === undefined ? !sized : share > 0);
+
+  return growing.length > 0 ? growing : tracks.filter(({ share }) => share === undefined);
+}
+
+interface RoomRecipient {
+  id: string;
+  weight: number;
+  max: number;
+}
+
+/**
+ * Weighted water-filling over integer pixels. Recipients that reach their max leave the active set and
+ * the remaining room is given out again over those that can still grow. Answers what none of them
  * could take: every one stands at its max then.
  */
-function distributeSurplus(
-  byId: Record<string, number>,
-  recipients: SurplusRecipient[],
-  surplus: number
-): number {
-  let remaining = surplus;
+function giveRoom(byId: Record<string, number>, recipients: RoomRecipient[], room: number): number {
+  let remaining = room;
 
   while (remaining > 0) {
-    const active = recipients.filter(
-      recipient => recipient.max === undefined || byId[recipient.id]! < recipient.max
-    );
+    const active = recipients.filter(recipient => byId[recipient.id]! < recipient.max);
 
     if (active.length === 0) {
       return remaining;
     }
 
-    const positiveWeightTotal = active.reduce(
-      (total, recipient) => total + Math.max(0, recipient.weight),
-      0
-    );
-    const equalWeight = positiveWeightTotal === 0;
-    const weightTotal = equalWeight ? active.length : positiveWeightTotal;
-    let distributed = 0;
+    const positiveWeightTotal = active.reduce((total, recipient) => total + recipient.weight, 0);
+    // Bases of zero are no measure of one another.
+    const equal = positiveWeightTotal === 0;
+    const weightTotal = equal ? active.length : positiveWeightTotal;
+    let given = 0;
 
     for (const recipient of active) {
       const current = byId[recipient.id]!;
-      const capacity = recipient.max === undefined
-        ? Infinity
-        : recipient.max - current;
-      const weight = equalWeight ? 1 : Math.max(0, recipient.weight);
-      const share = Math.min(capacity, Math.floor((remaining * weight) / weightTotal));
+      const weight = equal ? 1 : recipient.weight;
+      const share = Math.min(recipient.max - current, Math.floor((remaining * weight) / weightTotal));
 
       if (share > 0) {
         byId[recipient.id] = current + share;
-        distributed += share;
+        given += share;
       }
     }
 
-    remaining -= distributed;
+    remaining -= given;
 
     // Every proportional share rounded to zero. Hand the integer remainder out in display order;
     // this preserves the engine's established "remainder to the first columns" determinism. There
     // are fewer pixels left than active columns, else a share would have come to one.
-    if (distributed === 0) {
+    if (given === 0) {
       for (const recipient of active.slice(0, remaining)) {
         byId[recipient.id]! += 1;
       }
@@ -185,30 +243,14 @@ function distributeSurplus(
 }
 
 /**
- * Who takes what the content leaves: the grow columns by their bases — every column where none
- * grows — or, under `"equal"`, every column in equal parts but those a user resized and the injected
- * ones.
+ * The tracks as recipients of equal parts, each until it stands at its `limit`.
  */
-function restRecipients(
-  columns: ColumnWidthSpec[],
-  columnSizing: Record<string, number>,
-  byId: Record<string, number>,
-  growColumns: SurplusRecipient[],
-  columnStretch: ColumnStretch
-): SurplusRecipient[] {
-  if (columnStretch === "grow" && growColumns.length > 0) {
-    return growColumns;
-  }
-
-  const takers = columnStretch === "grow"
-    ? columns
-    : columns.filter(column => !isInternalColumn(column.id) && finiteNumber(columnSizing[column.id]) === undefined);
-
-  return takers.map(column => {
+function equallyUpTo(tracks: ColumnTrack[], limit: "basis" | "whole"): RoomRecipient[] {
+  return tracks.map(track => {
     return {
-      id: column.id,
-      weight: columnStretch === "grow" ? byId[column.id] ?? 0 : 1,
-      max: normalizedBound(column.maxSize)
+      id: track.id,
+      weight: 1,
+      max: track[limit]
     };
   });
 }
@@ -216,74 +258,49 @@ function restRecipients(
 export function resolveColumnWidths(
   columns: ColumnWidthSpec[],
   columnSizing: Record<string, number>,
-  availableWidth: number,
-  columnStretch: ColumnStretch = "grow"
+  availableWidth: number
 ): ColumnWidths {
-  const byId: Record<string, number> = {};
-  const growColumns: SurplusRecipient[] = [];
-  const typicalContents: SurplusRecipient[] = [];
-  const widestContents: SurplusRecipient[] = [];
-
-  for (const column of columns) {
+  const tracks = columns.map(column => {
     const resized = finiteNumber(columnSizing[column.id]);
-    const sized = resized ?? finiteNumber(column.fit) ?? finiteNumber(column.size);
-    const minSize = resized === undefined ? measuredMinSize(column) : column.minSize;
 
-    if (sized === undefined) {
-      // A floor measured from the content stands for the default basis: the column stands as narrow
-      // as what it holds.
-      const defaultBasis = finiteNumber(column.contentFloor) === undefined ? DEFAULT_FLEX_BASIS : 0;
-      const basis = clampWidth(column.minSize ?? defaultBasis, minSize, column.maxSize);
-      const max = normalizedBound(column.maxSize);
-      byId[column.id] = basis;
-      growColumns.push({
-        id: column.id,
-        weight: basis,
-        max
-      });
-
-      if (column.contentWidths !== undefined) {
-        const { typical, widest } = column.contentWidths;
-
-        typicalContents.push({
-          id: column.id,
-          weight: 1,
-          max: Math.min(typical, max ?? Infinity)
-        });
-        widestContents.push({
-          id: column.id,
-          weight: 1,
-          max: Math.min(widest, max ?? Infinity)
-        });
-      }
-    } else {
-      byId[column.id] = clampWidth(sized, minSize, column.maxSize);
-    }
-  }
-
-  const baseTotal = columns.reduce((total, column) => total + (byId[column.id] ?? 0), 0);
+    return resized === undefined ? columnTrack(column) : resizedTrack(column, resized);
+  });
+  const growing = growingTracks(tracks);
+  const byId = Object.fromEntries(tracks.map(({ id, floor }) => [id, floor]));
   const targetWidth = Number.isFinite(availableWidth) ? Math.max(0, Math.round(availableWidth)) : 0;
-  const surplus = targetWidth - baseTotal;
+  const spare = targetWidth - totalOf(byId);
 
-  if (surplus > 0) {
-    const recipients = restRecipients(columns, columnSizing, byId, growColumns, columnStretch);
+  // CSS Grid's rule for a `minmax(<minimum>, auto)` track (Level 2, §12.6): equal parts, each track
+  // leaving as it reaches its limit, so that the short contents are whole first and the longest is what is
+  // cut. The typical cells of all go before the outliers of any, so that one long note does not take the
+  // room of every other column.
+  const pastBases = giveRoom(byId, equallyUpTo(tracks, "basis"), spare);
+  const pastContent = giveRoom(byId, equallyUpTo(growing, "whole"), pastBases);
 
-    // CSS Grid's rule for a `minmax(<minSize>, auto)` track (Level 2, §12.6), content before anything
-    // else: the room is shared equally until each reaches its growth limit. The typical cells of all go
-    // before the outliers of any, so that one long note does not take the room of every other column.
-    const pastTypical = distributeSurplus(byId, typicalContents, surplus);
-    const pastContent = distributeSurplus(byId, widestContents, pastTypical);
+  giveRoom(byId, growing.map(({
+    id,
+    basis,
+    share,
+    max
+  }) => {
+    return {
+      id,
+      weight: share ?? basis,
+      max
+    };
+  }), pastContent);
 
-    distributeSurplus(byId, recipients, pastContent);
-  }
-
-  const total = columns.reduce((sum, column) => sum + (byId[column.id] ?? 0), 0);
+  const total = totalOf(byId);
 
   return {
     byId,
     total,
     filler: Math.max(0, targetWidth - total)
   };
+}
+
+function totalOf(byId: Record<string, number>): number {
+  return Object.values(byId).reduce((total, width) => total + width, 0);
 }
 
 /**
@@ -317,16 +334,17 @@ export interface ColumnWidthsInput<TData extends RowData> {
   columns: Array<Column<TData, unknown>>;
   viewport: HTMLDivElement | null;
   tableMinWidth: number | string | undefined;
-  columnStretch: ColumnStretch | undefined;
+  /**
+   * What the table says of the share of every column that says nothing of its own (`columnGrow`).
+   */
+  columnGrow: boolean | undefined;
   /**
    * The injected columns' width before their cells are measured, from the table's `size`, for
    * every bound an override left unsaid.
    */
   injectedWidth: number;
   /**
-   * The measured widths (`use-autosize-widths.ts`): the `meta.autosize` columns' fits, the content
-   * the `meta.growToContentFirst` columns grow to, and the headers and widest cells of the columns
-   * that ask never to be narrower than them.
+   * What was measured of the columns' content and headers (`use-autosize-widths.ts`).
    */
   autosizeWidths: AutosizeWidths;
 }
@@ -346,7 +364,7 @@ export function useColumnWidths<TData extends RowData>(
     columns,
     viewport,
     tableMinWidth,
-    columnStretch,
+    columnGrow,
     injectedWidth,
     autosizeWidths
   }: ColumnWidthsInput<TData>
@@ -386,6 +404,7 @@ export function useColumnWidths<TData extends RowData>(
     () => {
       const specs = columns.map<ColumnWidthSpec>(column => {
         const raw = rawColumnSizing(column.columnDef);
+        const { meta } = column.columnDef;
 
         if (isInternalColumn(column.id)) {
           const held = autosizeWidths.controlWidths[column.id] ?? injectedWidth;
@@ -393,30 +412,33 @@ export function useColumnWidths<TData extends RowData>(
           return {
             id: column.id,
             fit: undefined,
-            contentWidths: undefined,
-            headerWidth: undefined,
+            headerFloor: undefined,
             contentFloor: undefined,
             size: raw?.size ?? held,
             minSize: raw?.minSize ?? held,
-            maxSize: raw?.maxSize ?? held
+            maxSize: raw?.maxSize ?? held,
+            // A control is as wide as it is drawn, whatever the table has to spare.
+            grow: meta?.grow ?? false,
+            shrink: meta?.shrink === true
           };
         }
 
         return {
           id: column.id,
           fit: autosizeWidths.fits[column.id],
-          contentWidths: autosizeWidths.contentWidths[column.id],
-          headerWidth: autosizeWidths.headerWidths[column.id],
+          headerFloor: autosizeWidths.headerFloors[column.id],
           contentFloor: autosizeWidths.contentFloors[column.id],
           size: raw ? raw.size ?? defaultColumn?.size : column.columnDef.size,
           minSize: raw ? raw.minSize ?? defaultColumn?.minSize : column.columnDef.minSize,
-          maxSize: raw ? raw.maxSize ?? defaultColumn?.maxSize : column.columnDef.maxSize
+          maxSize: raw ? raw.maxSize ?? defaultColumn?.maxSize : column.columnDef.maxSize,
+          grow: meta?.grow ?? columnGrow,
+          shrink: meta?.shrink === true
         };
       });
 
-      return resolveColumnWidths(specs, columnSizing, widths.available, columnStretch);
+      return resolveColumnWidths(specs, columnSizing, widths.available);
     },
-    [columns, columnSizing, widths.available, columnStretch, defaultColumn, injectedWidth, autosizeWidths]
+    [columns, columnSizing, widths.available, columnGrow, defaultColumn, injectedWidth, autosizeWidths]
   );
 
   /* Stable identity while the numbers are unchanged — downstream memos depend on it. */

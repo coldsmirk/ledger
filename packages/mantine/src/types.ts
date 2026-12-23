@@ -274,13 +274,6 @@ export type DataTableExpanderPlacement = "column" | "inline";
  */
 export type DataTableScrollbars = "xy" | "x";
 
-/**
- * Who takes the room a table has left once its columns hold their content: the grow columns by their
- * bases — every column where none grows — or every column in equal parts
- * (docs/sizing.md#sharing-what-is-left).
- */
-export type ColumnStretch = "grow" | "equal";
-
 export type DataTableEditTrigger = "double-click" | "click";
 
 /**
@@ -641,39 +634,44 @@ declare module "@tanstack/react-table" {
      */
     truncate?: boolean;
     /**
-     * Fit the column to its rendered content and keep it fitted as the content changes: the
-     * header, the rendered cells and the footer, each whole (docs/sizing.md#autosize). The fit is
-     * the column's width — a user's resize still wins over it, `minSize`/`maxSize` still bound it,
-     * and `size` holds the place until the first fit. A `truncate` column fits its typical content
-     * and leaves the outliers to the ellipsis.
+     * The width the column wants is its rendered content's, kept so as the content changes: the
+     * header, the rendered cells and the footer, each whole (docs/sizing.md#a-width-from-the-content).
+     * A user's resize still wins over it, `minSize`/`maxSize` still bound it, and `size` holds the
+     * place until the first fit. A `truncate` column wants its typical content and leaves the
+     * outliers to the ellipsis, until there is room to spare for them.
      */
     autosize?: boolean;
     /**
-     * Give the table's room first to the content of the columns that say so, and only then to every
-     * column that grows: a column of words takes what its content needs while there is room for it,
-     * its share of the rest on top, and yields down to its `minSize` where there is not
-     * (docs/sizing.md#growing-to-the-content-first). The content is measured as `autosize` measures
-     * it. It speaks of a column that grows: one with a width of its own — a user's resize,
-     * `autosize`, a `size` — stands at that width.
+     * The column's share of the room the table has to spare, on top of the width it wants: `true` is
+     * 1, `false` none (docs/sizing.md#room-to-spare). Unsaid, the table's `columnGrow` says it; unsaid
+     * there too, a column with no width of its own grows by its `minSize`, one with a width does not,
+     * and a table in which no column grows fills its viewport in the ratios its widths were written in.
+     * Never past `maxSize`, and a column the user resized stands at the user's width.
      */
-    growToContentFirst?: boolean;
+    grow?: boolean | number;
+    /**
+     * Where the table has too little room, the column gives way before the table scrolls: down from
+     * the width it wants — its `size`, or its content under `autosize` — to its minimum, `minSize ?? 80`
+     * (docs/sizing.md#too-little-room). Of the columns that shrink, the widest is cut first.
+     */
+    shrink?: boolean;
     /**
      * Never narrower than the column's header — its label, its sort mark, the room its filter
-     * button takes and its padding, measured as `autosize` measures a header and kept measured
-     * (docs/sizing.md#a-header-held-whole). The measured header raises the column's `minSize`;
-     * a user's resize still wins over it, and `maxSize` still caps it. Overrides the table's
-     * `columnMinSizeFromHeader` either way.
+     * button takes and its padding, measured as `autosize` measures a header and kept measured —
+     * or, given a number, than that many pixels of it (docs/sizing.md#a-minimum-from-what-is-drawn).
+     * What was measured raises the column's `minSize`; a user's resize still wins over it, and
+     * `maxSize` still caps it. Overrides the table's `columnMinSizeFromHeader` either way.
      */
-    minSizeFromHeader?: boolean;
+    minSizeFromHeader?: boolean | number;
     /**
-     * Never narrower than the column's widest cell, up to this many pixels, so that nothing under
-     * them is ever cut: header and footer among the cells, whether the column truncates or not,
-     * measured as `autosize` measures and kept measured (docs/sizing.md#a-floor-from-the-content).
-     * The measured floor raises the column's `minSize`, and stands for the default basis of a grow
-     * column, so that one of short values stands as narrow as they are; a user's resize still wins
-     * over it, and `maxSize` still caps it.
+     * Never narrower than the column's widest cell — header and footer among the cells, whether the
+     * column truncates or not, measured as `autosize` measures and kept measured — or, given a
+     * number, than that many pixels of it, so that nothing under them is ever cut
+     * (docs/sizing.md#a-minimum-from-what-is-drawn). What was measured raises the column's `minSize`
+     * and stands in for the default minimum, so that a column of short values stands as narrow as they
+     * are; a user's resize still wins over it, and `maxSize` still caps it.
      */
-    minSizeFromContent?: number;
+    minSizeFromContent?: boolean | number;
     /**
      * Header filter UI: a variant shorthand, a config, or a fully custom renderer.
      */

@@ -538,8 +538,8 @@ function DataTableCore<TData extends RowData>({
     main: body.main,
     viewport: body.viewport,
     tableMinWidth: presentation.tableMinWidth,
-    minSizeFromHeader: presentation.columnMinSizeFromHeader === true,
-    columnStretch: presentation.columnStretch,
+    minSizeFromHeader: presentation.columnMinSizeFromHeader ?? false,
+    columnGrow: presentation.columnGrow,
     horizontalSpacing: presentation.horizontalSpacing,
     virtualizedRows: virtualized,
     virtualizedColumns: presentation.virtualizedColumns

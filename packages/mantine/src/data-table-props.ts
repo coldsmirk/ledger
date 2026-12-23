@@ -25,7 +25,6 @@ import type { DataTableScrollSnapshot } from "./scroll-snapshot";
 import type { DataTableSearch } from "./search";
 import type { DataTableSelectionBar } from "./selection-bar";
 import type {
-  ColumnStretch,
   DataTableHandle,
   DataTableScrollbars,
   HeaderGroup,
@@ -142,16 +141,18 @@ export interface DataTableBaseProps<TData extends RowData>
    */
   scrollbars?: DataTableScrollbars;
   /**
-   * Holds every column at least as wide as its header unless its own `meta.minSizeFromHeader`
-   * says otherwise (docs/sizing.md#a-header-held-whole).
+   * Holds every column at least as wide as its header — or, given a number, as that many pixels of
+   * it — unless its own `meta.minSizeFromHeader` says otherwise
+   * (docs/sizing.md#a-minimum-from-what-is-drawn).
    */
-  columnMinSizeFromHeader?: boolean;
+  columnMinSizeFromHeader?: boolean | number;
   /**
-   * Who takes the room left once the columns hold their content: `"grow"` (default) the grow columns
-   * by their bases — every column where none grows — and `"equal"` every column in equal parts, but
-   * those a user resized and the injected ones (docs/sizing.md#sharing-what-is-left).
+   * What a column that does not say for itself (`meta.grow`) does with the room the table has to
+   * spare: `true` takes an equal part of it, `false` none, so that the columns stand at their widths
+   * and the table ends in an empty strip. Unsaid, the columns with no width of their own take it, or
+   * every column where all have one (docs/sizing.md#room-to-spare).
    */
-  columnStretch?: ColumnStretch;
+  columnGrow?: boolean;
 
   /* Scale */
   /**
