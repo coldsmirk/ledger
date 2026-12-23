@@ -2,6 +2,7 @@ import type { MantineSize } from "@mantine/core";
 import type { RowData } from "@tanstack/react-table";
 import type { ComponentProps, KeyboardEvent as ReactKeyboardEvent, RefObject } from "react";
 
+import type { BodyStatus } from "./body-status";
 import type { DataTableBaseProps } from "./data-table-props";
 import type { DataTableLabels } from "./labels";
 import type { LoadMoreRetry } from "./load-more-retry";
@@ -100,6 +101,14 @@ export function useBodyLayout<TData extends RowData>(presentation: DataTableBase
   };
 }
 
+/**
+ * The axes the body scrolls on now: sideways alone while skeleton rows stand, the last of which its edge
+ * cuts, since there is nothing further down to come to.
+ */
+export function bodyScrollbars({ scrollbars }: BodyLayout, { showsSkeleton }: Pick<BodyStatus, "showsSkeleton">): DataTableScrollbars {
+  return showsSkeleton ? "x" : scrollbars;
+}
+
 export interface ViewportFocus {
   activeRowEnabled: boolean;
   rowNavigationHintId: string;
@@ -122,11 +131,12 @@ export interface ViewportFocus {
 export function bodyViewportProps<TData extends RowData>(
   presentation: DataTableBaseProps<TData>,
   body: BodyLayout,
+  status: BodyStatus,
   focus: ViewportFocus
 ): Omit<ComponentProps<"div">, "ref"> {
   const { viewportProps } = presentation;
   const { activeRowEnabled, loadMoreRetry } = focus;
-  const overflowsY = !body.horizontalOnly && body.fit.overflowsY;
+  const overflowsY = bodyScrollbars(body, status) === "xy" && body.fit.overflowsY;
   const focusStop = activeRowEnabled || body.fit.overflowsX || overflowsY;
 
   return mergeElementProps(viewportProps, {

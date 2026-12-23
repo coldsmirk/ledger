@@ -1,6 +1,6 @@
 /**
  * How many skeleton rows stand for the rows on their way (docs/rows.md#loading-empty-and-error-states):
- * as many as the body has room for, so that the table looks on its first frame as it will with its rows.
+ * as many as fill the body, so that the table looks on its first frame as it will with its rows.
  */
 import { useLayoutEffect, useState } from "react";
 
@@ -23,20 +23,23 @@ export interface SkeletonRowsAsked {
 }
 
 /**
- * The whole rows that fit in `viewport`, each as tall as the skeleton's first; `undefined` where nothing is
- * laid out, or where the body is as tall as the rows in it, which leaves no room to fill and cuts none.
+ * The rows that fill `viewport`, the last of them cut by its edge as a table's own rows are; `undefined`
+ * where nothing is laid out, or where the body is as tall as the rows in it, which leaves no room to fill.
  */
-function rowsThatFit(viewport: HTMLElement): number | undefined {
+function rowsToFill(viewport: HTMLElement): number | undefined {
   const content = viewport.firstElementChild;
-  const row = viewport.querySelector<HTMLElement>("tr[data-skeleton]");
+  const rows = viewport.querySelectorAll<HTMLElement>("tr[data-skeleton]");
+  // All of them together: a row's own height is told to the nearest pixel, and a full body of them, each
+  // some part of one off, comes to a row too many.
+  const height = rows[0]?.parentElement?.offsetHeight ?? 0;
 
-  if (!(content instanceof HTMLElement) || row === null || row.offsetHeight === 0) {
+  if (!(content instanceof HTMLElement) || height === 0) {
     return undefined;
   }
 
   const isAsTallAsItsRows = Math.abs(viewport.clientHeight - content.offsetHeight) <= 1;
 
-  return isAsTallAsItsRows ? undefined : Math.max(1, Math.floor(viewport.clientHeight / row.offsetHeight));
+  return isAsTallAsItsRows ? undefined : Math.max(1, Math.ceil((viewport.clientHeight * rows.length) / height));
 }
 
 export function useSkeletonRowCount({
@@ -44,7 +47,7 @@ export function useSkeletonRowCount({
   isShown,
   pageSize
 }: SkeletonRowsAsked): number {
-  const [fitting, setFitting] = useState<number>();
+  const [filling, setFilling] = useState<number>();
 
   useLayoutEffect(() => {
     if (!isShown || !viewport) {
@@ -52,7 +55,7 @@ export function useSkeletonRowCount({
     }
 
     const measure = () => {
-      setFitting(before => rowsThatFit(viewport) ?? before);
+      setFilling(before => rowsToFill(viewport) ?? before);
     };
 
     measure();
@@ -66,5 +69,5 @@ export function useSkeletonRowCount({
 
   const most = pageSize ?? Infinity;
 
-  return fitting === undefined ? Math.min(Math.max(most, FEWEST), MOST_UNMEASURED) : Math.min(fitting, most);
+  return filling === undefined ? Math.min(Math.max(most, FEWEST), MOST_UNMEASURED) : Math.min(filling, most);
 }

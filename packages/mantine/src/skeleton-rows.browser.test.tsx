@@ -45,30 +45,79 @@ const skeletons = () => document.querySelectorAll("tr[data-skeleton]").length;
 
 const viewport = () => document.querySelector<HTMLElement>(".ledger-scroller [data-scrollarea-viewport]")!;
 
-/**
- * The rows wholly in view once the table has them.
- */
-function wholeRowsIn(room: number): number {
-  const row = document.querySelector<HTMLElement>(".ledger-tbody tr:not([data-skeleton])")!;
+const root = () => document.querySelector<HTMLElement>(".ledger-root")!;
 
-  return Math.floor(room / row.offsetHeight);
+/**
+ * The rows in view once the table has them, the one its edge cuts among them.
+ */
+function rowsIn(room: number): number {
+  const rows = [...document.querySelectorAll<HTMLElement>(".ledger-tbody tr:not([data-skeleton])")];
+  const { top } = viewport().getBoundingClientRect();
+
+  return rows.filter(row => row.getBoundingClientRect().top - top < room).length;
 }
 
-it.each([300, 700, 1100])("fills a body %i px high with as many rows as it will show whole", async height => {
-  const { rerender } = render(table({ h: height }), { wrapper });
-  await expect.poll(skeletons).toBeGreaterThan(0);
+async function settled(): Promise<void> {
+  for (let frame = 0; frame < 5; frame += 1) {
+    await new Promise(resolve => {
+      requestAnimationFrame(resolve);
+    });
+  }
+}
+
+it.each([
+  { height: 300, rowHeight: undefined },
+  { height: 700, rowHeight: undefined },
+  { height: 1100, rowHeight: undefined },
+  { height: 904, rowHeight: 36.4 }
+])("fills a body $height px high with as many rows of $rowHeight as it will show, and no more", async ({ height, rowHeight }) => {
+  const { rerender } = render(table({ h: height, rowHeight }), { wrapper });
+  await settled();
 
   const drawn = skeletons();
   const room = viewport().clientHeight;
 
-  expect(viewport().scrollHeight).toBeLessThanOrEqual(viewport().clientHeight);
+  expect(viewport().scrollHeight).toBeGreaterThanOrEqual(room);
 
   rerender(table({
     h: height,
+    rowHeight,
     loading: false,
     data: orders
   }));
-  expect(drawn).toBe(wholeRowsIn(room));
+  expect(drawn).toBe(rowsIn(room));
+});
+
+it("lets nothing be scrolled down to while the last row is cut", async () => {
+  const { rerender } = render(table({ h: 300 }), { wrapper });
+  await settled();
+
+  expect(viewport().scrollHeight).toBeGreaterThan(viewport().clientHeight);
+  expect(getComputedStyle(viewport()).overflowY).toBe("hidden");
+  expect(viewport().hasAttribute("tabindex")).toBe(false);
+
+  rerender(table({
+    h: 300,
+    loading: false,
+    data: orders
+  }));
+  await expect.poll(() => getComputedStyle(viewport()).overflowY).toBe("scroll");
+  expect(viewport().tabIndex).toBe(0);
+});
+
+it.each([300, 330, 360])("keeps a table at most %i px high as tall as its rows will make it", async mah => {
+  const { rerender } = render(table({ mah }), { wrapper });
+  await settled();
+
+  expect(root().offsetHeight).toBe(mah);
+
+  rerender(table({
+    mah,
+    loading: false,
+    data: orders
+  }));
+  await settled();
+  expect(root().offsetHeight).toBe(mah);
 });
 
 it("follows the body as it grows", async () => {
@@ -77,6 +126,15 @@ it("follows the body as it grows", async () => {
 
   rerender(table({ h: 900 }));
   await expect.poll(skeletons).toBeGreaterThan(before + 8);
+});
+
+it("fills a body first shown after a while out of sight", async () => {
+  const { rerender } = render(<div style={{ display: "none" }}>{table({ h: 900 })}</div>, { wrapper });
+  await settled();
+
+  rerender(<div>{table({ h: 900 })}</div>);
+  await expect.poll(() => skeletons() * document.querySelector<HTMLElement>("tr[data-skeleton]")!.offsetHeight)
+    .toBeGreaterThanOrEqual(viewport().clientHeight);
 });
 
 it("draws no more than a page brings", () => {
@@ -99,11 +157,7 @@ it.each([
     defaultPagination: { pageIndex: 0, pageSize: 8 }
   }), { wrapper });
 
-  for (let frame = 0; frame < 5; frame += 1) {
-    await new Promise(resolve => {
-      requestAnimationFrame(resolve);
-    });
-  }
+  await settled();
 
   expect(skeletons()).toBe(8);
 });

@@ -134,7 +134,7 @@ Pair `getSubRows` with `enableRowOrdering` (boolean or per-row predicate) and `o
 
 | Prop | Presentation |
 | --- | --- |
-| `loading` with **no rows yet** | Skeleton rows, as many as the body has room for ([below](#before-the-first-rows)), and bars for every head of a table with a column that takes its width from the rows ([below](#before-the-first-rows)) |
+| `loading` with **no rows yet** | Skeleton rows, as many as fill the body ([below](#before-the-first-rows)), and bars for every head of a table with a column that takes its width from the rows ([below](#before-the-first-rows)) |
 | `loading` with rows present | A blurring `LoadingOverlay` above the current rows — the data stays visible during refetches |
 | `loadingMore` | A trailing loader row under the last data row ([virtualization.md](virtualization.md)) |
 | `loadMoreError` | Replaces the trailing loader row with the message (`true` uses `labels.loadMoreError`; a node replaces it) plus a retry button that fires `onEndReached` again, held while the page is asked for again ([below](#asking-for-the-next-page-again)) |
@@ -161,7 +161,7 @@ A column as wide as what it holds (`meta.autosize`, `meta.minSizeFromContent`) h
 
 - **A table whose columns have their widths without the rows** shows its heads from the start: nothing of them will move.
 - **Once rows were read**, the columns keep the places these gave them ([sizing.md](sizing.md#measured-widths)), so a page that empties the table while it is on its way leaves the heads as they are. New column definitions ask for other rows, and are bars until they come.
-- **The skeleton fills the body**: as many whole rows as fit in it, each as tall as the table's own, and no more than a page brings where the table is paginated. Where the body is as tall as its rows (`scrollbars="x"`, or a table with no height of its own) or not measured yet, the page size counts them, between 3 and 12. Precedent: MUI X fills its viewport by the row height.
+- **The skeleton fills the body**: as many rows as it takes, each as tall as the table's own, the last of them cut by the body's edge as a row of yours would be, and no more than a page brings where the table is paginated. Nothing scrolls up or down meanwhile. So a table under a height at most (`mah`) stands from its first frame as high as its rows will make it. Where the body is as tall as its rows (`scrollbars="x"`, or a table with no height of its own) or not measured yet, the page size counts them, between 3 and 12. Precedent: MUI X rounds the rows its viewport takes up, and clips the last.
 - **The skeleton comes in after a pause** of 150ms, heads and rows alike: an answer that is quicker shows none of it, only the table's lines and then its rows.
 - The words are out of sight alone: each column keeps its name for a screen reader, and `aria-busy` on the table says that it is on its way.
 

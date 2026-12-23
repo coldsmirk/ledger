@@ -28,6 +28,7 @@ import { SIZES } from "./size";
 import { TableBody } from "./table-body";
 import { TableFooter } from "./table-footer";
 import { TableHeader } from "./table-header";
+import { bodyScrollbars } from "./use-body-layout";
 import { toPx } from "./utils";
 
 /**
@@ -349,7 +350,7 @@ export function TableGrid<TData extends RowData>(props: TableGridProps<TData>) {
       )}
 
       <BodyScroller
-        scrollbars={body.scrollbars}
+        scrollbars={bodyScrollbars(body, status)}
         viewportProps={props.viewportProps}
         viewportRef={body.assignViewport}
         onScrollPositionChange={scroll.onScrollPositionChange}

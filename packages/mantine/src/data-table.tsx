@@ -513,7 +513,7 @@ function DataTableFrame<TData extends RowData>({ frame }: { frame: TableFrame<TD
             onVirtualizerChange={scrolling.handle.onVirtualizerChange}
           />
         )}
-        viewportProps={bodyViewportProps(presentation, body, {
+        viewportProps={bodyViewportProps(presentation, body, status, {
           activeRowEnabled,
           rowNavigationHintId,
           labels,
