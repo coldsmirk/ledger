@@ -19,12 +19,27 @@ Mechanics worth knowing:
 - The boundary cell of each pinned block renders an **edge shade** (`data-pinned-edge`), visible only while content is actually scrolled past that edge (`data-scrolled-start` / `data-scrolled-end` on the root) — so an unscrolled table shows no phantom shadows. The edge is a hairline in `--ledger-border-color` and the shade a narrow fade in `--ledger-edge-shade` ([styling.md](styling.md#css-custom-properties)), so a pinned block reads as one plane over the columns scrolling beneath it rather than as a bar beside them. With `withColumnBorders` an end-pinned block's own leading border is its edge, and no second line is drawn beside it.
 - Every offset uses logical properties (`inset-inline-*`), so RTL mirrors for free.
 - Pinned cells read their background from the `--ledger-row-bg` pipeline: stripes, hover, and selected tints are always covered correctly. On a plain row they are opaque in `--ledger-body-bg`, the surface the table sits on — set it when that is not the page body ([styling.md](styling.md#css-custom-properties)).
-- The injected row-drag, selection, and expander columns are always pinned to the start in that display order, ahead of user pins, merged invisibly over the consumer's slice — they never appear in your `columnPinning` state, and neither the panel nor `column.pin()` can put them there.
+- The injected row-drag, selection, and expander columns are pinned to the start in that display order, ahead of user pins, merged invisibly over the consumer's slice — they never appear in your `columnPinning` state, and neither the panel nor `column.pin()` can put them there. They are the first to let go where [room runs short](#room-for-what-scrolls).
 - **What is scrolled into view stops clear of what is pinned.** A control reached by Tab, a cell your own code calls `scrollIntoView` on or a row asked for by [`scrollToRow`](api.md#imperative-handle) comes to rest beside the pinned columns and rows, never beneath them, which is what WCAG 2.2 asks of a focused control ([2.4.11](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html)); so does a head reached by Tab, and the body goes along with it. The cells and rows that scroll take the measured widths and heights of what is pinned as their `scroll-margin`. What is itself pinned is in view wherever the table stands, and scrolls nothing.
 - **A focus that is to be seen brings its control out from beneath what is pinned.** A browser scrolls only for what stands outside its region, so the table does the rest: where a focused control matches `:focus-visible` and is partly or wholly covered, it scrolls by as much as is covered, and nothing around the table moves. Everything else stays where it is: a control under the pointer that presses it, one out of sight that is given the focus with `preventScroll`, as a page does that puts back what it was left with, and the whole table as its window is left and returned to.
 - **A pinned column's position comes from its index in `columnPinning.start` / `.end`, not from `columnOrder`** (TanStack maps the array), which is why the columns panel reorders a pinned zone by rewriting that array instead.
 - Header drag-reorder follows the same rule: center drops rewrite `columnOrder`, while start/end drops rewrite that pinning slice. A column can only drop inside its current zone; use the pin controls to move between zones.
 - `columnPinning` belongs to the default `persistState` layout set ([state.md](state.md)).
+
+### Room for what scrolls
+
+A pinned column that takes the room of all the others leaves nothing to scroll beside it, which is what a phone or a narrow panel makes of a table pinned on a wide screen. So pinned columns are held at their edge only as far as **120 px of the viewport are left to what scrolls** (a date or an amount with its padding), or all of it where the scrolling columns are narrower. There is nothing to set.
+
+The room is given in the order of what a reader needs:
+
+1. the columns pinned at the start, from the edge inward: the first says whose row it is;
+2. those pinned at the end, from their edge inward;
+3. ledger's own at the start (drag handle, checkbox, chevron), together: they name nothing.
+
+One that no longer fits **lets go**: it keeps its place in the row and scrolls away with the rest, and carries no `data-pinned`. The pinning itself is not touched — `columnPinning`, `onColumnPinningChange` and the columns panel go on saying what was pinned — and the column is held again as soon as the table is wide enough, with no code of yours. So pin the column that names a row at every width, and leave the phone to the table.
+
+Precedent: AG Grid keeps 50 px of its center in view and unpins what overflows; MUI X and Ant Design leave it to the application.
+
 
 ## Row pinning
 

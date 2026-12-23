@@ -36,10 +36,19 @@ export interface ColumnWindowInput {
    */
   widths: Record<string, number>;
   /**
-   * The sticky pinned overlays narrow the visible center strip by their summed widths.
+   * The held columns narrow the visible center strip by what they cover; those let go at the start
+   * scroll by ahead of it.
    */
-  pinnedStartWidth: number;
-  pinnedEndWidth: number;
+  held: HeldStrip;
+}
+
+/**
+ * What stands over the viewport's edges, and ahead of the center in what scrolls.
+ */
+export interface HeldStrip {
+  start: number;
+  end: number;
+  releasedStart: number;
 }
 
 /**
@@ -127,14 +136,13 @@ export function measureColumnWindow(input: {
   offsets: readonly number[];
   scrollLeft: number;
   clientWidth: number;
-  pinnedStartWidth: number;
-  pinnedEndWidth: number;
+  held: HeldStrip;
   overscan: number;
 }): CenterRange {
   const count = input.offsets.length - 1;
   // RTL viewports report a negative scrollLeft; the window only needs the distance scrolled.
-  const from = Math.abs(input.scrollLeft);
-  const to = from + Math.max(0, input.clientWidth - input.pinnedStartWidth - input.pinnedEndWidth);
+  const from = Math.abs(input.scrollLeft) - input.held.releasedStart;
+  const to = from + Math.max(0, input.clientWidth - input.held.start - input.held.end);
   const first = Math.max(0, upperBound(input.offsets, from) - 1);
   const last = Math.max(first + 1, lowerBound(input.offsets, to));
 
@@ -267,8 +275,7 @@ export function useColumnWindow({
   viewport,
   centerColumnIds,
   widths,
-  pinnedStartWidth,
-  pinnedEndWidth
+  held
 }: ColumnWindowInput): ColumnWindow | null {
   const offsets = useMemo(() => centerOffsets(centerColumnIds, widths), [centerColumnIds, widths]);
   const {
@@ -284,7 +291,7 @@ export function useColumnWindow({
     }
 
     const scrollLeft = Math.abs(viewport.scrollLeft);
-    const strip = Math.max(0, viewport.clientWidth - pinnedStartWidth - pinnedEndWidth);
+    const strip = Math.max(0, viewport.clientWidth - held.start - held.end);
     // A discrete leap (scrollToColumn, a scrollbar jump) has no continuation to starve and no
     // shear to fear — one event, and the mirror already ran ahead of this listener — while a
     // transition would leave the landing blank for a render. It applies synchronously.
@@ -296,8 +303,7 @@ export function useColumnWindow({
         clientWidth: viewport.clientWidth,
         offsets,
         overscan,
-        pinnedEndWidth,
-        pinnedStartWidth,
+        held,
         scrollLeft: viewport.scrollLeft
       }),
       defer && !jumped
@@ -337,7 +343,7 @@ export function useColumnWindow({
   // the same commit that moved the columns; `measure` itself guards the disabled states.
   useLayoutEffect(() => {
     measure(false);
-  }, [measure, offsets, pinnedStartWidth, pinnedEndWidth]);
+  }, [measure, offsets, held.start, held.end, held.releasedStart]);
 
   const count = centerColumnIds.length;
 

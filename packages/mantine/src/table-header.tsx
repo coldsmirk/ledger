@@ -22,7 +22,7 @@ import { useDataTableContext } from "./context";
 import { mergeElementProps, resolveElementProps } from "./element-props";
 import { FilterPopover } from "./filter-popover";
 import { ledgerCommands } from "./ledger-commands";
-import { pinnedCellStyle, pinnedEdge } from "./pinning";
+import { heldPlace } from "./pinning";
 import { SIZES } from "./size";
 import { syncTruncationTitle } from "./truncate";
 import { useColumnReorder } from "./use-column-reorder";
@@ -152,9 +152,10 @@ function HeaderCell<TData extends RowData>({
   colSpan,
   ariaColIndex
 }: HeaderCellProps<TData>) {
-  const { getStyles } = useDataTableContext();
+  const { getStyles, held } = useDataTableContext();
   const { column } = header;
   const { meta } = column.columnDef;
+  const heldAt = heldPlace([column.id], held);
   const internal = isInternalColumn(column.id);
 
   const canSort = column.getCanSort();
@@ -178,12 +179,11 @@ function HeaderCell<TData extends RowData>({
         "data-dragging": dragged || undefined,
         "data-drop-side": dropSide ?? undefined,
         "data-ledger-column-id": column.id,
-        "data-pinned": column.getIsPinned() || undefined,
-        "data-pinned-edge": pinnedEdge(column),
+        ...heldAt?.attributes,
         "data-resizing": resizing || undefined,
         "data-sortable": canSort || undefined,
         role: "columnheader",
-        ...getStyles("headerCell", { style: pinnedCellStyle(column) }),
+        ...getStyles("headerCell", { style: heldAt?.style }),
         ...reorder.getHeaderProps(column.id)
       })}
     >

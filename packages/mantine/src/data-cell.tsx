@@ -16,7 +16,7 @@ import { useDataTableContext } from "./context";
 import { cellValue, normalizeEdit } from "./edit-meta";
 import { mergeElementProps, resolveElementProps } from "./element-props";
 import { ExpanderCell } from "./expander";
-import { pinnedCellStyle, pinnedEdge } from "./pinning";
+import { heldPlace } from "./pinning";
 import { RowNameContext } from "./row-name";
 import { SIZES } from "./size";
 import { syncTruncationTitle } from "./truncate";
@@ -320,8 +320,13 @@ export function DataCell({
   ariaColIndex,
   last
 }: DataCellProps) {
-  const { getStyles, cellRole } = useDataTableContext();
+  const {
+    getStyles,
+    cellRole,
+    held
+  } = useDataTableContext();
   const { column, row } = cell;
+  const heldAt = heldPlace([column.id], held);
   const { table } = cell.getContext();
   const ledger = table.options.meta?.ledger;
   const editMode = ledger?.editing.mode ?? "cell";
@@ -356,7 +361,7 @@ export function DataCell({
   // them, while `role` and the structural data-attributes stay ledger's. Spreading the answer
   // into the owned object would let an `attributes.selectionCell.onClick` replace the handler
   // that keeps a control column from activating its row, and rewrite `role` besides.
-  const owned = mergeElementProps(getStyles(cellSelector(column.id), { style: pinnedCellStyle(column) }), {
+  const owned = mergeElementProps(getStyles(cellSelector(column.id), { style: heldAt?.style }), {
     "aria-colindex": ariaColIndex,
     "aria-colspan": colSpan > 1 ? colSpan : undefined,
     "aria-rowspan": rowSpan > 1 ? rowSpan : undefined,
@@ -367,8 +372,7 @@ export function DataCell({
     "data-last": last || undefined,
     "data-leading": column.getIsFirstColumn() || undefined,
     "data-ledger-column-id": column.id,
-    "data-pinned": column.getIsPinned() || undefined,
-    "data-pinned-edge": pinnedEdge(column),
+    ...heldAt?.attributes,
     role: cellRole,
     rowSpan: rowSpan > 1 ? rowSpan : undefined,
     onClick: stopActivation ?? (ledger?.editTrigger === "click" ? startEditing : undefined),

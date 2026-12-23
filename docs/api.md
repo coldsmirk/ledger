@@ -339,7 +339,7 @@ interface DataTableHandle<TData> {
   viewport: HTMLDivElement | null;   // the ScrollArea viewport
   scrollToRow: (rowId: string, options?: DataTableScrollOptions) => void;
   scrollToIndex: (index: number, options?: DataTableScrollOptions) => void;  // the page's row model
-  scrollToColumn: (columnId: string, options?: DataTableScrollOptions) => void;  // width-engine math; pinned targets no-op
+  scrollToColumn: (columnId: string, options?: DataTableScrollOptions) => void;  // width-engine math; a column held at an edge is in view, and scrolls nothing
   getScrollSnapshot: () => DataTableScrollSnapshot | null;  // opaque plain-data snapshot; call while mounted (e.g. parent useLayoutEffect cleanup)
   startEditing: (rowId: string, columnId?: string) => void;   // cell mode requires columnId; row mode focuses it
   stopEditing: (options?: { commit?: boolean }) => void;   // default commit: true

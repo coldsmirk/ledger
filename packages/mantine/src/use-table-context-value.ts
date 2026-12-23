@@ -7,6 +7,7 @@ import type { DataTableIcons } from "./icons";
 import type { DataTableLabels } from "./labels";
 import type { LedgerCommands } from "./ledger-commands";
 import type { LedgerMeta } from "./ledger-meta";
+import type { HeldColumns } from "./pinning";
 import type { TableRowReorder } from "./use-table-row-reorder";
 
 /**
@@ -59,6 +60,7 @@ export interface ContextParts<TData extends RowData> {
   instanceId: string;
   size: MantineSize;
   filterMode: "client" | "server";
+  held: HeldColumns;
   virtualized: boolean;
   isTree: boolean;
   columnHeadersVisible: boolean;
@@ -71,6 +73,7 @@ export function useTableContextValue<TData extends RowData>(parts: ContextParts<
     instanceId,
     size,
     filterMode,
+    held,
     isTree,
     columnHeadersVisible,
     stylesRevision,
@@ -115,6 +118,7 @@ export function useTableContextValue<TData extends RowData>(parts: ContextParts<
         icons,
         size,
         filterMode,
+        held,
         virtualizedRows,
         cellRole: isTree ? "gridcell" : "cell",
         isTree,
@@ -143,6 +147,7 @@ export function useTableContextValue<TData extends RowData>(parts: ContextParts<
       icons,
       size,
       filterMode,
+      held,
       virtualizedRows,
       isTree,
       columnHeadersVisible,

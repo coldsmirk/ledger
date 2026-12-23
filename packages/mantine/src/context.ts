@@ -6,6 +6,7 @@ import type { DataTableFactory } from "./data-table-props";
 import type { DataTableElementProps } from "./element-props";
 import type { DataTableIcons } from "./icons";
 import type { DataTableLabels } from "./labels";
+import type { HeldColumns } from "./pinning";
 import type { RowReorderKeyboard } from "./row-reorder";
 import type { HeaderGroup, Row } from "./types";
 import type { LedgerExpansionController, LedgerSelectionController } from "./use-row-commands";
@@ -40,6 +41,11 @@ export interface DataTableContextValue {
    */
   size: MantineSize;
   filterMode: "client" | "server";
+  /**
+   * The pinned columns held at their edge (`pinning.ts`). Of one identity until others are, so that
+   * the memoized rows hear of it exactly then.
+   */
+  held: HeldColumns;
   /**
    * Row virtualization active — rows must then carry aria-rowindex (header rows included).
    */

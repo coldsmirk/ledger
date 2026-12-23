@@ -13,7 +13,7 @@ import { flexRender } from "@tanstack/react-table";
 
 import { useDataTableContext } from "./context";
 import { mergeElementProps, resolveElementProps } from "./element-props";
-import { pinnedCellStyle, pinnedEdge } from "./pinning";
+import { heldPlace } from "./pinning";
 import { headerInEndZone, windowHeaderCells, withFillerCell } from "./use-column-window";
 
 /**
@@ -51,37 +51,41 @@ export function TableFooter<TData extends RowData>({
   const {
     getStyles,
     footerRowProps,
-    cellRole
+    cellRole,
+    held
   } = useDataTableContext();
 
   const renderCell = (
     footer: Header<TData, unknown>,
     colSpan: number | undefined,
     ariaColIndex: number | undefined
-  ) => (
+  ) => {
+    const heldAt = heldPlace([footer.column.id], held);
+
     // A cell, not a header cell, in the DOM as in the ARIA table: totals are data, and Mantine's
     // header cell carries an unlayered `text-align: start` that would override the column's
     // alignment (docs/styling.md).
-    <MantineTable.Td
-      key={footer.id}
-      {...mergeElementProps(resolveElementProps(footer.column.columnDef.meta?.footerCellProps, footer), {
-        "aria-colindex": ariaColIndex,
-        colSpan: colSpan ?? footer.colSpan,
-        "data-align": footer.column.columnDef.meta?.align,
-        // Autosize measures the footer like every other rendered cell, and finds it the
-        // same way (docs/sizing.md).
-        "data-ledger-column-id": footer.column.id,
-        "data-pinned": footer.column.getIsPinned() || undefined,
-        "data-pinned-edge": pinnedEdge(footer.column),
-        role: cellRole,
-        ...getStyles("footerCell", { style: pinnedCellStyle(footer.column) })
-      })}
-    >
-      {footer.isPlaceholder
-        ? null
-        : flexRender(footer.column.columnDef.footer, footer.getContext())}
-    </MantineTable.Td>
-  );
+    return (
+      <MantineTable.Td
+        key={footer.id}
+        {...mergeElementProps(resolveElementProps(footer.column.columnDef.meta?.footerCellProps, footer), {
+          "aria-colindex": ariaColIndex,
+          colSpan: colSpan ?? footer.colSpan,
+          "data-align": footer.column.columnDef.meta?.align,
+          // Autosize measures the footer like every other rendered cell, and finds it the
+          // same way (docs/sizing.md).
+          "data-ledger-column-id": footer.column.id,
+          ...heldAt?.attributes,
+          role: cellRole,
+          ...getStyles("footerCell", { style: heldAt?.style })
+        })}
+      >
+        {footer.isPlaceholder
+          ? null
+          : flexRender(footer.column.columnDef.footer, footer.getContext())}
+      </MantineTable.Td>
+    );
+  };
 
   return (
     <MantineTable.Tfoot {...getStyles("tfoot")}>

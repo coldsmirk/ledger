@@ -34,8 +34,11 @@ describe("measureColumnWindow", () => {
       clientWidth: 250,
       offsets: OFFSETS,
       overscan: 1,
-      pinnedEndWidth: 0,
-      pinnedStartWidth: 0,
+      held: {
+        start: 0,
+        end: 0,
+        releasedStart: 0
+      },
       scrollLeft: 450
     })).toEqual({ end: 8, start: 3 });
   });
@@ -45,8 +48,11 @@ describe("measureColumnWindow", () => {
       clientWidth: 250,
       offsets: OFFSETS,
       overscan: 4,
-      pinnedEndWidth: 0,
-      pinnedStartWidth: 0,
+      held: {
+        start: 0,
+        end: 0,
+        releasedStart: 0
+      },
       scrollLeft: 0
     })).toEqual({ end: 7, start: 0 });
 
@@ -54,8 +60,11 @@ describe("measureColumnWindow", () => {
       clientWidth: 250,
       offsets: OFFSETS,
       overscan: 4,
-      pinnedEndWidth: 0,
-      pinnedStartWidth: 0,
+      held: {
+        start: 0,
+        end: 0,
+        releasedStart: 0
+      },
       scrollLeft: 750
     })).toEqual({ end: 10, start: 3 });
   });
@@ -65,15 +74,21 @@ describe("measureColumnWindow", () => {
       clientWidth: 250,
       offsets: OFFSETS,
       overscan: 0,
-      pinnedEndWidth: 0,
-      pinnedStartWidth: 0,
+      held: {
+        start: 0,
+        end: 0,
+        releasedStart: 0
+      },
       scrollLeft: -450
     })).toEqual(measureColumnWindow({
       clientWidth: 250,
       offsets: OFFSETS,
       overscan: 0,
-      pinnedEndWidth: 0,
-      pinnedStartWidth: 0,
+      held: {
+        start: 0,
+        end: 0,
+        releasedStart: 0
+      },
       scrollLeft: 450
     }));
   });
@@ -85,10 +100,28 @@ describe("measureColumnWindow", () => {
       clientWidth: 250,
       offsets: OFFSETS,
       overscan: 0,
-      pinnedEndWidth: 50,
-      pinnedStartWidth: 100,
+      held: {
+        start: 100,
+        end: 50,
+        releasedStart: 0
+      },
       scrollLeft: 450
     })).toEqual({ end: 6, start: 4 });
+  });
+
+  it("counts from the center's start where columns pinned ahead of it have let go", () => {
+    // 98px let go scroll by first: at 100 the center has moved by 2 alone, and shows its first two.
+    expect(measureColumnWindow({
+      clientWidth: 250,
+      offsets: OFFSETS,
+      overscan: 0,
+      held: {
+        start: 100,
+        end: 0,
+        releasedStart: 98
+      },
+      scrollLeft: 100
+    })).toEqual({ end: 2, start: 0 });
   });
 
   it("keeps at least one column when the viewport has no measured width", () => {
@@ -96,8 +129,11 @@ describe("measureColumnWindow", () => {
       clientWidth: 0,
       offsets: OFFSETS,
       overscan: 0,
-      pinnedEndWidth: 0,
-      pinnedStartWidth: 0,
+      held: {
+        start: 0,
+        end: 0,
+        releasedStart: 0
+      },
       scrollLeft: 0
     })).toEqual({ end: 1, start: 0 });
   });

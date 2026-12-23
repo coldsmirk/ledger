@@ -74,8 +74,8 @@ function columnScrollTarget(
 }
 
 /**
- * Pure width-engine math, no DOM measurement: the column's center-zone offset from the same prefix
- * numbers the window uses, against the strip the pinned overlays leave visible. Works with or
+ * Pure width-engine math, no DOM measurement: the column's offset from the same widths the window
+ * uses, against the strip the held columns leave visible. Works with or
  * without a column window — the target column need not be rendered to be reachable.
  */
 function scrollColumn<TData extends RowData>(
@@ -86,27 +86,28 @@ function scrollColumn<TData extends RowData>(
 ): void {
   const {
     columns,
-    pinnedStartCount,
-    pinnedEndCount,
+    held,
+    heldWidths,
     widths
   } = geometry;
   const index = geometry.displayIndexById.get(columnId);
 
-  // Pinned columns are sticky — always in view, nothing to scroll.
-  if (index === undefined || index < pinnedStartCount || index >= columns.length - pinnedEndCount) {
+  // A held column is sticky — always in view, nothing to scroll.
+  if (index === undefined || held.start.includes(columnId) || held.end.includes(columnId)) {
     return;
   }
 
-  let offset = 0;
+  // Where it stands in what scrolls, from the end of what is held over the start of it.
+  let offset = -heldWidths.start;
 
-  for (let i = pinnedStartCount; i < index; i += 1) {
-    offset += widths.byId[columns[i]!.id] ?? 0;
+  for (const { id } of columns.slice(0, index)) {
+    offset += widths.byId[id] ?? 0;
   }
 
   const target = columnScrollTarget(options?.align ?? "auto", {
     offset,
     width: widths.byId[columnId] ?? 0,
-    strip: Math.max(0, element.clientWidth - geometry.pinnedStartWidth - geometry.pinnedEndWidth),
+    strip: Math.max(0, element.clientWidth - heldWidths.start - heldWidths.end),
     current: Math.abs(element.scrollLeft)
   });
 

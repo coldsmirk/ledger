@@ -1,6 +1,7 @@
 import type { RefObject } from "react";
 
 import type { ScrollSnapshotData } from "./scroll-snapshot";
+import type { HeldWidths } from "./use-column-geometry";
 
 /**
  * The body's scroll as the rest of the table follows it (docs/sizing.md): the header and footer
@@ -18,6 +19,10 @@ export interface ScrollRegionsInput {
    * The column variables, whose change can move where the body may scroll to.
    */
   columnVariables: Record<string, string>;
+  /**
+   * How far from each end the held columns there come to their place (`HeldWidths`).
+   */
+  heldReach: HeldWidths["reach"];
   hasFooter: boolean;
   initialScroll: ScrollSnapshotData | null;
   /**
@@ -135,7 +140,8 @@ export function useScrollRegions(input: ScrollRegionsInput): ScrollRegions {
 
     const max = element.scrollWidth - element.clientWidth;
     const offset = Math.abs(element.scrollLeft);
-    const next = { start: offset > 1, end: max > 1 && offset < max - 1 };
+    const { start, end } = input.heldReach;
+    const next = { start: offset > start + 1, end: max > 1 && offset < max - end - 1 };
 
     setScrollEdges(previous => previous.start === next.start && previous.end === next.end ? previous : next);
   });
