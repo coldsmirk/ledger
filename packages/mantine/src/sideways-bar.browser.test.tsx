@@ -139,8 +139,7 @@ describe("the sideways bar", () => {
     expect(above(row(39))).toBe(BAR);
 
     rerender(table(700));
-    await frames(3);
-    expect(above(row(39))).toBe(0);
+    await expect.poll(() => above(row(39))).toBe(0);
   });
 
   it.each([
