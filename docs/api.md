@@ -156,6 +156,7 @@ One trio per slice — `x` (controlled) / `defaultX` (uncontrolled) / `onXChange
 | `tableMinWidth` | `number \| string` | — | Content-width floor ([sizing.md](sizing.md)) |
 | `scrollbars` | `"xy" \| "x"` | `"xy"` | `"x"` grows the table to its rows' full height with horizontal-only scrolling and no nested `ScrollArea` ([sizing.md](sizing.md#horizontal-only-scrolling)) |
 | `columnMinSizeFromHeader` | `boolean` | `false` | Every column at least as wide as its header, unless its own `meta.minSizeFromHeader` says otherwise ([sizing.md](sizing.md#a-header-held-whole)) |
+| `columnStretch` | `"grow" \| "equal"` | `"grow"` | Who takes what the content leaves: the grow columns by their bases (every column where none grows), or every column in equal parts but those a user resized and the injected ones ([sizing.md](sizing.md#sharing-what-is-left)) |
 | `virtualizedRows` | `boolean \| { estimateHeight?: number; overscan?: number }` | `false` | Object defaults: `rowHeight` / `--ledger-row-height` if set, else the size's row height / 8 ([virtualization.md](virtualization.md)) |
 | `virtualizedColumns` | `boolean \| { overscan?: number }` | `false` | Center-zone column window; overscan default 4, nothing to estimate ([virtualization.md](virtualization.md#column-virtualization)) |
 | `initialScroll` | `DataTableScrollSnapshot \| null` | — | Mount-only scroll snapshot from `handle.getScrollSnapshot()`; applied once to the rows the table mounts with, clamped and best-effort ([virtualization.md](virtualization.md#restoring-scroll-position)) |
@@ -195,6 +196,8 @@ interface ColumnMeta<TData, TValue> {
   autosize?: boolean;               // fit to the rendered content, kept fitted (sizing.md#autosize)
   growToContentFirst?: boolean;     // a grow column's room goes to its content first
                                     // (sizing.md#growing-to-the-content-first)
+  minSizeFromContent?: number;      // never narrower than the typical content, this many pixels
+                                    // at most (sizing.md#a-floor-from-the-content)
   minSizeFromHeader?: boolean;      // never narrower than the header; overrides the table's
                                     // columnMinSizeFromHeader (sizing.md#a-header-held-whole)
   filter?: DataTableFilterVariant | DataTableFilterConfig

@@ -274,6 +274,13 @@ export type DataTableExpanderPlacement = "column" | "inline";
  */
 export type DataTableScrollbars = "xy" | "x";
 
+/**
+ * Who takes the room a table has left once its columns hold their content: the grow columns by their
+ * bases — every column where none grows — or every column in equal parts
+ * (docs/sizing.md#sharing-what-is-left).
+ */
+export type ColumnStretch = "grow" | "equal";
+
 export type DataTableEditTrigger = "double-click" | "click";
 
 /**
@@ -658,6 +665,16 @@ declare module "@tanstack/react-table" {
      * `columnMinSizeFromHeader` either way.
      */
     minSizeFromHeader?: boolean;
+    /**
+     * Never narrower than the column's typical content, up to this many pixels: what a
+     * [`truncate`](docs/columns.md#the-meta-extension) column's cells need but for the outliers, what
+     * any other column's widest needs, header and footer among them, measured as `autosize` measures
+     * and kept measured (docs/sizing.md#a-floor-from-the-content). The measured floor raises the
+     * column's `minSize`, and stands for the default basis of a grow column, so that one of short
+     * values stands as narrow as they are; a user's resize still wins over it, and `maxSize` still
+     * caps it.
+     */
+    minSizeFromContent?: number;
     /**
      * Header filter UI: a variant shorthand, a config, or a fully custom renderer.
      */

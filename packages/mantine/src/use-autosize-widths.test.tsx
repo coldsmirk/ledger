@@ -336,6 +336,56 @@ interface Rate {
   selling: string;
 }
 
+function floored(meta: ColumnDef<Account, any>["meta"]): Array<ColumnDef<Account, any>> {
+  return accountColumns({ minSizeFromContent: 160, ...meta }).map(column => {
+    return { ...column, minSize: undefined };
+  });
+}
+
+describe("meta.minSizeFromContent", () => {
+  it("holds a column at its typical content, its cap at most and as narrow as short values", () => {
+    // "Northern Harbour Shipping" needs 258 and "Branch" 68, which is past the room.
+    expect(drawnWidths(100, floored({}))).toEqual(["160px", "68px"]);
+  });
+
+  it("leaves the name that stands out to the ellipsis of a column that truncates", () => {
+    const data = [...accounts("Harbour A", "Harbour B", "Harbour C", "Harbour D"), ...SHIPPING];
+
+    expect(drawnWidths(100, floored({ truncate: true }), data)).toEqual(["98px", "68px"]);
+  });
+
+  it("is bounded by a user's resize", () => {
+    inViewport(100);
+
+    const { container } = render(
+      <DataTable columns={floored({})} columnSizing={{ customer: 50 }} data={SHIPPING} getRowId={row => row.id} />,
+      { wrapper }
+    );
+
+    expect(columnWidth(container, "customer")).toBe("50px");
+  });
+});
+
+describe("columnStretch", () => {
+  const columns = [accountColumns({ autosize: true })[0]!, accountColumns({})[1]!];
+
+  it("gives the grow columns what is left by default", () => {
+    expect(drawnWidths(400, columns)).toEqual(["258px", "142px"]);
+  });
+
+  it("gives every column an equal part under `equal`", () => {
+    inViewport(400);
+
+    const { container } = render(
+      <DataTable columns={columns} columnStretch="equal" data={SHIPPING} getRowId={row => row.id} />,
+      { wrapper }
+    );
+
+    // 258 and the branch's basis of 60 leave 82, 41 each.
+    expect(accountWidths(container)).toEqual(["299px", "101px"]);
+  });
+});
+
 const rateColumns: Array<ColumnDef<Rate, any>> = [
   {
     accessorKey: "buying",

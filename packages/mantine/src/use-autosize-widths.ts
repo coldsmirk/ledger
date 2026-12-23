@@ -14,6 +14,9 @@ import type { Column, Row } from "./types";
  * - **header widths** — `meta.minSizeFromHeader`, or the table's `columnMinSizeFromHeader`: each
  * such column's header measured whole, a floor under the column's width
  * (docs/sizing.md#a-header-held-whole). A column fitted by `autosize` holds its header already.
+ * - **content floors** — `meta.minSizeFromContent`: what each such column's typical content needs,
+ * its cap at most, a floor under the column's width (docs/sizing.md#a-floor-from-the-content). A
+ * column fitted by `autosize` holds its content already.
  *
  * When a fit is taken, and what it may do:
  * - **A new view refits.** Different rows (a new page, a filter, a sort — anything that changes the
@@ -63,6 +66,11 @@ export interface AutosizeWidths {
    * The measured header of each column that asks never to be narrower than it.
    */
   headerWidths: Readonly<Record<string, number>>;
+  /**
+   * The floor each `meta.minSizeFromContent` column that has been measured takes from its typical
+   * content.
+   */
+  contentFloors: Readonly<Record<string, number>>;
 }
 
 export interface AutosizeWidthsInput<TData extends RowData> {
@@ -117,6 +125,11 @@ interface WidthTarget extends AutosizeTarget {
    * fitted column holds its header already.
    */
   holdsHeader: boolean;
+  /**
+   * Its typical content is a floor under its width, this many pixels at most:
+   * `meta.minSizeFromContent`. A fitted column holds its content already.
+   */
+  contentFloorCap: number | undefined;
 }
 
 /**
@@ -137,17 +150,20 @@ function autosizeTargets<TData extends RowData>(
     const fitted = meta?.autosize === true;
     const growsToContent = !fitted && meta?.growToContentFirst === true;
     const holdsHeader = !fitted && (meta?.minSizeFromHeader ?? minSizeFromHeader);
+    const contentFloorCap = fitted ? undefined : meta?.minSizeFromContent;
+    const measuresContent = fitted || growsToContent || contentFloorCap !== undefined;
 
-    return fitted || growsToContent || holdsHeader
+    return measuresContent || holdsHeader
       ? [
           {
             columnId: column.id,
-            extent: fitted || growsToContent ? "content" : "header",
+            extent: measuresContent ? "content" : "header",
             hasFilter: meta?.filter !== undefined,
             truncate: meta?.truncate === true,
             fitted,
             growsToContent,
-            holdsHeader
+            holdsHeader,
+            contentFloorCap
           }
         ]
       : [];
@@ -161,12 +177,14 @@ function byUse(widths: MeasuredWidths, targets: readonly WidthTarget[]): Autosiz
   const fits: Record<string, number> = {};
   const contentWidths: Record<string, ContentWidths> = {};
   const headerWidths: Record<string, number> = {};
+  const contentFloors: Record<string, number> = {};
 
   for (const {
     columnId,
     fitted,
     growsToContent,
-    holdsHeader
+    holdsHeader,
+    contentFloorCap
   } of targets) {
     const { content, header } = widths[columnId] ?? {};
 
@@ -181,12 +199,17 @@ function byUse(widths: MeasuredWidths, targets: readonly WidthTarget[]): Autosiz
     if (header !== undefined && holdsHeader) {
       headerWidths[columnId] = header;
     }
+
+    if (content !== undefined && contentFloorCap !== undefined) {
+      contentFloors[columnId] = Math.min(content.typical, contentFloorCap);
+    }
   }
 
   return {
     fits,
     contentWidths,
-    headerWidths
+    headerWidths,
+    contentFloors
   };
 }
 

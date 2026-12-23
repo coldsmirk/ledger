@@ -25,6 +25,7 @@ import type { DataTableScrollSnapshot } from "./scroll-snapshot";
 import type { DataTableSearch } from "./search";
 import type { DataTableSelectionBar } from "./selection-bar";
 import type {
+  ColumnStretch,
   DataTableHandle,
   DataTableScrollbars,
   HeaderGroup,
@@ -145,6 +146,12 @@ export interface DataTableBaseProps<TData extends RowData>
    * says otherwise (docs/sizing.md#a-header-held-whole).
    */
   columnMinSizeFromHeader?: boolean;
+  /**
+   * Who takes the room left once the columns hold their content: `"grow"` (default) the grow columns
+   * by their bases — every column where none grows — and `"equal"` every column in equal parts, but
+   * those a user resized and the injected ones (docs/sizing.md#sharing-what-is-left).
+   */
+  columnStretch?: ColumnStretch;
 
   /* Scale */
   /**

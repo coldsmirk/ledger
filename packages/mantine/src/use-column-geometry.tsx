@@ -2,7 +2,7 @@ import type { MantineSize } from "@mantine/core";
 import type { RowData } from "@tanstack/react-table";
 import type { ReactNode } from "react";
 
-import type { Column, TableInstance } from "./types";
+import type { Column, ColumnStretch, TableInstance } from "./types";
 import type { MeasuredColumnWidths } from "./use-column-widths";
 import type { ColumnWindowView } from "./use-column-window";
 
@@ -30,6 +30,7 @@ export interface ColumnGeometryInput {
   viewport: HTMLDivElement | null;
   tableMinWidth: number | string | undefined;
   minSizeFromHeader: boolean;
+  columnStretch: ColumnStretch;
   /**
    * The rows are virtualized, so autosize measures a sample rather than every row.
    */
@@ -289,6 +290,7 @@ export function useColumnGeometry<TData extends RowData>(
   const widths = useColumnWidths(table, {
     autosizeWidths,
     columns,
+    columnStretch: input.columnStretch,
     injectedWidth: SIZES[input.size].injectedWidth,
     tableMinWidth: input.tableMinWidth,
     viewport: input.viewport

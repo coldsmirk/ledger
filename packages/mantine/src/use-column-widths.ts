@@ -1,7 +1,7 @@
 import type { RowData } from "@tanstack/react-table";
 
 import type { ContentWidths } from "./column-autosize";
-import type { Column, TableInstance } from "./types";
+import type { Column, ColumnStretch, TableInstance } from "./types";
 import type { AutosizeWidths } from "./use-autosize-widths";
 
 /**
@@ -11,19 +11,21 @@ import type { AutosizeWidths } from "./use-autosize-widths";
  *
  * Rules, in order:
  * - a column's minimum is its declared `minSize`, raised to its measured header where it asks
- * never to be narrower than it (`meta.minSizeFromHeader`) — except under a user's resize, which
- * the declared bounds alone clamp;
+ * never to be narrower than it (`meta.minSizeFromHeader`), and to its measured typical content
+ * where it asks never to be narrower than that, up to a cap (`meta.minSizeFromContent`) — except
+ * under a user's resize, which the declared bounds alone clamp;
  * - a column with an explicit width (user-resized `columnSizing` entry, else its fitted content
  * width under `meta.autosize`, else the author's `size`, else `defaultColumn.size`) is fixed at
  * that width, clamped to its minimum and its declared max;
- * - a column without one is a grow column with basis `minSize ?? 80`; container surplus goes first
- * to the grow columns that ask for their content (`meta.growToContentFirst`), in equal shares until
- * each holds its typical cells, then until each holds all of them, and what is left is distributed
- * over every grow column proportionally to the bases (integer floor, remainder in display order),
- * capped by maxSize; when the container is too small every grow column falls back to its basis and
- * the table overflows into horizontal scroll;
- * - with no grow columns at all, surplus distributes proportionally over every column up to each
- * maxSize. Hard maximums win over filling the viewport: what no column may take is the filler,
+ * - a column without one is a grow column with basis `minSize ?? 80`, or, where its content's floor
+ * is measured, that floor; container surplus goes first to the grow columns that ask for their
+ * content (`meta.growToContentFirst`), in equal shares until each holds its typical cells, then
+ * until each holds all of them; when the container is too small every grow column falls back to its
+ * basis and the table overflows into horizontal scroll;
+ * - what is left goes, under `columnStretch: "grow"`, to every grow column proportionally to the
+ * bases (integer floor, remainder in display order), and, with no grow columns at all, over every
+ * column; under `"equal"`, to every column in equal parts but those a user resized and the injected
+ * ones; always up to each maxSize. Hard maximums win over filling the viewport: what no column may take is the filler,
  * an empty col between the scrolling columns and the end-pinned ones that every row carries a
  * cell of, so the table still spans the viewport (docs/sizing.md#the-filler).
  *
@@ -57,6 +59,12 @@ export interface ColumnWidthSpec {
    * (`meta.minSizeFromHeader`): a floor under every width but a user's resize.
    */
   headerWidth: number | undefined;
+  /**
+   * The column's measured typical content, its cap at most, for a column that asks never to be
+   * narrower than it (`meta.minSizeFromContent`): a floor under every width but a user's resize,
+   * and a grow column's basis where it declares none.
+   */
+  contentFloor: number | undefined;
   size: number | undefined;
   minSize: number | undefined;
   maxSize: number | undefined;
@@ -99,12 +107,15 @@ function clampWidth(value: number, min: number | undefined, max: number | undefi
 }
 
 /**
- * The column's declared `minSize`, raised to its measured header where it has one.
+ * The column's declared `minSize`, raised to what was measured of its header and content where it
+ * holds them.
  */
-function headerMinSize(column: ColumnWidthSpec): number | undefined {
-  const headerWidth = finiteNumber(column.headerWidth);
+function measuredMinSize(column: ColumnWidthSpec): number | undefined {
+  const floors = [column.headerWidth, column.contentFloor]
+    .map(width => finiteNumber(width))
+    .filter(width => width !== undefined);
 
-  return headerWidth === undefined ? column.minSize : Math.max(headerWidth, finiteNumber(column.minSize) ?? 0);
+  return floors.length === 0 ? column.minSize : Math.max(...floors, finiteNumber(column.minSize) ?? 0);
 }
 
 interface SurplusRecipient {
@@ -173,10 +184,40 @@ function distributeSurplus(
   return 0;
 }
 
+/**
+ * Who takes what the content leaves: the grow columns by their bases — every column where none
+ * grows — or, under `"equal"`, every column in equal parts but those a user resized and the injected
+ * ones.
+ */
+function restRecipients(
+  columns: ColumnWidthSpec[],
+  columnSizing: Record<string, number>,
+  byId: Record<string, number>,
+  growColumns: SurplusRecipient[],
+  columnStretch: ColumnStretch
+): SurplusRecipient[] {
+  if (columnStretch === "grow" && growColumns.length > 0) {
+    return growColumns;
+  }
+
+  const takers = columnStretch === "grow"
+    ? columns
+    : columns.filter(column => !isInternalColumn(column.id) && finiteNumber(columnSizing[column.id]) === undefined);
+
+  return takers.map(column => {
+    return {
+      id: column.id,
+      weight: columnStretch === "grow" ? byId[column.id] ?? 0 : 1,
+      max: normalizedBound(column.maxSize)
+    };
+  });
+}
+
 export function resolveColumnWidths(
   columns: ColumnWidthSpec[],
   columnSizing: Record<string, number>,
-  availableWidth: number
+  availableWidth: number,
+  columnStretch: ColumnStretch = "grow"
 ): ColumnWidths {
   const byId: Record<string, number> = {};
   const growColumns: SurplusRecipient[] = [];
@@ -186,10 +227,13 @@ export function resolveColumnWidths(
   for (const column of columns) {
     const resized = finiteNumber(columnSizing[column.id]);
     const sized = resized ?? finiteNumber(column.fit) ?? finiteNumber(column.size);
-    const minSize = resized === undefined ? headerMinSize(column) : column.minSize;
+    const minSize = resized === undefined ? measuredMinSize(column) : column.minSize;
 
     if (sized === undefined) {
-      const basis = clampWidth(column.minSize ?? DEFAULT_FLEX_BASIS, minSize, column.maxSize);
+      // A floor measured from the content stands for the default basis: the column stands as narrow
+      // as what it holds.
+      const defaultBasis = column.contentFloor === undefined ? DEFAULT_FLEX_BASIS : 0;
+      const basis = clampWidth(column.minSize ?? defaultBasis, minSize, column.maxSize);
       const max = normalizedBound(column.maxSize);
       byId[column.id] = basis;
       growColumns.push({
@@ -222,15 +266,7 @@ export function resolveColumnWidths(
   const surplus = targetWidth - baseTotal;
 
   if (surplus > 0) {
-    const recipients = growColumns.length > 0
-      ? growColumns
-      : columns.map(column => {
-          return {
-            id: column.id,
-            weight: byId[column.id] ?? 0,
-            max: normalizedBound(column.maxSize)
-          };
-        });
+    const recipients = restRecipients(columns, columnSizing, byId, growColumns, columnStretch);
 
     // CSS Grid's rule for a `minmax(<minSize>, auto)` track (Level 2, §12.6), content before anything
     // else: the room is shared equally until each reaches its growth limit. The typical cells of all go
@@ -281,6 +317,7 @@ export interface ColumnWidthsInput<TData extends RowData> {
   columns: Array<Column<TData, unknown>>;
   viewport: HTMLDivElement | null;
   tableMinWidth: number | string | undefined;
+  columnStretch: ColumnStretch;
   /**
    * The injected columns' width — the table's `size` decides it (`size.ts`) — for every
    * bound an override left unsaid.
@@ -288,8 +325,8 @@ export interface ColumnWidthsInput<TData extends RowData> {
   injectedWidth: number;
   /**
    * The measured widths (`use-autosize-widths.ts`): the `meta.autosize` columns' fits, the content
-   * the `meta.growToContentFirst` columns grow to, and the headers of the columns that ask never to be
-   * narrower than them.
+   * the `meta.growToContentFirst` columns grow to, and the headers and typical content of the columns
+   * that ask never to be narrower than them.
    */
   autosizeWidths: AutosizeWidths;
 }
@@ -309,6 +346,7 @@ export function useColumnWidths<TData extends RowData>(
     columns,
     viewport,
     tableMinWidth,
+    columnStretch,
     injectedWidth,
     autosizeWidths
   }: ColumnWidthsInput<TData>
@@ -355,6 +393,7 @@ export function useColumnWidths<TData extends RowData>(
             fit: undefined,
             contentWidths: undefined,
             headerWidth: undefined,
+            contentFloor: undefined,
             size: raw?.size ?? injectedWidth,
             minSize: raw?.minSize ?? injectedWidth,
             maxSize: raw?.maxSize ?? injectedWidth
@@ -366,15 +405,16 @@ export function useColumnWidths<TData extends RowData>(
           fit: autosizeWidths.fits[column.id],
           contentWidths: autosizeWidths.contentWidths[column.id],
           headerWidth: autosizeWidths.headerWidths[column.id],
+          contentFloor: autosizeWidths.contentFloors[column.id],
           size: raw ? raw.size ?? defaultColumn?.size : column.columnDef.size,
           minSize: raw ? raw.minSize ?? defaultColumn?.minSize : column.columnDef.minSize,
           maxSize: raw ? raw.maxSize ?? defaultColumn?.maxSize : column.columnDef.maxSize
         };
       });
 
-      return resolveColumnWidths(specs, columnSizing, widths.available);
+      return resolveColumnWidths(specs, columnSizing, widths.available, columnStretch);
     },
-    [columns, columnSizing, widths.available, defaultColumn, injectedWidth, autosizeWidths]
+    [columns, columnSizing, widths.available, columnStretch, defaultColumn, injectedWidth, autosizeWidths]
   );
 
   /* Stable identity while the numbers are unchanged — downstream memos depend on it. */

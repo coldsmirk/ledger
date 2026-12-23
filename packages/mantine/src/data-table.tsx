@@ -10,7 +10,7 @@ import type { DataTableIcons } from "./icons";
 import type { DataTableLabels } from "./labels";
 import type { LoadMoreRetry } from "./load-more-retry";
 import type { RowNaming } from "./row-name";
-import type { DataTableScrollbars, TableInstance } from "./types";
+import type { ColumnStretch, DataTableScrollbars, TableInstance } from "./types";
 import type { BodyLayout } from "./use-body-layout";
 import type { ColumnGeometry } from "./use-column-geometry";
 import type { ScrollRegions } from "./use-scroll-regions";
@@ -70,6 +70,7 @@ const defaultProps = {
   tabularNums: false,
   scrollbars: "xy" as DataTableScrollbars,
   columnMinSizeFromHeader: false,
+  columnStretch: "grow" as ColumnStretch,
   virtualizedRows: false,
   virtualizedColumns: false,
   endReachedOffset: 240,
@@ -539,6 +540,7 @@ function DataTableCore<TData extends RowData>({
     viewport: body.viewport,
     tableMinWidth: presentation.tableMinWidth,
     minSizeFromHeader: presentation.columnMinSizeFromHeader === true,
+    columnStretch: presentation.columnStretch ?? "grow",
     virtualizedRows: virtualized,
     virtualizedColumns: presentation.virtualizedColumns
   });

@@ -16,6 +16,7 @@ interface Sizing {
   content?: number;
   widest?: number;
   headerWidth?: number;
+  contentFloor?: number;
   size?: number;
   minSize?: number;
   maxSize?: number;
@@ -31,6 +32,7 @@ function spec(id: string, {
     fit: sizing.fit,
     contentWidths: content === undefined ? undefined : { typical: content, widest: widest ?? content },
     headerWidth: sizing.headerWidth,
+    contentFloor: sizing.contentFloor,
     size: sizing.size,
     minSize: sizing.minSize,
     maxSize: sizing.maxSize
@@ -40,7 +42,8 @@ function spec(id: string, {
 const NO_WIDTHS: AutosizeWidths = {
   fits: {},
   contentWidths: {},
-  headerWidths: {}
+  headerWidths: {},
+  contentFloors: {}
 };
 
 describe("resolveColumnWidths", () => {
@@ -399,6 +402,100 @@ describe("resolveColumnWidths", () => {
     });
   });
 
+  it("holds a column that asks at its measured content, under every width but a user's resize", () => {
+    const widths = resolveColumnWidths(
+      [
+        spec("name", { contentFloor: 120, minSize: 96 }),
+        spec("short", { contentFloor: 40 }),
+        spec("unmeasured"),
+        spec("sized", { contentFloor: 120, size: 90 }),
+        spec("capped", { contentFloor: 120, maxSize: 100 }),
+        spec("headed", { contentFloor: 40, headerWidth: 70 }),
+        spec("resized", { contentFloor: 120 })
+      ],
+      { resized: 50 },
+      0
+    );
+
+    // The floor raises a declared `minSize` and stands for the default basis, so that short values
+    // stand as narrow as they are; `maxSize` caps it, a header held raises past it, and a user's
+    // resize goes below it.
+    expect(widths.byId).toEqual({
+      name: 120,
+      short: 40,
+      unmeasured: 80,
+      sized: 120,
+      capped: 100,
+      headed: 70,
+      resized: 50
+    });
+  });
+
+  describe("columns stretched alike", () => {
+    const columns = [
+      spec("name", { content: 200, minSize: 80 }),
+      spec("code", { fit: 60 }),
+      spec("count", { size: 90 })
+    ];
+
+    it("each take an equal part of what their contents leave", () => {
+      // 200, 60 and 90 hold the contents; the 90 left are shared equally.
+      expect(resolveColumnWidths(columns, {}, 440, "equal").byId).toEqual({
+        name: 230,
+        code: 90,
+        count: 120
+      });
+    });
+
+    it("leave a resized column, the injected ones and a column past its `maxSize` as they are", () => {
+      const widths = resolveColumnWidths(
+        [
+          ...columns,
+          spec("ledger:select", { size: 46, maxSize: 200 }),
+          spec("acts", { size: 50, maxSize: 60 })
+        ],
+        { count: 100 },
+        516,
+        "equal"
+      );
+
+      // The content and the fixed widths come to 456; of the 60 left, the acts take the 10 their
+      // cap allows and the two others that may grow share the rest.
+      expect(widths.byId).toEqual({
+        name: 225,
+        code: 85,
+        count: 100,
+        "ledger:select": 46,
+        acts: 60
+      });
+    });
+
+    it("hand the integer remainder to the first columns, the total exact", () => {
+      const widths = resolveColumnWidths(columns, {}, 352, "equal");
+
+      expect(widths.byId).toEqual({
+        name: 201,
+        code: 61,
+        count: 90
+      });
+      expect(widths.total).toBe(352);
+    });
+
+    it("share nothing where their contents fill the room", () => {
+      expect(resolveColumnWidths(columns, {}, 300, "equal").byId).toEqual({
+        name: 150,
+        code: 60,
+        count: 90
+      });
+    });
+
+    it("leave the filler what every column is capped short of", () => {
+      const widths = resolveColumnWidths([spec("a", { size: 80, maxSize: 90 })], {}, 200, "equal");
+
+      expect(widths).toMatchObject({ byId: { a: 90 }, filler: 110 });
+    });
+  });
+
   it("resolves to bases in unmeasured environments (available width 0)", () => {
     const widths = resolveColumnWidths([spec("a"), spec("b", { minSize: 200 })], {}, 0);
 
@@ -454,7 +551,8 @@ describe("useColumnWidths", () => {
           viewport: null,
           tableMinWidth: undefined,
           injectedWidth: 40,
-          autosizeWidths: NO_WIDTHS
+          autosizeWidths: NO_WIDTHS,
+          columnStretch: "grow"
         });
       },
       { initialProps: { columns: firstColumns } }
@@ -504,7 +602,8 @@ describe("useColumnWidths", () => {
           viewport: null,
           tableMinWidth: undefined,
           injectedWidth,
-          autosizeWidths: NO_WIDTHS
+          autosizeWidths: NO_WIDTHS,
+          columnStretch: "grow"
         });
       },
       { initialProps: initial }
