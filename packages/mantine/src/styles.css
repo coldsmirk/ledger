@@ -209,8 +209,12 @@
     overflow: hidden;
   }
 
+  /* Words wider than the last column end at the table's edge. Past it they would make the table scroll
+     further than its columns go, and leave those pinned to the end short of their own edge by as much.
+     `clip` makes no scroller, so nothing sticks to the table in the viewport's place. */
   .ledger-table {
     width: 100%;
+    overflow-x: clip;
   }
 
   /* ------------------------------------------------------------------------------------------

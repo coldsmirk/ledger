@@ -259,6 +259,10 @@ The field holds the **override**, and empty means there is none: clearing it *dr
 
 Per-column `minSize` usually expresses this better; keep `tableMinWidth` for table-level floors.
 
+### How far it scrolls
+
+A table scrolls sideways exactly as far as its columns go. Words wider than the last of them end at the table's edge and never make the way longer.
+
 ## Virtualization follows the viewport
 
 Virtualization has **no fixed-height prerequisite**: TanStack Virtual observes the scroll element with ResizeObserver, so flex reflow, drawer toggling, and window resizing re-window automatically. If `virtualizedRows` is set while the viewport is effectively unconstrained (viewport height ≈ content height), virtualization is inert — a dev-mode warning explains that the fix is a definite height on the table or an ancestor. See [virtualization.md](virtualization.md).

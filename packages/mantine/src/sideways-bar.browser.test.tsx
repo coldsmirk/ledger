@@ -180,3 +180,16 @@ describe("the sideways bar", () => {
     expect(inner.firstElementChild!.clientHeight).toBe(inner.querySelector("table")!.offsetHeight);
   });
 });
+
+it("scrolls sideways no further than its columns go, however long the words in the last of them", async () => {
+  const last = { ...column("acts", 56), accessorFn: () => "awordfarlongerthanitscolumn" };
+
+  render(table(400, { columns: [...COLUMNS, last], columnPinning: { start: [], end: ["acts"] } }), { wrapper });
+  viewport().scrollTo({ left: 1e6 });
+  await frames(3);
+
+  const cell = document.querySelector<HTMLElement>("[data-row-id=\"order-3\"] [data-ledger-column-id=\"acts\"]")!;
+
+  expect(viewport().scrollWidth).toBe(656);
+  expect(Math.round(cell.getBoundingClientRect().right)).toBe(Math.round(viewport().getBoundingClientRect().right));
+});
