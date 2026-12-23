@@ -134,7 +134,7 @@ Pair `getSubRows` with `enableRowOrdering` (boolean or per-row predicate) and `o
 
 | Prop | Presentation |
 | --- | --- |
-| `loading` with **no rows yet** | Skeleton rows (count follows the page size, clamped to 3–12), and bars for the heads of columns that take their place from the rows ([below](#before-the-first-rows)) |
+| `loading` with **no rows yet** | Skeleton rows (count follows the page size, clamped to 3–12), and bars for every head of a table with a column that takes its width from the rows ([below](#before-the-first-rows)) |
 | `loading` with rows present | A blurring `LoadingOverlay` above the current rows — the data stays visible during refetches |
 | `loadingMore` | A trailing loader row under the last data row ([virtualization.md](virtualization.md)) |
 | `loadMoreError` | Replaces the trailing loader row with the message (`true` uses `labels.loadMoreError`; a node replaces it) plus a retry button that fires `onEndReached` again, held while the page is asked for again ([below](#asking-for-the-next-page-again)) |
