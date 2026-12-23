@@ -22,9 +22,15 @@ export interface HeldColumns {
 }
 
 /**
- * The least width what scrolls keeps beside what is held: a date or an amount with its padding.
+ * The least width what scrolls keeps beside what is held: a column of the default size.
  */
-export const LEAST_SCROLLING_WIDTH = 120;
+export const LEAST_SCROLLING_WIDTH = 150;
+
+/**
+ * The least it keeps beside the first column pinned at the start alone, which says whose row it is and
+ * is worth more of a narrow table: a date or an amount with its padding.
+ */
+export const LEAST_BESIDE_THE_FIRST = 120;
 
 /**
  * The columns pinned at each edge, and the room they stand in.
@@ -44,6 +50,14 @@ export interface PinnedRoom {
 }
 
 /**
+ * Columns that are held together or not at all, and the least width they are to leave what scrolls.
+ */
+interface Claim {
+  readonly columns: readonly string[];
+  readonly leaving: number;
+}
+
+/**
  * Which pinned columns are held: as many as leave what scrolls its room, taken by what a reader needs
  * of them — those pinned at the start from its edge inward, which say whose row it is, then those at the
  * end from its own, and last, together, ledger's own controls at the start, which name nothing. One let
@@ -60,21 +74,23 @@ export function heldColumns({
     return { start, end };
   }
 
-  const claims = [
-    ...start.filter(id => !isInternalColumn(id)).map(id => [id]),
-    ...end.map(id => [id]).toReversed(),
-    start.filter(id => isInternalColumn(id))
+  const claims: Claim[] = [
+    ...start
+      .filter(id => !isInternalColumn(id))
+      .map((id, index) => { return { columns: [id], leaving: index === 0 ? LEAST_BESIDE_THE_FIRST : LEAST_SCROLLING_WIDTH }; }),
+    ...end.toReversed().map(id => { return { columns: [id], leaving: LEAST_SCROLLING_WIDTH }; }),
+    { columns: start.filter(id => isInternalColumn(id)), leaving: LEAST_SCROLLING_WIDTH }
   ];
   const held = new Set<string>();
-  let room = viewportWidth - Math.min(LEAST_SCROLLING_WIDTH, scrollingWidth);
+  let room = viewportWidth;
 
-  for (const claim of claims) {
-    const width = claim.reduce((sum, id) => sum + widthOf(id), 0);
+  for (const { columns, leaving } of claims) {
+    const left = room - columns.reduce((sum, id) => sum + widthOf(id), 0);
 
-    if (width <= room) {
-      room -= width;
+    if (left >= Math.min(leaving, scrollingWidth)) {
+      room = left;
 
-      for (const id of claim) {
+      for (const id of columns) {
         held.add(id);
       }
     }

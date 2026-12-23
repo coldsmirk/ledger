@@ -170,16 +170,14 @@ describe("a table too narrow for all that is pinned", () => {
     render(table(PHONE, { handleRef, columnPinning: { start: ["number", "supplier", "ordered"], end: [] } }), { wrapper });
     await frames(3);
 
-    expect(held()).toEqual(["ledger:select", "ledger:expander", "number"]);
-
-    const covered = from("start", cell("number")) + cell("number").getBoundingClientRect().width;
+    expect(held()).toEqual(["number"]);
 
     await scrolledTo(700);
     expect(from("start", cell("ordered"))).toBeLessThan(0);
 
     handleRef.current?.scrollToColumn("ordered");
     await frames(3);
-    expect(from("start", cell("ordered"))).toBe(Math.round(covered));
+    expect(from("start", cell("ordered"))).toBe(Math.round(cell("number").getBoundingClientRect().width));
   });
 
   it("draws the columns in view where only those are drawn", async () => {

@@ -15,7 +15,8 @@ const WIDTHS: Record<string, number> = {
   code: 100,
   state: 90,
   acts: 56,
-  title: 300
+  title: 300,
+  place: 240
 };
 
 function heldIn(viewportWidth: number, pinned: Pick<PinnedRoom, "start" | "end">, scrollingWidth = 900) {
@@ -48,6 +49,12 @@ describe("heldColumns", () => {
       width: 366,
       pinned: { start: [...OWN, "name"], end: ["acts"] },
       held: { start: ["name"], end: ["acts"] }
+    },
+    {
+      what: "a first column that leaves less than any other may, and nothing beside it",
+      width: 366,
+      pinned: { start: [...OWN, "place"], end: ["acts"] },
+      held: { start: ["place"], end: [] }
     },
     {
       what: "ledger's own where nothing else is pinned beside them",

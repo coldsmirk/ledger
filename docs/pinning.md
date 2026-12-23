@@ -28,7 +28,7 @@ Mechanics worth knowing:
 
 ### Room for what scrolls
 
-A pinned column that takes the room of all the others leaves nothing to scroll beside it, which is what a phone or a narrow panel makes of a table pinned on a wide screen. So pinned columns are held at their edge only as far as **120 px of the viewport are left to what scrolls** (a date or an amount with its padding), or all of it where the scrolling columns are narrower. There is nothing to set.
+A pinned column that takes the room of all the others leaves nothing to scroll beside it, which is what a phone or a narrow panel makes of a table pinned on a wide screen. So pinned columns are held at their edge only as far as what scrolls keeps the width of one column: **150 px**, the default `size`, or all of it where the scrolling columns are narrower. The first column pinned at the start is worth more of a narrow table, and may leave **120 px**. There is nothing to set.
 
 The room is given in the order of what a reader needs:
 
