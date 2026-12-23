@@ -17,6 +17,8 @@ import type { Column, Row } from "./types";
  * - **content floors** — `meta.minSizeFromContent`: what each such column's typical content needs,
  * its cap at most, a floor under the column's width (docs/sizing.md#a-floor-from-the-content). A
  * column fitted by `autosize` holds its content already.
+ * - **control widths** — the injected columns: the widest control each holds between its cells' own
+ * inline padding (docs/sizing.md#injected-columns).
  *
  * When a fit is taken, and what it may do:
  * - **A new view refits.** Different rows (a new page, a filter, a sort — anything that changes the
@@ -71,6 +73,10 @@ export interface AutosizeWidths {
    * content.
    */
   contentFloors: Readonly<Record<string, number>>;
+  /**
+   * The width each injected column that has been measured takes from the controls it holds.
+   */
+  controlWidths: Readonly<Record<string, number>>;
 }
 
 export interface AutosizeWidthsInput<TData extends RowData> {
@@ -94,9 +100,14 @@ export interface AutosizeWidthsInput<TData extends RowData> {
    */
   rows: ReadonlyArray<Row<TData>>;
   /**
-   * Anything else that changes what a cell looks like at the same data — the table's density.
+   * Anything else that changes what a cell looks like at the same data — the table's density and
+   * its inline padding.
    */
   appearance: string;
+  /**
+   * What an injected column holds where none of its cells shows a control: the size of the control.
+   */
+  controlSize: number;
   /**
    * Rows or columns render in a window, so scrolling brings unmeasured content into view.
    */
@@ -132,19 +143,38 @@ interface WidthTarget extends AutosizeTarget {
   contentFloorCap: number | undefined;
 }
 
+function controlTarget(columnId: string, controlSize: number): WidthTarget {
+  return {
+    columnId,
+    extent: "control",
+    hasFilter: false,
+    truncate: false,
+    emptyContent: controlSize,
+    fitted: false,
+    growsToContent: false,
+    holdsHeader: false,
+    contentFloorCap: undefined
+  };
+}
+
 /**
- * The columns that ask to be measured — never an injected column or one a user resized.
+ * The columns to measure: the injected ones and those that ask to be, never one a user resized.
  */
 function autosizeTargets<TData extends RowData>(
   columns: ReadonlyArray<Column<TData, unknown>>,
   columnSizing: ColumnSizingState,
-  minSizeFromHeader: boolean
+  minSizeFromHeader: boolean,
+  controlSize: number
 ): WidthTarget[] {
   return columns.flatMap(column => {
     const { meta } = column.columnDef;
 
-    if (isInternalColumn(column.id) || columnSizing[column.id] !== undefined) {
+    if (columnSizing[column.id] !== undefined) {
       return [];
+    }
+
+    if (isInternalColumn(column.id)) {
+      return [controlTarget(column.id, controlSize)];
     }
 
     const fitted = meta?.autosize === true;
@@ -178,6 +208,7 @@ function byUse(widths: MeasuredWidths, targets: readonly WidthTarget[]): Autosiz
   const contentWidths: Record<string, ContentWidths> = {};
   const headerWidths: Record<string, number> = {};
   const contentFloors: Record<string, number> = {};
+  const controlWidths: Record<string, number> = {};
 
   for (const {
     columnId,
@@ -186,7 +217,15 @@ function byUse(widths: MeasuredWidths, targets: readonly WidthTarget[]): Autosiz
     holdsHeader,
     contentFloorCap
   } of targets) {
-    const { content, header } = widths[columnId] ?? {};
+    const {
+      content,
+      header,
+      control
+    } = widths[columnId] ?? {};
+
+    if (control !== undefined) {
+      controlWidths[columnId] = control;
+    }
 
     if (content !== undefined && fitted) {
       fits[columnId] = content.typical;
@@ -209,7 +248,8 @@ function byUse(widths: MeasuredWidths, targets: readonly WidthTarget[]): Autosiz
     fits,
     contentWidths,
     headerWidths,
-    contentFloors
+    contentFloors,
+    controlWidths
   };
 }
 
@@ -217,7 +257,7 @@ function sameIds(previous: readonly string[], next: readonly string[]): boolean 
   return previous.length === next.length && previous.every((id, index) => id === next[index]);
 }
 
-function mergeHeader(held: number | undefined, fresh: number | undefined, mode: FitMode): number | undefined {
+function mergeWidth(held: number | undefined, fresh: number | undefined, mode: FitMode): number | undefined {
   return held === undefined || fresh === undefined || mode === "refit" ? fresh ?? held : Math.max(held, fresh);
 }
 
@@ -230,7 +270,8 @@ function mergeContent(held: ContentWidths | undefined, fresh: ContentWidths | un
 function sameWidths(previous: MeasuredColumn | undefined, next: MeasuredColumn | undefined): boolean {
   return previous?.header === next?.header
     && previous?.content?.typical === next?.content?.typical
-    && previous?.content?.widest === next?.content?.widest;
+    && previous?.content?.widest === next?.content?.widest
+    && previous?.control === next?.control;
 }
 
 /**
@@ -251,8 +292,9 @@ function mergeWidths(
 
     if (fresh !== undefined || held !== undefined) {
       next[columnId] = {
-        header: mergeHeader(held?.header, fresh?.header, mode),
-        content: mergeContent(held?.content, fresh?.content, mode)
+        header: mergeWidth(held?.header, fresh?.header, mode),
+        content: mergeContent(held?.content, fresh?.content, mode),
+        control: mergeWidth(held?.control, fresh?.control, mode)
       };
     }
   }
@@ -368,10 +410,11 @@ export function useAutosizeWidths<TData extends RowData>({
   viewport,
   rows,
   appearance,
+  controlSize,
   virtualized,
   minSizeFromHeader
 }: AutosizeWidthsInput<TData>): AutosizeWidths {
-  const targets = autosizeTargets(columns, columnSizing, minSizeFromHeader);
+  const targets = autosizeTargets(columns, columnSizing, minSizeFromHeader, controlSize);
   // Most tables fit nothing: they pay for no observer, no listener and no pass over their rows.
   const enabled = targets.length > 0;
   const fontsVersion = useFontsVersion(enabled);

@@ -49,8 +49,8 @@ export interface SizeScale {
    */
   glyph: number;
   /**
-   * The injected columns' width (docs/sizing.md): the action target at its size, the cell's
-   * inline padding either side, and a pixel of air each side.
+   * The injected columns' width where their cells cannot be measured (docs/sizing.md#injected-columns):
+   * the action target at its size, the cell's inline padding either side, and a pixel of air each side.
    */
   injectedWidth: number;
 }

@@ -319,8 +319,8 @@ export interface ColumnWidthsInput<TData extends RowData> {
   tableMinWidth: number | string | undefined;
   columnStretch: ColumnStretch;
   /**
-   * The injected columns' width — the table's `size` decides it (`size.ts`) — for every
-   * bound an override left unsaid.
+   * The injected columns' width before their cells are measured, from the table's `size`, for
+   * every bound an override left unsaid.
    */
   injectedWidth: number;
   /**
@@ -388,15 +388,17 @@ export function useColumnWidths<TData extends RowData>(
         const raw = rawColumnSizing(column.columnDef);
 
         if (isInternalColumn(column.id)) {
+          const held = autosizeWidths.controlWidths[column.id] ?? injectedWidth;
+
           return {
             id: column.id,
             fit: undefined,
             contentWidths: undefined,
             headerWidth: undefined,
             contentFloor: undefined,
-            size: raw?.size ?? injectedWidth,
-            minSize: raw?.minSize ?? injectedWidth,
-            maxSize: raw?.maxSize ?? injectedWidth
+            size: raw?.size ?? held,
+            minSize: raw?.minSize ?? held,
+            maxSize: raw?.maxSize ?? held
           };
         }
 

@@ -43,7 +43,8 @@ const NO_WIDTHS: AutosizeWidths = {
   fits: {},
   contentWidths: {},
   headerWidths: {},
-  contentFloors: {}
+  contentFloors: {},
+  controlWidths: {}
 };
 
 describe("resolveColumnWidths", () => {

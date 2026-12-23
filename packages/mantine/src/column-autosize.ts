@@ -7,7 +7,8 @@ import type { ResizerSpec } from "./use-column-resize";
  * each of its uses: the resizer's double-click, which writes the fit as a `columnSizing` entry,
  * `meta.autosize`, which keeps a column fitted as its content changes, `meta.growToContentFirst`, whose
  * column grows to its content before it shares in the rest, and `meta.minSizeFromHeader`, which
- * keeps a column at least as wide as its header (`use-autosize-widths.ts`).
+ * keeps a column at least as wide as its header (`use-autosize-widths.ts`) — and the injected
+ * columns, which are as wide as the controls they hold.
  *
  * What is measured is what the column has to hold: the header cell, every RENDERED body cell —
  * under virtualization that is the current window, the industry contract for autosize (unrendered
@@ -44,9 +45,9 @@ const OUTLIER_FACTOR = 1.5;
 
 /**
  * What a measurement holds: the whole column's content — its header, its rendered body cells and
- * its footer — or its header alone.
+ * its footer — its header alone, or an injected column's controls (docs/sizing.md#injected-columns).
  */
-export type AutosizeExtent = "content" | "header";
+export type AutosizeExtent = "content" | "header" | "control";
 
 export interface AutosizeTarget {
   columnId: string;
@@ -61,6 +62,10 @@ export interface AutosizeTarget {
    * nothing to say what was cut, a clipped badge or figure is information lost.
    */
   truncate: boolean;
+  /**
+   * The width of a `control` column's content where none of its rendered cells holds any.
+   */
+  emptyContent?: number;
 }
 
 /**
@@ -152,6 +157,11 @@ export interface MeasuredColumn {
    * The whole of it, for a `content` target.
    */
   content: ContentWidths | undefined;
+  /**
+   * For a `control` target: its widest control between the cells' own inline padding and borders,
+   * with no slack, so that a control begins where a cell's words do.
+   */
+  control: number | undefined;
 }
 
 interface MeasuredCells {
@@ -171,13 +181,71 @@ function withSlack(width: number): number {
 }
 
 /**
+ * The widest control of `cells` between their padding and borders. Read from each cell's layout box:
+ * its `scrollWidth` also takes in what a control paints past itself, as a checkbox's hidden tick does.
+ */
+function controlWidth(cells: readonly HTMLElement[], emptyContent: number): number {
+  const drawn = cells.map(cell => {
+    const style = getComputedStyle(cell);
+    const around = horizontalPadding(cell) + asPx(style.borderInlineStartWidth) + asPx(style.borderInlineEndWidth);
+
+    return { content: cell.offsetWidth - around, around };
+  });
+  const content = Math.max(0, ...drawn.map(cell => cell.content));
+
+  return Math.ceil((content || emptyContent) + Math.max(0, ...drawn.map(cell => cell.around)));
+}
+
+/**
+ * What one column's cells come to, read while they stand at their content's width.
+ */
+function readColumn({
+  target,
+  header: headerCell,
+  body,
+  footer
+}: MeasuredCells): MeasuredColumn {
+  if (target.extent === "control") {
+    const held = [...headerCell ? [headerCell] : [], ...body, ...footer];
+
+    return {
+      header: undefined,
+      content: undefined,
+      control: controlWidth(held, target.emptyContent ?? 0)
+    };
+  }
+
+  const header = headerCell && withSlack(headerCellWidth(headerCell, target.hasFilter));
+
+  if (target.extent === "header") {
+    return {
+      header,
+      content: undefined,
+      control: undefined
+    };
+  }
+
+  const bodyWidths = body.map(cell => withSlack(cell.scrollWidth));
+  // The header and the footer are one cell each, never a crowd to find outliers in: a fit that
+  // clips either is no fit.
+  const held = Math.max(header ?? 0, ...footer.map(cell => withSlack(cell.scrollWidth)));
+  const widest = Math.max(held, ...bodyWidths);
+
+  return {
+    header,
+    content: { typical: target.truncate ? Math.max(held, fencedMax(bodyWidths)) : widest, widest },
+    control: undefined
+  };
+}
+
+/**
  * The widths each target's rendered extent needs. A column with nothing rendered (one a column
  * window left out) has no entry.
  */
 export function measureColumnWidths(main: HTMLElement, targets: readonly AutosizeTarget[]): Map<string, MeasuredColumn> {
   const columns: MeasuredCells[] = targets.map(target => {
     const selector = `[data-ledger-column-id="${CSS.escape(target.columnId)}"]`;
-    const withContent = target.extent === "content";
+    const withContent = target.extent !== "header";
 
     // Under grouped headers the column's id also stands on each empty cell above its own, which is as
     // wide as the column and holds nothing.
@@ -191,8 +259,13 @@ export function measureColumnWidths(main: HTMLElement, targets: readonly Autosiz
     };
   });
   const headers = columns.map(column => column.header).filter(header => header !== undefined);
-  const contents = columns.flatMap(column => [...column.body, ...column.footer]);
-  const cells = [...headers, ...contents];
+  // A control column's header is a control like its cells', measured as they are.
+  const contents = columns.flatMap(column => [
+    ...column.target.extent === "control" && column.header !== undefined ? [column.header] : [],
+    ...column.body,
+    ...column.footer
+  ]);
+  const cells = [...new Set([...headers, ...contents])];
 
   // Write phase, then read phase — the whole pass costs one reflow.
   const previous = cells.map(cell => {
@@ -214,34 +287,10 @@ export function measureColumnWidths(main: HTMLElement, targets: readonly Autosiz
 
   const widths = new Map<string, MeasuredColumn>();
 
-  for (const {
-    target,
-    header: headerCell,
-    body,
-    footer
-  } of columns) {
-    if (!headerCell && body.length === 0 && footer.length === 0) {
-      continue;
+  for (const column of columns) {
+    if (column.header || column.body.length > 0 || column.footer.length > 0) {
+      widths.set(column.target.columnId, readColumn(column));
     }
-
-    const header = headerCell && withSlack(headerCellWidth(headerCell, target.hasFilter));
-
-    if (target.extent === "header") {
-      widths.set(target.columnId, { header, content: undefined });
-
-      continue;
-    }
-
-    const bodyWidths = body.map(cell => withSlack(cell.scrollWidth));
-    // The header and the footer are one cell each, never a crowd to find outliers in: a fit that
-    // clips either is no fit.
-    const held = Math.max(header ?? 0, ...footer.map(cell => withSlack(cell.scrollWidth)));
-    const widest = Math.max(held, ...bodyWidths);
-
-    widths.set(target.columnId, {
-      header,
-      content: { typical: target.truncate ? Math.max(held, fencedMax(bodyWidths)) : widest, widest }
-    });
   }
 
   for (const [index, cell] of cells.entries()) {

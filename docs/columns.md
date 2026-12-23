@@ -204,7 +204,7 @@ helper.display({
 
 ## Injected columns
 
-Enabling row selection injects a checkbox column (`ledger:select`, 40px); a detail panel or `getSubRows` injects an expander column (`ledger:expander`, 36px). Both are:
+Enabling row selection injects a checkbox column (`ledger:select`); a detail panel or `getSubRows` injects an expander column (`ledger:expander`). Both are:
 
 - always pinned to the start, ahead of any user-pinned columns (merged invisibly over the consumer's `columnPinning` slice);
 - excluded from sorting, hiding, resizing, filtering, global filtering, grouping, and drag reordering;

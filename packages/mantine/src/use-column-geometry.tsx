@@ -1,4 +1,4 @@
-import type { MantineSize } from "@mantine/core";
+import type { MantineSize, MantineSpacing } from "@mantine/core";
 import type { RowData } from "@tanstack/react-table";
 import type { ReactNode } from "react";
 
@@ -31,6 +31,7 @@ export interface ColumnGeometryInput {
   tableMinWidth: number | string | undefined;
   minSizeFromHeader: boolean;
   columnStretch: ColumnStretch;
+  horizontalSpacing: MantineSpacing | undefined;
   /**
    * The rows are virtualized, so autosize measures a sample rather than every row.
    */
@@ -278,7 +279,8 @@ export function useColumnGeometry<TData extends RowData>(
   const display = useDisplayColumns(table);
   const { columns } = display;
   const autosizeWidths = useAutosizeWidths({
-    appearance: input.size,
+    appearance: `${input.size} ${String(input.horizontalSpacing)}`,
+    controlSize: SIZES[input.size].action,
     columnSizing: table.state.columnSizing,
     columns,
     main: input.main,

@@ -30,7 +30,7 @@ enableRowSelection={row => row.original.status !== "archived"}
 
 ## Overriding the injected column
 
-The selection column is an ordinary `ColumnDef`, so `selectionColumn` merges over it — a wider column, a custom cell (a tooltip explaining why a row is disabled, say), a different header. The injected column is fixed at the width the table's `size` gives it (40px at `sm`, [styling.md](styling.md#size)), and every bound an override leaves unsaid stays there — so a `size` override alone is clamped straight back; raise `maxSize` alongside it to widen. Only `id` is reserved: it is how ledger recognizes its own column and keeps the centered layout, the stop-propagation covenant, and the exclusions from CSV export and the columns panel.
+The selection column is an ordinary `ColumnDef`, so `selectionColumn` merges over it — a wider column, a custom cell (a tooltip explaining why a row is disabled, say), a different header. The injected column is as wide as what it holds ([sizing.md](sizing.md#injected-columns)), and every bound an override leaves unsaid stays there — so a `size` override alone is clamped straight back; raise `maxSize` alongside it to widen. Only `id` is reserved: it is how ledger recognizes its own column and keeps the centered layout, the stop-propagation covenant, and the exclusions from CSV export and the columns panel.
 
 ```tsx
 <DataTable
@@ -58,7 +58,7 @@ The selection column is an ordinary `ColumnDef`, so `selectionColumn` merges ove
 
 A replacement `cell` builds its control from the public row API, as above. What the reserved `id` carries survives the swap — the centered layout, the stop-propagation covenant, the CSV and columns-panel exclusions — but the built-in control's own behavior does not: shift-click ranges, the single-select radio under `enableMultiRowSelection={false}`, the sub-row indeterminate state, and the `labels.selectRow` wiring all live in ledger's default cell, so a custom cell re-provides what it needs.
 
-`expanderColumn` does the same for the expander column ([rows.md](rows.md#masterdetail-panels)) — a different chevron, a wider gutter (its bounds are fixed at the size's width the same way, 40px at `sm`: raise `maxSize` alongside `size`), an "expand all" header of your own.
+`expanderColumn` does the same for the expander column ([rows.md](rows.md#masterdetail-panels)) — a different chevron, a wider gutter (its bounds follow what it holds the same way: raise `maxSize` alongside `size` to widen), an "expand all" header of your own.
 
 ## The selection bar
 

@@ -541,6 +541,7 @@ function DataTableCore<TData extends RowData>({
     tableMinWidth: presentation.tableMinWidth,
     minSizeFromHeader: presentation.columnMinSizeFromHeader === true,
     columnStretch: presentation.columnStretch ?? "grow",
+    horizontalSpacing: presentation.horizontalSpacing,
     virtualizedRows: virtualized,
     virtualizedColumns: presentation.virtualizedColumns
   });

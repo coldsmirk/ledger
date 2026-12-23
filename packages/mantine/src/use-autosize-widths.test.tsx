@@ -25,7 +25,16 @@ let observers: Array<() => void> = [];
  */
 class LaidOutElement extends HTMLElement {
   override get scrollWidth(): number {
-    return (this.textContent ?? "").length * characterWidth;
+    const { paddingInlineStart, paddingInlineEnd } = getComputedStyle(this);
+
+    return (this.textContent ?? "").length * characterWidth
+      + Number(paddingInlineStart.replace("px", ""))
+      + Number(paddingInlineEnd.replace("px", ""));
+  }
+
+  // A cell measured at its content's width is exactly as wide as what it holds.
+  override get offsetWidth(): number {
+    return this.scrollWidth;
   }
 
   override getClientRects(): DOMRectList {
@@ -50,6 +59,7 @@ beforeEach(() => {
   characterWidth = 10;
   observers = [];
   vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(layout.scrollWidth!.get!);
+  vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockImplementation(layout.offsetWidth!.get!);
   vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(layout.getClientRects!.value as () => DOMRectList);
   vi.stubGlobal("ResizeObserver", ObservedResize);
 });
@@ -363,6 +373,33 @@ describe("meta.minSizeFromContent", () => {
     );
 
     expect(columnWidth(container, "customer")).toBe("50px");
+  });
+});
+
+describe("injected columns", () => {
+  it.each([
+    { padding: 0, width: "40px" },
+    { padding: 12, width: "64px" }
+  ])("is as wide as what it holds between its cells' own inline padding of $padding", ({ padding, width }) => {
+    const { container } = render(
+      <DataTable
+        enableRowSelection
+        columns={columns}
+        data={payments("Paid")}
+        getRowId={row => row.id}
+        selectionColumn={{ cell: () => <span>abcd</span> }}
+        styles={{ selectionCell: { paddingInlineStart: padding, paddingInlineEnd: padding } }}
+      />,
+      { wrapper }
+    );
+
+    expect(columnWidth(container, "ledger_3a_select")).toBe(width);
+  });
+
+  it("holds the action target where none of its cells shows anything measured", () => {
+    const { container } = render(<DataTable enableRowSelection columns={columns} data={payments("Paid")} getRowId={row => row.id} />, { wrapper });
+
+    expect(columnWidth(container, "ledger_3a_select")).toBe("24px");
   });
 });
 
