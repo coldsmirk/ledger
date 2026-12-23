@@ -6,7 +6,14 @@ import type { PinnedRoom } from "./pinning";
 
 import { describe, expect, it } from "vitest";
 
-import { heldColumns, heldPlace, heldRuns, heldWidths, releasedColumns } from "./pinning";
+import {
+  heldColumns,
+  heldPlace,
+  heldRuns,
+  heldWidths,
+  releasedColumns,
+  widestHeld
+} from "./pinning";
 
 const WIDTHS: Record<string, number> = {
   "ledger:select": 44,
@@ -156,26 +163,48 @@ describe("heldWidths", () => {
       start: 160,
       end: 90,
       releasedStart: 98,
-      reach: { start: 98, end: 56 },
-      spare: 0
+      reach: { start: 98, end: 56 }
     });
   });
+});
 
-  it("gives a held column what the scrolling ones can spare, so that one made so much wider stays held", () => {
-    const zones = { start: ["name"], end: ["acts"] };
-    const { spare } = heldWidths(room(500, zones), zones);
+describe("widestHeld", () => {
+  const zones = { start: ["name", "code"], end: ["acts"] };
 
-    const widened = (by: number): PinnedRoom => {
-      return { ...room(500, zones), widthOf: id => (WIDTHS[id] ?? 0) + (id === "name" ? by : 0) };
+  it.each([
+    {
+      what: "stand still",
+      code: () => 100,
+      widest: 600 - 100 - 56 - 120
+    },
+    {
+      what: "give way until they can no more",
+      code: (name: number) => Math.max(40, 260 - name),
+      widest: 600 - 40 - 56 - 120
+    },
+    {
+      what: "give way whole",
+      code: (name: number) => Math.max(0, 260 - name),
+      widest: 600 - 56 - 120
+    }
+  ])("leaves what scrolls its room, to the pixel, where the held columns beside it $what", ({ code, widest }) => {
+    const widthsAt = (name: number): Record<string, number> => {
+      return {
+        ...WIDTHS,
+        name,
+        code: code(name)
+      };
     };
 
-    expect(spare).toBe(500 - 160 - 56 - 120);
-    expect(heldColumns(widened(spare))).toEqual(zones);
-    expect(heldColumns(widened(spare + 1))).not.toEqual(zones);
+    const heldAt = (name: number) => heldColumns({ ...room(600, zones), widthOf: id => widthsAt(name)[id] ?? 0 });
+
+    expect(widestHeld("name", room(600, zones), zones, widthsAt)).toBe(widest);
+    expect(heldAt(widest)).toEqual(zones);
+    expect(heldAt(widest + 1)).not.toEqual(zones);
   });
 
   it("holds no column to the room of a table that has not been measured", () => {
-    expect(heldWidths(room(0, { start: ["name"] }), { start: ["name"], end: [] }).spare).toBe(Infinity);
+    expect(widestHeld("name", room(0, zones), zones, () => WIDTHS)).toBe(Infinity);
   });
 });
 

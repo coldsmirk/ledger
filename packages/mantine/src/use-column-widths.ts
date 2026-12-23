@@ -139,6 +139,10 @@ function injectedSpec<TData extends RowData>({ id, columnDef }: Column<TData, un
   };
 }
 
+/**
+ * The columns' widths, of one identity while the numbers are the same, and the layout they were worked out
+ * in, to work others out from.
+ */
 export function useColumnWidths<TData extends RowData>(
   table: TableInstance<TData>,
   {
@@ -150,7 +154,7 @@ export function useColumnWidths<TData extends RowData>(
     injectedWidth,
     autosizeWidths
   }: ColumnWidthsInput<TData>
-): MeasuredColumnWidths {
+): { widths: MeasuredColumnWidths; layout: ColumnLayout } {
   const room = useRoom(viewport, tableMinWidth);
   const { columnSizing } = table.state;
   const { defaultColumn } = table.options;
@@ -193,16 +197,17 @@ export function useColumnWidths<TData extends RowData>(
     setLayout(next);
   }
 
-  const { widths } = next;
+  const resolved = next.widths;
 
   /* Stable identity while the numbers are unchanged — downstream memos depend on it. */
-  const signature = JSON.stringify([widths.total, widths.filler, room.viewport, Object.entries(widths.byId)]);
-
-  return useMemo(
+  const signature = JSON.stringify([resolved.total, resolved.filler, room.viewport, Object.entries(resolved.byId)]);
+  const widths = useMemo(
     () => {
-      return { ...widths, viewportWidth: room.viewport };
+      return { ...resolved, viewportWidth: room.viewport };
     },
-    // eslint-disable-next-line @eslint-react/exhaustive-deps -- `signature` fully encodes `widths` and `room.viewport`
+    // eslint-disable-next-line @eslint-react/exhaustive-deps -- `signature` fully encodes `resolved` and `room.viewport`
     [signature]
   );
+
+  return { widths, layout: next };
 }

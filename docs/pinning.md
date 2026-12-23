@@ -55,7 +55,7 @@ It never asks for more than the widest column that scrolls. `0` holds as many co
 />
 ```
 
-**An edge under the pointer stays under it.** A held column is dragged, or fitted by a double click, only as wide as leaves what scrolls its room, and nothing is released or held anew until the pointer lets go. A width written in the columns panel's field, or given by your own `columnSizing`, is taken as it is: a column made too wide for the table is released.
+**An edge under the pointer stays under it.** A held column is dragged, or fitted by a double click, only as wide as leaves what scrolls its room once the columns beside it have given way, and nothing is released or held anew until the pointer lets go. A width written in the columns panel's field, or given by your own `columnSizing`, is taken as it is: a column made too wide for the table is released.
 
 **A header over several columns** of which only some are held is drawn once over each part, as TanStack draws one that is pinned in part, so that every column goes on standing under its own group.
 

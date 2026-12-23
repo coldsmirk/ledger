@@ -385,6 +385,45 @@ describe("the edge of a held column", () => {
     expect(held()).toEqual(["number"]);
   });
 
+  describe("beside a held column that takes the room to spare", () => {
+    const beside = {
+      ...wide,
+      columns: [
+        { ...resizable[0]!, accessorFn: () => "a name far longer than its column ".repeat(8) },
+        { ...column("supplier", 100), meta: { grow: true } },
+        column("due", 150)
+      ] as Array<ColumnDef<Order, any>>,
+      columnPinning: { start: ["number", "supplier"], end: [] }
+    };
+
+    it("takes all that one gives back, in one drag", async () => {
+      render(table(600, beside), { wrapper });
+      await frames(3);
+      expect(edgeOf("supplier")).toBe(450);
+
+      const edge = pressEdge("number");
+
+      await edge.carry(100);
+      expect(edgeOf("number")).toBe(300);
+
+      await edge.carry(200);
+      expect(edgeOf("number")).toBe(380);
+
+      await edge.release();
+      expect(held()).toEqual(["number", "supplier"]);
+    });
+
+    it("and in one double click", async () => {
+      render(table(600, beside), { wrapper });
+      await frames(3);
+
+      head("number").querySelector("[data-ledger-resizer]")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      await frames(3);
+      expect(edgeOf("number")).toBe(380);
+      expect(held()).toEqual(["number", "supplier"]);
+    });
+  });
+
   it("goes as far as anyone asks who says it in a number, and the column is released", async () => {
     const { rerender } = render(table(600, wide), { wrapper });
     await expect.poll(held).toEqual(["number"]);

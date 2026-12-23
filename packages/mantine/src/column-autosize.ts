@@ -399,7 +399,7 @@ export function autosizeColumn(
     return;
   }
 
-  const next = Math.min(Math.max(measuredWidth(fitted).roomy, minSize), maxSize);
+  const next = Math.min(Math.max(measuredWidth(fitted).roomy, minSize), maxSize());
 
   setColumnSizing(previous => previous[target.columnId] === next ? previous : { ...previous, [target.columnId]: next });
 }

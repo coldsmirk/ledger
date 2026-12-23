@@ -16,7 +16,8 @@ import type { ColumnWindowInput, ColumnWindowView } from "./use-column-window";
  */
 import { useLayoutEffect, useMemo, useState } from "react";
 
-import { heldColumns, heldWidths, releasedColumns } from "./pinning";
+import { widthsGiven } from "./column-layout";
+import { heldColumns, heldWidths, releasedColumns, widestHeld } from "./pinning";
 import { SIZES } from "./size";
 import { useAutosizeWidths } from "./use-autosize-widths";
 import { useColumnResize } from "./use-column-resize";
@@ -59,6 +60,10 @@ export interface ColumnGeometry<TData extends RowData> {
    * The pinned columns there is no room to hold, of one identity until others are.
    */
   released: readonly string[];
+  /**
+   * How wide a held column may be made with all that is held staying so, which is as far as its edge goes.
+   */
+  widestHeld: (columnId: string) => number;
   widths: MeasuredColumnWidths;
   /**
    * The drag of a column's edge.
@@ -331,7 +336,7 @@ export function useColumnGeometry<TData extends RowData>(
     viewport: input.viewport,
     virtualized: input.virtualizedRows || Boolean(input.virtualizedColumns)
   });
-  const widths = useColumnWidths(table, {
+  const { widths, layout } = useColumnWidths(table, {
     autosizeWidths,
     columns,
     columnGrow: input.columnGrow,
@@ -362,6 +367,7 @@ export function useColumnGeometry<TData extends RowData>(
     held,
     heldWidths: covered,
     released,
+    widestHeld: columnId => widestHeld(columnId, room, held, width => widthsGiven(layout, columnId, width)),
     widths,
     resize,
     columnWindow,

@@ -68,11 +68,11 @@ describe("useColumnWidths", () => {
       { initialProps: { columns: firstColumns } }
     );
 
-    expect(result.current.byId).toEqual({ a: 20, "b:20,c": 30 });
+    expect(result.current.widths.byId).toEqual({ a: 20, "b:20,c": 30 });
 
     rerender({ columns: secondColumns });
 
-    expect(result.current.byId).toEqual({ "a:20,b": 20, c: 30 });
+    expect(result.current.widths.byId).toEqual({ "a:20,b": 20, c: 30 });
   });
 
   it("takes a table's least width that is no number for none", () => {
@@ -98,7 +98,7 @@ describe("useColumnWidths", () => {
       });
     });
 
-    expect(result.current).toMatchObject({ byId: { a: 100 }, filler: 0 });
+    expect(result.current.widths).toMatchObject({ byId: { a: 100 }, filler: 0 });
   });
 
   it("sizes the injected columns by the width the table's size gives, an override's own bounds winning", () => {
@@ -146,12 +146,12 @@ describe("useColumnWidths", () => {
       { initialProps: initial }
     );
 
-    expect(result.current.byId["ledger:select"]).toBe(40);
+    expect(result.current.widths.byId["ledger:select"]).toBe(40);
 
     rerender({ injectedWidth: 48 });
-    expect(result.current.byId["ledger:select"]).toBe(48);
+    expect(result.current.widths.byId["ledger:select"]).toBe(48);
 
     rerender({ injectedWidth: 48, selectionColumn: { size: 56, maxSize: 56 } });
-    expect(result.current.byId["ledger:select"]).toBe(56);
+    expect(result.current.widths.byId["ledger:select"]).toBe(56);
   });
 });

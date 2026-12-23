@@ -121,17 +121,17 @@ function canResizeColumn<TData extends RowData>(table: TableInstance<TData>, col
 function resizerSpec<TData extends RowData>(
   column: Column<TData, unknown>,
   isHeld: boolean,
-  { widths, heldWidths }: ColumnGeometry<TData>,
+  { widths, widestHeld }: ColumnGeometry<TData>,
   columnSizing: ColumnSizingState
 ): ResizerSpec {
   const { id, columnDef } = column;
-  const width = widths.byId[id] ?? column.getSize();
+  const declared = columnDef.maxSize ?? Number.MAX_SAFE_INTEGER;
 
   return {
     columnId: id,
-    width,
+    width: widths.byId[id] ?? column.getSize(),
     minSize: columnDef.minSize ?? 20,
-    maxSize: Math.min(columnDef.maxSize ?? Number.MAX_SAFE_INTEGER, isHeld ? width + heldWidths.spare : Infinity),
+    maxSize: () => isHeld ? Math.min(declared, widestHeld(id)) : declared,
     sizingEntry: columnSizing[id]
   };
 }

@@ -23,7 +23,10 @@ export interface ResizerSpec {
    */
   width: number;
   minSize: number;
-  maxSize: number;
+  /**
+   * Asked once, as the edge is pressed: what a held column may come to depends on every other beside it.
+   */
+  maxSize: () => number;
   /**
    * This render's `columnSizing` entry. Escape restores it; absent means a grow column, which
    * Escape returns to having no entry at all.
@@ -39,6 +42,7 @@ export interface ColumnResize {
 interface ResizeSession {
   startX: number;
   rtl: boolean;
+  maxSize: number;
   /**
    * Whether the handle for this column is still on screen, in *this* table. Asked of the table's
    * own root rather than of a captured handle — that node is replaced whenever the header
@@ -72,7 +76,7 @@ function columnOnScreen(handle: HTMLElement, columnId: string): () => boolean {
 function draggedWidth(spec: ResizerSpec, session: ResizeSession, clientX: number): number {
   const delta = (clientX - session.startX) * (session.rtl ? -1 : 1);
 
-  return Math.min(Math.max(Math.round(spec.width + delta), spec.minSize), spec.maxSize);
+  return Math.min(Math.max(Math.round(spec.width + delta), spec.minSize), session.maxSize);
 }
 
 /**
@@ -182,6 +186,7 @@ export function useColumnResize(
         session.current = {
           startX: event.clientX,
           rtl: getComputedStyle(handle).direction === "rtl",
+          maxSize: spec.maxSize(),
           onScreen: columnOnScreen(handle, columnId),
           cleanup: listenToDrag(onPointerMove, endSession)
         };

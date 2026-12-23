@@ -143,3 +143,10 @@ export function layOutColumns(layout: ColumnLayout | undefined, input: ColumnLay
     widths: resolveColumnWidths(input.columns, input.columnSizing, input.available, kept)
   };
 }
+
+/**
+ * The widths the columns of `layout` would stand at, were `columnId` given `width`.
+ */
+export function widthsGiven(layout: ColumnLayout, columnId: string, width: number): Readonly<Record<string, number>> {
+  return layOutColumns(layout, { ...layout, columnSizing: { ...layout.columnSizing, [columnId]: width } }).widths.byId;
+}

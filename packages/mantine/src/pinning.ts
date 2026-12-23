@@ -49,12 +49,28 @@ function totalWidth(columnIds: readonly string[], { widthOf }: Pick<PinnedRoom, 
   return columnIds.reduce((sum, id) => sum + widthOf(id), 0);
 }
 
+function displayed({
+  start,
+  center,
+  end
+}: ColumnZones): string[] {
+  return [...start, ...center, ...end];
+}
+
 /**
- * The width the columns in `scrolling` need to be read as they pass: the widest of them whole, or as much
- * of it as the host asks.
+ * Whether the columns in `scrolling` have the room to be read as they pass, every other held beside them:
+ * the widest of them whole, or as much of it as the host asks.
  */
-function scrollingRoom(scrolling: readonly string[], { scrollingMinWidth, widthOf }: PinnedRoom): number {
-  return Math.min(scrollingMinWidth, scrolling.reduce((widest, id) => Math.max(widest, widthOf(id)), 0));
+function keepRoom(scrolling: readonly string[], room: PinnedRoom): boolean {
+  const {
+    viewportWidth,
+    scrollingMinWidth,
+    widthOf
+  } = room;
+  const covered = totalWidth(displayed(room), room) - totalWidth(scrolling, room);
+  const widest = Math.max(0, ...scrolling.map(id => widthOf(id)));
+
+  return viewportWidth - covered >= Math.min(scrollingMinWidth, widest);
 }
 
 /**
@@ -64,11 +80,7 @@ function scrollingRoom(scrolling: readonly string[], { scrollingMinWidth, widthO
  * nothing. One released keeps its place in the row and scrolls with the rest.
  */
 export function heldColumns(room: PinnedRoom): HeldColumns {
-  const {
-    start,
-    center,
-    end
-  } = room;
+  const { start, end } = room;
 
   if (room.viewportWidth === 0) {
     return { start, end };
@@ -79,16 +91,13 @@ export function heldColumns(room: PinnedRoom): HeldColumns {
     ...end.toReversed().map(id => [id]),
     start.filter(id => isInternalColumn(id))
   ];
-  let scrolling: readonly string[] = [...start, ...center, ...end];
-  let width = room.viewportWidth;
+  let scrolling = displayed(room);
 
   for (const claim of claims) {
     const rest = scrolling.filter(id => !claim.includes(id));
-    const left = width - totalWidth(claim, room);
 
-    if (left >= scrollingRoom(rest, room)) {
+    if (keepRoom(rest, room)) {
       scrolling = rest;
-      width = left;
     }
   }
 
@@ -125,33 +134,54 @@ export interface HeldWidths {
    * edge, any column released beside it gone by.
    */
   readonly reach: { readonly start: number; readonly end: number };
-  /**
-   * How much wider a held column may be made before what scrolls would have less than its room, and one of
-   * them be released.
-   */
-  readonly spare: number;
 }
 
 export function heldWidths(room: PinnedRoom, held: HeldColumns): HeldWidths {
-  const {
-    start,
-    center,
-    end
-  } = room;
+  const { start, end } = room;
   const total = (columnIds: readonly string[]) => totalWidth(columnIds, room);
   const released = (columnIds: readonly string[]) => columnIds.filter(id => !isHeld(id, held));
   const startEdge = held.start.length === 0 ? 0 : start.indexOf(held.start.at(-1)!);
   const endEdge = held.end.length === 0 ? end.length : end.indexOf(held.end[0]!);
-  const covered = { start: total(held.start), end: total(held.end) };
-  const left = room.viewportWidth - covered.start - covered.end;
-  const needed = scrollingRoom([...released(start), ...center, ...released(end)], room);
 
   return {
-    ...covered,
+    start: total(held.start),
+    end: total(held.end),
     releasedStart: total(released(start)),
-    reach: { start: total(released(start.slice(0, startEdge))), end: total(released(end.slice(endEdge))) },
-    spare: room.viewportWidth === 0 ? Infinity : Math.max(0, left - needed)
+    reach: { start: total(released(start.slice(0, startEdge))), end: total(released(end.slice(endEdge))) }
   };
+}
+
+/**
+ * The widest the held column `columnId` may be made before what scrolls would have less than its room, and
+ * one of the held be released. As it widens the columns beside it give way, other held ones among them, so
+ * a width is judged by the widths they would all stand at then, `widthsAt` it.
+ */
+export function widestHeld(
+  columnId: string,
+  room: PinnedRoom,
+  held: HeldColumns,
+  widthsAt: (width: number) => Readonly<Record<string, number>>
+): number {
+  if (room.viewportWidth === 0) {
+    return Infinity;
+  }
+
+  const scrolling = displayed(room).filter(id => !isHeld(id, held));
+  let widest = room.widthOf(columnId);
+  let tooWide = room.viewportWidth + 1;
+
+  while (tooWide - widest > 1) {
+    const width = Math.floor((widest + tooWide) / 2);
+    const byId = widthsAt(width);
+
+    if (keepRoom(scrolling, { ...room, widthOf: id => byId[id] ?? 0 })) {
+      widest = width;
+    } else {
+      tooWide = width;
+    }
+  }
+
+  return widest;
 }
 
 type Edge = keyof HeldColumns;
