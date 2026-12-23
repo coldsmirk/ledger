@@ -514,6 +514,26 @@ describe("useColumnResize", () => {
     expect(onColumnSizingChange).toHaveBeenLastCalledWith({});
   });
 
+  it("gives no width where the edge is pressed and not moved", () => {
+    const { onColumnSizingChange, resizer } = renderResizable();
+
+    fireEvent.pointerDown(resizer, { button: 0, clientX: 300 });
+    // Browsers send one where the pointer stands as what is under it changes.
+    fireEvent.pointerMove(document, { clientX: 300 });
+    fireEvent.pointerUp(document);
+    expect(onColumnSizingChange).not.toHaveBeenCalled();
+  });
+
+  it("gives back the width it had as the edge comes back to where it was pressed", () => {
+    const { onColumnSizingChange, resizer } = renderResizable();
+
+    fireEvent.pointerDown(resizer, { button: 0, clientX: 300 });
+    fireEvent.pointerMove(document, { clientX: 340 });
+    fireEvent.pointerMove(document, { clientX: 300 });
+    fireEvent.pointerUp(document);
+    expect(onColumnSizingChange).toHaveBeenLastCalledWith({});
+  });
+
   it("autosizes the column to its rendered content on resizer double-click", () => {
     const { onColumnSizingChange, resizer } = renderResizable();
 

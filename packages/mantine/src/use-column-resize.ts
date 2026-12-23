@@ -44,6 +44,10 @@ interface ResizeSession {
   rtl: boolean;
   maxSize: number;
   /**
+   * The width the drag has given the column; none while the edge stands where it was pressed.
+   */
+  given: number | undefined;
+  /**
    * Whether the handle for this column is still on screen, in *this* table. Asked of the table's
    * own root rather than of a captured handle — that node is replaced whenever the header
    * re-renders, which a live drag does on every move — and scoped to that root rather than to the
@@ -67,6 +71,15 @@ function columnOnScreen(handle: HTMLElement, columnId: string): () => boolean {
   const handleSelector = `.ledger-header [data-ledger-column-id="${CSS.escape(columnId)}"] [data-ledger-resizer]`;
 
   return () => root !== null && root.isConnected && root.querySelector(handleSelector) !== null;
+}
+
+/**
+ * `columnSizing` with the column's width given as it was when its edge was pressed.
+ */
+function givenAsPressed(columnSizing: ColumnSizingState, { columnId, sizingEntry }: ResizerSpec): ColumnSizingState {
+  const { [columnId]: _dropped, ...rest } = columnSizing;
+
+  return sizingEntry === undefined ? rest : { ...rest, [columnId]: sizingEntry };
 }
 
 /**
@@ -126,7 +139,7 @@ export function useColumnResize(
   }, []);
 
   const getResizerProps: ColumnResize["getResizerProps"] = spec => {
-    const { columnId, sizingEntry } = spec;
+    const { columnId } = spec;
 
     return {
       onPointerDown: event => {
@@ -152,12 +165,8 @@ export function useColumnResize(
           session.current = null;
           setResizingId(null);
 
-          if (restore) {
-            setColumnSizing(previous => {
-              const { [columnId]: _dropped, ...rest } = previous;
-
-              return sizingEntry === undefined ? rest : { ...rest, [columnId]: sizingEntry };
-            });
+          if (restore && current.given !== undefined) {
+            setColumnSizing(previous => givenAsPressed(previous, spec));
           }
         };
 
@@ -178,15 +187,24 @@ export function useColumnResize(
             return;
           }
 
-          const next = draggedWidth(spec, current, move.clientX);
+          // An edge pressed and not moved, or brought back, gives nothing: the width on screen may be less
+          // than the one given, where there is no room for that.
+          const width = draggedWidth(spec, current, move.clientX);
+          const given = width === spec.width ? undefined : width;
 
-          setColumnSizing(previous => previous[columnId] === next ? previous : { ...previous, [columnId]: next });
+          if (given === current.given) {
+            return;
+          }
+
+          current.given = given;
+          setColumnSizing(previous => given === undefined ? givenAsPressed(previous, spec) : { ...previous, [columnId]: given });
         };
 
         session.current = {
           startX: event.clientX,
           rtl: getComputedStyle(handle).direction === "rtl",
           maxSize: spec.maxSize(),
+          given: undefined,
           onScreen: columnOnScreen(handle, columnId),
           cleanup: listenToDrag(onPointerMove, endSession)
         };
