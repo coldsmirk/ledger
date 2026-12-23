@@ -192,7 +192,7 @@ This is CSS Grid's last step for `auto` tracks — free space divided equally am
 
 ### Injected columns
 
-The selection, expander and drag-handle columns are as wide as the widest control they hold between their cells' own inline padding — measured by [Autosize](#autosize)'s pass, exactly, with no slack — so that a control begins where the words of a cell padded alike do. What moves the padding moves them: the table's `size`, its `horizontalSpacing`, or the host's own rule on those cells. A column that renders no control (an expander with no row to open) holds the action target's width. Where nothing can be measured (jsdom, a table with no layout), the width the `size` gives stands ([styling.md](styling.md#size)).
+The selection, expander and drag-handle columns are as wide as the control they hold between their cells' own inline padding — measured by [Autosize](#autosize)'s pass, exactly, with no slack — so that a control begins where the words of a cell padded alike do. The header's control is measured, and that of the first row that draws one, since every row draws the same: a cell of your own whose width differs from row to row gives the column its `size` and `maxSize` ([selection.md](selection.md#overriding-the-injected-column)). What moves the padding moves them: the table's `size`, its `horizontalSpacing`, or the host's own rule on those cells. A column that renders no control (an expander with no row to open) holds the action target's width. Where nothing can be measured (jsdom, a table with no layout), the width the `size` gives stands ([styling.md](styling.md#size)).
 
 ### Resizing interplay
 

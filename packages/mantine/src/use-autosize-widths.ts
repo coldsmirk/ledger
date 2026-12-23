@@ -422,7 +422,8 @@ export function useAutosizeWidths<TData extends RowData>({
   minSizeFromHeader
 }: AutosizeWidthsInput<TData>): AutosizeWidths {
   const targets = autosizeTargets(columns, columnSizing, minSizeFromHeader, controlSize);
-  // Most tables fit nothing: they pay for no observer, no listener and no pass over their rows.
+  // A table that fits nothing and injects no column pays for no observer, no listener and no pass
+  // over its cells.
   const enabled = targets.length > 0;
   const fontsVersion = useFontsVersion(enabled);
   const signature = JSON.stringify([targets, appearance, fontsVersion]);

@@ -14,6 +14,7 @@ import type { ResizerSpec } from "./use-column-resize";
  * What is measured is what the column has to hold: the header cell, every RENDERED body cell —
  * under virtualization that is the current window, the industry contract for autosize (unrendered
  * rows have no boxes to measure) — and the footer cell, which is rendered content like any other.
+ * An injected column draws the same control in every row, so one row's speaks for them all.
  * A cell that spans columns (a merged body cell, a footer total, a detail panel) says nothing about
  * the width of any one of them, and a cell holding an editor is as wide as the editor makes
  * itself, not as its value; neither is measured.
@@ -177,6 +178,27 @@ function contentCells(main: HTMLElement, region: string, selector: string): HTML
     .filter(cell => cell.colSpan <= 1 && !Object.hasOwn(cell.dataset, "editing"));
 }
 
+/**
+ * The body cells `target` is measured by: every rendered one, or, of a column of controls, the first
+ * that draws one — each row draws the same, and a row with nothing to open draws none.
+ */
+function bodyCells(main: HTMLElement, { extent }: AutosizeTarget, selector: string): HTMLTableCellElement[] {
+  if (extent === "header") {
+    return [];
+  }
+
+  const cells = contentCells(main, ".ledger-tbody", selector);
+
+  if (extent === "content") {
+    return cells;
+  }
+
+  // Where no row draws one, the first cell still says the padding.
+  const first = Math.max(0, cells.findIndex(cell => cell.hasChildNodes()));
+
+  return cells.slice(first, first + 1);
+}
+
 function withSlack(width: number): number {
   return Math.round(width) + AUTOSIZE_SLACK_PX;
 }
@@ -246,7 +268,6 @@ function readColumn({
 export function measureColumnWidths(main: HTMLElement, targets: readonly AutosizeTarget[]): Map<string, MeasuredColumn> {
   const columns: MeasuredCells[] = targets.map(target => {
     const selector = `[data-ledger-column-id="${CSS.escape(target.columnId)}"]`;
-    const withContent = target.extent !== "header";
 
     // Under grouped headers the column's id also stands on each empty cell above its own, which is as
     // wide as the column and holds nothing.
@@ -255,8 +276,8 @@ export function measureColumnWidths(main: HTMLElement, targets: readonly Autosiz
     return {
       target,
       header: headerCells.at(-1),
-      body: withContent ? contentCells(main, ".ledger-tbody", selector) : [],
-      footer: withContent ? contentCells(main, ".ledger-footer", selector) : []
+      body: bodyCells(main, target, selector),
+      footer: target.extent === "header" ? [] : contentCells(main, ".ledger-footer", selector)
     };
   });
   const headers = columns.map(column => column.header).filter(header => header !== undefined);

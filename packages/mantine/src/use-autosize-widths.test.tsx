@@ -411,6 +411,21 @@ describe("injected columns", () => {
     expect(columnWidth(container, "ledger_3a_select")).toBe(width);
   });
 
+  it("is read from the first row that draws a control, since every row draws the same", () => {
+    const { container } = render(
+      <DataTable
+        enableRowSelection
+        columns={columns}
+        data={payments("Paid", "Paid", "Paid")}
+        getRowId={row => row.id}
+        selectionColumn={{ cell: ({ row }) => row.index === 0 ? null : <span>{"ab".repeat(row.index)}</span> }}
+      />,
+      { wrapper }
+    );
+
+    expect(columnWidth(container, "ledger_3a_select")).toBe("20px");
+  });
+
   it("holds the action target where none of its cells shows anything measured", () => {
     const { container } = render(<DataTable enableRowSelection columns={columns} data={payments("Paid")} getRowId={row => row.id} />, { wrapper });
 
