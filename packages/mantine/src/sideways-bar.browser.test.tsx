@@ -209,7 +209,7 @@ describe("the sideways bar", () => {
 
     expect(root().dataset.underfilled).toBe("true");
     expect(edgePast(row(2))).toBe("0px");
-    expect(footOf(row(2), "supplier")?.height).toBe("0px");
+    expect(footOf(row(2), "supplier")).toBeNull();
   });
 
   it("leaves a row pinned to the bottom at its edge, and clear of it at the very end", async () => {

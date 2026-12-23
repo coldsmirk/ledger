@@ -38,14 +38,20 @@ function heightOf(element: Element | null | undefined): number {
   return element instanceof HTMLElement ? element.offsetHeight : 0;
 }
 
-function fitOf(viewport: HTMLElement): ViewportFit {
+/**
+ * How many pixels of empty body give the last row its separator, and how many keep it. A row whose height is
+ * its content's is a pixel taller with the separator, and that pixel must not be what takes it away again.
+ */
+const EMPTY_BODY = { gives: 2, keeps: 1 };
+
+function fitOf(viewport: HTMLElement, standing: ViewportFit): ViewportFit {
   const content = viewport.firstElementChild;
   const height = heightOf(content);
 
   return {
     overflowsX: viewport.scrollWidth - viewport.clientWidth > 1,
     overflowsY: viewport.scrollHeight - viewport.clientHeight > 1,
-    underfilled: viewport.clientHeight - height >= 1,
+    underfilled: viewport.clientHeight - height >= EMPTY_BODY[standing.underfilled ? "keeps" : "gives"],
     barRoom: height - heightOf(content?.firstElementChild)
   };
 }
@@ -63,9 +69,12 @@ export function useViewportFit(viewport: HTMLElement | null): ViewportFit {
       return;
     }
 
-    const measure = () => {
-      const next = fitOf(viewport);
+    let standing = UNMEASURED;
 
+    const measure = () => {
+      const next = fitOf(viewport, standing);
+
+      standing = next;
       setFit(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
     };
 

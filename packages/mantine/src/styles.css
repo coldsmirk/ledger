@@ -70,9 +70,7 @@
     --ledger-hovered-state-bg: initial;
     --ledger-row-line: 0px;
     --ledger-last-row-line: 0px;
-    --ledger-last-row-position: static;
     --ledger-column-line: 0px;
-    --ledger-column-foot: none;
     --ledger-resize-tick: var(--ledger-border-color, var(--mantine-color-default-border));
     --ledger-editor-spacing: 2px;
     position: relative;
@@ -130,8 +128,6 @@
   /* Column borders say where columns end, so the handle that moves an edge needs no mark at rest. */
   .ledger-root[data-with-column-borders] {
     --ledger-column-line: 1px;
-    --ledger-column-foot: "";
-    --ledger-last-row-position: relative;
     --ledger-resize-tick: transparent;
   }
 
@@ -1338,44 +1334,37 @@
       var(--ledger-border-color, var(--mantine-color-default-border));
   }
 
-  /* Row separators, body half: every body row but the last (`data-last`, a `spanRows` anchor
-     ending there included). */
+  /* Row separators, body half: under every body row but the last (`data-last`, a `spanRows` anchor
+     ending there included)… */
   .ledger-row:not([data-last]) > td:not([data-last]) {
     border-block-end: var(--ledger-row-line) solid var(--ledger-border-color, var(--mantine-color-default-border));
   }
 
-  /* …and the last row's, while empty body follows it past the room of the sideways bar
-     (`data-underfilled`, measured): then it is a row between like any other. Painted inside the
-     cells rather than as a border, so drawing it moves nothing and cannot change the measurement
-     that decides it. */
+  /* …and under the last while empty body follows it past the room of the sideways bar
+     (`data-underfilled`, measured): then it is a row between like any other. */
   :is(.ledger-row[data-last] > td, td[data-last]) {
-    background-image:
-      linear-gradient(
-        var(--ledger-border-color, var(--mantine-color-default-border)),
-        var(--ledger-border-color, var(--mantine-color-default-border))
-      );
-    background-repeat: no-repeat;
-    background-position: bottom;
-    background-size: 100% var(--ledger-last-row-line);
+    border-block-end: var(--ledger-last-row-line) solid var(--ledger-border-color, var(--mantine-color-default-border));
   }
 
   /* The lines between columns go down through the last row's foot, each as its cell draws it, and a held
-     cell covers there, too, what passes beneath it. Drawn with column borders alone: without them nothing
-     parts the row's cells but the edge of a held block, which reaches down by itself. */
-  :is(.ledger-row[data-last] > td, td[data-last]):not([data-pinned]) {
-    position: var(--ledger-last-row-position);
+     cell covers there, too, what passes beneath it. A cell's `::before` is its host's to draw with, so it is
+     taken only where there is such a line, which the body says (`data-lined-foot`): with column borders,
+     over the room of the sideways bar. Without column borders nothing parts the row's cells but the edge of
+     a held block, which reaches down by itself. */
+  .ledger-tbody[data-lined-foot] > tr > :is(.ledger-row[data-last] > td, td[data-last]):not([data-pinned]) {
+    position: relative;
   }
 
-  :is(.ledger-row[data-last] > td, td[data-last])::before {
+  .ledger-tbody[data-lined-foot] > tr > :is(.ledger-row[data-last] > td, td[data-last])::before {
     position: absolute;
     inset-block-start: 100%;
-    inset-inline: calc(-1 * var(--ledger-column-line)) 0;
+    inset-inline: -1px 0;
     height: var(--ledger-foot);
-    content: var(--ledger-column-foot);
+    content: "";
     border-inline-start: inherit;
   }
 
-  :is(.ledger-row[data-last] > td, td[data-last])[data-pinned]::before {
+  .ledger-tbody[data-lined-foot] > tr > :is(.ledger-row[data-last] > td, td[data-last])[data-pinned]::before {
     background-color: var(--ledger-body-bg, var(--mantine-color-body));
   }
 

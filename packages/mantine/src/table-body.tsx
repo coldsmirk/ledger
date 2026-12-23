@@ -62,6 +62,10 @@ export interface TableBodyProps {
    * The height of the sideways bar's room beneath the last row (docs/sizing.md#room-for-the-sideways-bar).
    */
   barRoom: number;
+  /**
+   * The lines between columns go on through that room, down to where the table ends.
+   */
+  linedFoot: boolean;
   viewportRef: RefObject<HTMLDivElement | null>;
   /**
    * Skeleton rows stand for the rows, which are on their way.
@@ -506,7 +510,7 @@ export function TableBody(props: TableBodyProps) {
   };
 
   return (
-    <MantineTable.Tbody {...getStyles("tbody")}>
+    <MantineTable.Tbody data-lined-foot={props.linedFoot || undefined} {...getStyles("tbody")}>
       {showsSkeleton
         ? <SkeletonRows ariaRowIndexStart={placing.virtualEnabled ? placing.headerRowCount + 1 : undefined} cols={cols} rowCount={props.skeletonRowCount} />
         : topDisplayRows.map((displayRow, displayIndex) => renderDisplayRow(displayRow, {

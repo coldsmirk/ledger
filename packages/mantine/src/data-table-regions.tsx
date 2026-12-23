@@ -255,6 +255,7 @@ export function BodyContent<TData extends RowData>(props: BodyContentProps<TData
           columnWindow={geometry.columnWindow}
           filler={geometry.filler}
           initialScroll={body.initialScroll}
+          linedFoot={presentation.withColumnBorders === true && body.fit.overflowsX && !body.fit.underfilled}
           loadMoreRow={props.loadMoreRow}
           renderFullWidthRow={presentation.renderFullWidthRow as TableBodyProps["renderFullWidthRow"]}
           reorderSource={reorder.enabled ? reorder.session.source : null}
