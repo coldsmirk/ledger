@@ -249,12 +249,12 @@ export function BodyContent<TData extends RowData>(props: BodyContentProps<TData
           columnWindow={geometry.columnWindow}
           filler={geometry.filler}
           initialScroll={body.initialScroll}
-          loading={presentation.loading === true}
           loadMoreRow={props.loadMoreRow}
           renderFullWidthRow={presentation.renderFullWidthRow as TableBodyProps["renderFullWidthRow"]}
           reorderSource={reorder.enabled ? reorder.session.source : null}
           reorderTarget={reorder.enabled ? reorder.session.target : null}
           rowNaming={props.rowNaming}
+          showsSkeleton={status.showsSkeleton}
           skeletonRowCount={status.skeletonRowCount}
           table={props.table}
           viewportRef={body.viewportRef}

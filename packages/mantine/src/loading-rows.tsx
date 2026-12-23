@@ -31,6 +31,7 @@ export function SkeletonRows({
       {Array.from({ length: rowCount }, (_, rowIndex) => (
         <MantineTable.Tr
           key={rowIndex}
+          data-skeleton
           aria-rowindex={ariaRowIndexStart === undefined ? undefined : ariaRowIndexStart + rowIndex}
           data-last={rowIndex === rowCount - 1 || undefined}
           role="row"

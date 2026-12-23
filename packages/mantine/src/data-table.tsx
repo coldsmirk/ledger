@@ -461,6 +461,7 @@ function DataTableFrame<TData extends RowData>({ frame }: { frame: TableFrame<TD
       data-scrolled-end={scrolling.scroll.scrollEdges.end || undefined}
       data-scrolled-start={scrolling.scroll.scrollEdges.start || undefined}
       data-size={size}
+      data-skeleton-header={(status.showsSkeleton && geometry.awaitsRows) || undefined}
       data-striped={striped === true ? "odd" : striped || undefined}
       data-underfilled={(!body.horizontalOnly && body.fit.underfilled) || undefined}
       data-virtualized-columns={geometry.columnWindow !== null || undefined}

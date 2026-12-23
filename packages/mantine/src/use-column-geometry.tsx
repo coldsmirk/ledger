@@ -66,6 +66,11 @@ export interface ColumnGeometry<TData extends RowData> {
    */
   filler: boolean;
   /**
+   * Some column is as wide as its content and no row has been read yet: where the columns will stand is
+   * not known.
+   */
+  awaitsRows: boolean;
+  /**
    * To be called by the window of the rows, in a layout effect, as it draws others.
    */
   onWindowDrawn: () => void;
@@ -329,6 +334,7 @@ export function useColumnGeometry<TData extends RowData>(
     variables,
     cols: colElements(display, columnWindow, widths.filler),
     filler: widths.filler > 0,
+    awaitsRows: autosizeWidths.awaitsRows,
     onWindowDrawn
   };
 }

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { ColumnDef } from "./types";
 
 import { MantineProvider } from "@mantine/core";
-import { act, fireEvent, render } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -344,6 +344,66 @@ function scrolledPayments() {
 it("fits a window's rows as they are first drawn, not once a scroll would have settled", () => {
   // As the table mounts, its window has yet to be measured, and holds none of them.
   expect(statusWidth(scrolledPayments().container)).toBe("188px");
+});
+
+/**
+ * Whether the header draws bars in its words' place.
+ */
+function headsAreBars(container: HTMLElement): boolean {
+  return container.querySelector<HTMLElement>(":scope .ledger-root")!.dataset.skeletonHeader !== undefined;
+}
+
+describe("the heads of a table whose rows are on their way", () => {
+  const amount: ColumnDef<Payment, any> = {
+    accessorKey: "id",
+    header: "No.",
+    size: 80
+  };
+
+  function awaited(shown: Array<ColumnDef<Payment, any>>, data: Payment[], loading: boolean) {
+    return <DataTable columns={shown} data={data} getRowId={row => row.id} loading={loading} />;
+  }
+
+  it("are bars until the first rows are read, where a column is as wide as its content", () => {
+    const {
+      container,
+      rerender
+    } = render(awaited([...columns, amount], [], true), { wrapper });
+
+    expect(headsAreBars(container)).toBe(true);
+    expect(screen.getByRole("columnheader", { name: "State" }), "each keeps its name").toBeDefined();
+
+    rerender(awaited([...columns, amount], payments("Paid", "Refunded"), false));
+    expect(headsAreBars(container)).toBe(false);
+    expect(statusWidth(container)).toBe("88px");
+  });
+
+  it("are words where every column has its width without the rows", () => {
+    const { container } = render(awaited([amount], [], true), { wrapper });
+
+    expect(headsAreBars(container)).toBe(false);
+  });
+
+  it("are words once rows were read: the columns stay where these put them", () => {
+    const { container, rerender } = render(awaited(columns, payments("Paid", "Refunded"), false), { wrapper });
+
+    rerender(awaited(columns, [], true));
+    expect(headsAreBars(container)).toBe(false);
+  });
+
+  it("are bars again where other columns are asked for before their rows", () => {
+    const { container, rerender } = render(awaited(columns, payments("Paid", "Refunded"), false), { wrapper });
+
+    rerender(awaited([{ ...columns[0]!, header: "Condition" }], [], true));
+    expect(headsAreBars(container)).toBe(true);
+  });
+
+  it("are words over a table that turned out to have no rows", () => {
+    const { container, rerender } = render(awaited(columns, [], true), { wrapper });
+
+    rerender(awaited(columns, [], false));
+    expect(headsAreBars(container)).toBe(false);
+  });
 });
 
 describe("a web font that arrives", () => {

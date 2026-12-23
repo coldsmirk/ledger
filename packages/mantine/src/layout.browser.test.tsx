@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import type { ColumnDef, DataTableHandle } from "./types";
 
 import { MantineProvider } from "@mantine/core";
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
@@ -347,5 +347,67 @@ describe("a table with room for its content and none to breathe", () => {
 
     expect(viewport().scrollWidth).toBe(viewport().clientWidth);
     expect(cut()).toEqual([]);
+  });
+});
+
+/**
+ * The words of the heads, each in its own box.
+ */
+function words(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>("th [data-truncate]")];
+}
+
+describe("the heads of a table whose rows are on their way", () => {
+  const columns: Array<ColumnDef<Shipment, any>> = [
+    {
+      accessorKey: "name",
+      header: "Name",
+      meta: { autosize: true }
+    },
+    {
+      accessorKey: "note",
+      header: "Note",
+      meta: { autosize: true }
+    },
+    {
+      accessorKey: "id",
+      header: "Number",
+      meta: { autosize: true }
+    }
+  ];
+  const table = (data: Shipment[], loading: boolean) => (
+    <DataTable
+      columns={columns}
+      data={data}
+      getRowId={getRowId}
+      h={300}
+      loading={loading}
+      w={900}
+    />
+  );
+
+  it("show no word before it stands where it stays, and keep each name for a screen reader", async () => {
+    const { rerender } = render(table([], true), { wrapper });
+
+    await frames(2);
+    expect(words().map(word => getComputedStyle(word).color)).toEqual(["rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)", "rgba(0, 0, 0, 0)"]);
+    expect(screen.getByRole("columnheader", { name: "Number" })).toBeDefined();
+
+    rerender(table(shipments.slice(0, 12), false));
+
+    const first = words().map(word => word.getBoundingClientRect().left);
+
+    expect(words().map(word => getComputedStyle(word).color)).not.toContain("rgba(0, 0, 0, 0)");
+    await frames(12);
+    expect(words().map(word => word.getBoundingClientRect().left)).toEqual(first);
+  });
+
+  it("come in with their skeleton after a pause, so that a quick answer shows none of it", async () => {
+    render(table([], true), { wrapper });
+
+    const bar = part("[data-skeleton] .mantine-Skeleton-root");
+
+    expect(getComputedStyle(bar).opacity).toBe("0");
+    await expect.poll(() => getComputedStyle(bar).opacity).toBe("1");
   });
 });

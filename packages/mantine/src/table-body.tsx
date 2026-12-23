@@ -58,7 +58,10 @@ export interface TableBodyProps {
    */
   filler: boolean;
   viewportRef: RefObject<HTMLDivElement | null>;
-  loading: boolean;
+  /**
+   * Skeleton rows stand for the rows, which are on their way.
+   */
+  showsSkeleton: boolean;
   /**
    * The row under the rows: the next page on its way, or a failure to read it and its retry.
    */
@@ -458,7 +461,7 @@ export function TableBody(props: TableBodyProps) {
     table,
     virtualization,
     columnWindow,
-    loading,
+    showsSkeleton,
     loadMoreRow
   } = props;
   const { getStyles, withColumnHeaders } = useDataTableContext();
@@ -488,7 +491,6 @@ export function TableBody(props: TableBodyProps) {
     zones
   };
   const totalDisplayRowCount = topDisplayRows.length + centerDisplayRows.length + bottomDisplayRows.length;
-  const showSkeleton = loading && totalDisplayRowCount === 0;
 
   const renderDisplayRow = (displayRow: DisplayRow<any>, options: DisplayRowRenderOptions): ReactNode => {
     const place = placeRow(options, placing);
@@ -500,7 +502,7 @@ export function TableBody(props: TableBodyProps) {
 
   return (
     <MantineTable.Tbody {...getStyles("tbody")}>
-      {showSkeleton
+      {showsSkeleton
         ? <SkeletonRows ariaRowIndexStart={placing.virtualEnabled ? placing.headerRowCount + 1 : undefined} cols={cols} rowCount={props.skeletonRowCount} />
         : topDisplayRows.map((displayRow, displayIndex) => renderDisplayRow(displayRow, {
             displayIndex,
@@ -510,12 +512,12 @@ export function TableBody(props: TableBodyProps) {
           }))}
 
       {virtualization === null
-        ? !showSkeleton && centerDisplayRows.map((displayRow, displayIndex) => renderDisplayRow(displayRow, { displayIndex }))
+        ? !showsSkeleton && centerDisplayRows.map((displayRow, displayIndex) => renderDisplayRow(displayRow, { displayIndex }))
         : virtualization.estimateSettled && (
           <VirtualCenterRows
             centerDisplayRows={centerDisplayRows}
             estimateHeight={virtualization.estimateHeight}
-            hidden={showSkeleton}
+            hidden={showsSkeleton}
             initialScroll={mountedWithCenterRows ? props.initialScroll : null}
             overscan={virtualization.overscan}
             pinnedHeight={pinnedRowHeights.top + pinnedRowHeights.bottom}
@@ -526,14 +528,14 @@ export function TableBody(props: TableBodyProps) {
           />
         )}
 
-      {!showSkeleton && bottomDisplayRows.map((displayRow, displayIndex) => renderDisplayRow(displayRow, {
+      {!showsSkeleton && bottomDisplayRows.map((displayRow, displayIndex) => renderDisplayRow(displayRow, {
         displayIndex,
         measureRef: pinnedRowOffsets.registerBottomRow(displayIndex),
         pinnedOffset: pinnedRowOffsets.offsets.bottom[displayIndex],
         pinnedPosition: "bottom"
       }))}
 
-      {!showSkeleton && loadMoreRow && (
+      {!showsSkeleton && loadMoreRow && (
         <LoadMoreRowView
           ariaRowIndex={placing.virtualEnabled ? placing.headerRowCount + totalDisplayRowCount + 1 : undefined}
           colSpan={cols.length}

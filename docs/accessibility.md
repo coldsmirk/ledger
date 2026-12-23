@@ -58,7 +58,7 @@ Column titles come from `meta.label`, then the def's `header` when it is a strin
 
 ## States are announced
 
-- `loading` sets `aria-busy` on the ARIA table (`.ledger-main`); with rows present it also dims them behind an overlay. The root keeps `data-loading` for styling.
+- `loading` sets `aria-busy` on the ARIA table (`.ledger-main`); with rows present it also dims them behind an overlay. The root keeps `data-loading` for styling. Heads drawn as bars before the first rows ([rows.md](rows.md#before-the-first-rows)) keep their words in the accessibility tree.
 - The **error** panel is a `role="alert"` — it interrupts, because a failed load invalidates what is on screen.
 - The **empty / no-results** panel is a `role="status"` — polite, so filtering a table to nothing announces itself without interrupting the typing that caused it.
 - Both panels overlay the body, but in the accessibility tree each is the one cell of a full-width row after the body's last, its live region inside the cell; under `virtualizedRows` that row counts in `aria-rowcount` and carries its `aria-rowindex`.

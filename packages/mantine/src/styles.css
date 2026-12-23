@@ -13,6 +13,24 @@
  */
 
 @layer ledger {
+  /* A skeleton's bars: how they come in, and how they pulse, as Mantine's do. */
+  @keyframes ledger-skeleton-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes ledger-skeleton-pulse {
+    0%,
+    100% {
+      opacity: 0.4;
+    }
+
+    50% {
+      opacity: 1;
+    }
+  }
+
   /* The page held while any ledger drag runs — the columns panel's, a row's, the header's
      (`holdPageForDrag`, drag-page-hold.ts): the grabbing cursor everywhere and no text selected,
      said by an attribute on `body`, so no `\3c style>` comes or goes with a drag. Important, as
@@ -862,6 +880,47 @@
     background-color: color-mix(in srgb, var(--ledger-body-bg, var(--mantine-color-body)) 92%, transparent);
   }
 
+  /* What stands for rows on their way. It comes in after a pause: an answer that is quick shows none
+     of it, where bars drawn at once would flash. */
+  .ledger-row[data-skeleton] > .ledger-cell > *,
+  .ledger-root[data-skeleton-header] .ledger-header-label > [data-truncate] {
+    animation: ledger-skeleton-in 150ms ease-out 150ms backwards;
+  }
+
+  /* Where columns are as wide as what they hold, their heads are bars as well until the first rows are
+     read (docs/rows.md#before-the-first-rows): they would move as the rows came. The words are out of
+     sight alone, so each column keeps its name for a screen reader. */
+  .ledger-root[data-skeleton-header] .ledger-header-label > [data-truncate] {
+    position: relative;
+    color: transparent;
+  }
+
+  .ledger-root[data-skeleton-header] .ledger-header-label > [data-truncate] > *,
+  .ledger-root[data-skeleton-header] .ledger-sort-indicator,
+  .ledger-root[data-skeleton-header] .ledger-header-actions {
+    opacity: 0;
+  }
+
+  /* The bar of a skeleton row, in the colours Mantine's has. */
+  .ledger-root[data-skeleton-header] {
+    --ledger-skeleton-bar: var(--mantine-color-gray-3);
+  }
+
+  :where([data-mantine-color-scheme="dark"]) .ledger-root[data-skeleton-header] {
+    --ledger-skeleton-bar: var(--mantine-color-dark-4);
+  }
+
+  .ledger-root[data-skeleton-header] .ledger-header-label > [data-truncate]::after {
+    position: absolute;
+    inset: 0;
+    height: 10px;
+    margin-block: auto;
+    content: "";
+    background-color: var(--ledger-skeleton-bar);
+    border-radius: var(--mantine-radius-sm);
+    animation: ledger-skeleton-pulse 1500ms linear infinite;
+  }
+
   .ledger-loader-row td {
     --table-vertical-spacing: var(--mantine-spacing-sm);
     color: var(--ledger-color-dimmed);
@@ -1255,6 +1314,15 @@
     .ledger-columns-panel-handle,
     .ledger-columns-panel-controls {
       transition: none;
+    }
+
+    .ledger-row[data-skeleton] > .ledger-cell > *,
+    .ledger-root[data-skeleton-header] .ledger-header-label > [data-truncate] {
+      animation-duration: 0s;
+    }
+
+    .ledger-root[data-skeleton-header] .ledger-header-label > [data-truncate]::after {
+      animation: none;
     }
   }
 }

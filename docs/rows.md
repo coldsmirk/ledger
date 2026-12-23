@@ -134,7 +134,7 @@ Pair `getSubRows` with `enableRowOrdering` (boolean or per-row predicate) and `o
 
 | Prop | Presentation |
 | --- | --- |
-| `loading` with **no rows yet** | Skeleton rows (count follows the page size, clamped to 3–12) |
+| `loading` with **no rows yet** | Skeleton rows (count follows the page size, clamped to 3–12), and bars for the heads of columns that take their place from the rows ([below](#before-the-first-rows)) |
 | `loading` with rows present | A blurring `LoadingOverlay` above the current rows — the data stays visible during refetches |
 | `loadingMore` | A trailing loader row under the last data row ([virtualization.md](virtualization.md)) |
 | `loadMoreError` | Replaces the trailing loader row with the message (`true` uses `labels.loadMoreError`; a node replaces it) plus a retry button that fires `onEndReached` again, held while the page is asked for again ([below](#asking-for-the-next-page-again)) |
@@ -154,6 +154,15 @@ The default empty rendering distinguishes two situations: zero rows with a colum
 ```
 
 The root exposes `data-loading` while loading (`aria-busy` sits on the ARIA table), `data-empty` on the empty states, and `data-error` while the error panel shows; the panel itself carries `data-variant="no-data" | "no-results" | "error"`. All states center inside the elastic scroller, so they respect the adaptive sizing contract ([sizing.md](sizing.md)).
+
+### Before the first rows
+
+A column as wide as what it holds (`meta.autosize`, `meta.minSizeFromContent`) has no place until there is something in it, and the columns beside it stand where it leaves them. So while `loading` is set, no row is here and none has been read yet, the heads are bars like the skeleton's: the words come with the rows, where they will stay, and nothing that was in sight moves as the rows arrive. The root says so by `data-skeleton-header`.
+
+- **A table whose columns have their widths without the rows** shows its heads from the start: nothing of them will move.
+- **Once rows were read**, the columns keep the places these gave them ([sizing.md](sizing.md#measured-widths)), so a page that empties the table while it is on its way leaves the heads as they are. New column definitions ask for other rows, and are bars until they come.
+- **The skeleton comes in after a pause** of 150ms, heads and rows alike: an answer that is quicker shows none of it, only the table's lines and then its rows.
+- The words are out of sight alone: each column keeps its name for a screen reader, and `aria-busy` on the table says that it is on its way.
 
 ### Asking for the next page again
 

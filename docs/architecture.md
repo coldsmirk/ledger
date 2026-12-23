@@ -32,7 +32,7 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `data-row.tsx` / `detail-row.tsx` | A data row (its cells against the column window, or one full-width cell; its pointer handlers) and a detail panel's row |
 | `data-cell.tsx` | A data row's cell: the value or what stands in its place — group head, aggregate, instant control, open editor — and the first cell's tree indent |
 | `virtual-center-rows.tsx` | The center zone under row virtualization: TanStack Virtual's window over the strip the pinned rows leave, and the spacer rows around it |
-| `loading-rows.tsx` | The skeleton rows, and the row under the rows while the next page loads or after it failed |
+| `loading-rows.tsx` | The skeleton rows, and the row under the rows while the next page loads or after it failed; the heads' bars before the first rows are the stylesheet's, by the root's `data-skeleton-header` |
 | `cell-session.ts` / `use-cell-editing.ts` | The cell editing session's state — draft, write record, pending, error, gate — and its boundaries and reconciliation; the controller over it: commit, navigation, editor registry, deferred unmount-commit |
 | `row-session.ts` / `use-row-editing.ts` | The row editing session's state — the per-row draft store and its baseline, pending, error, gate — and its reconciliation; the controller over it: the atomic commit, start and stop, editor registry |
 | `use-instant-editing.ts` | The instant columns' transient edits: per-target write record, in-flight request, error, editor registry |

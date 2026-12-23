@@ -15,6 +15,10 @@ import { visibleFooterGroups } from "./table-footer";
  */
 export interface BodyStatus {
   rowsLength: number;
+  /**
+   * Rows are on their way and none are here: skeleton rows stand for them.
+   */
+  showsSkeleton: boolean;
   errorActive: boolean;
   isEmpty: boolean;
   /**
@@ -43,11 +47,12 @@ export function bodyStatus<TData extends RowData>(
   const rowsLength = table.getRowModel().rows.length;
   const errorActive = Boolean(error) && !loading;
   const isEmpty = !loading && !errorActive && rowsLength === 0;
+  const showsSkeleton = loading === true && displayRowCount === 0;
   const skeletonRowCount = Math.min(Math.max(tableState.pagination.pageSize, 3), 12);
   const headerRowCount = presentation.withColumnHeaders === false ? 0 : table.getHeaderGroups().length;
   // The empty and error panels are a row of their own, after the body's last.
   const bodyAriaRowCount
-    = loading && displayRowCount === 0
+    = showsSkeleton
       ? skeletonRowCount
       : displayRowCount + (loadMoreRetry.row ? 1 : 0) + (isEmpty || errorActive ? 1 : 0);
   // The rendered rows, not every mirrored header level — `aria-rowcount` must match the DOM.
@@ -55,6 +60,7 @@ export function bodyStatus<TData extends RowData>(
 
   return {
     rowsLength,
+    showsSkeleton,
     errorActive,
     isEmpty,
     filtersActive: tableState.columnFilters.length > 0 || tableState.globalFilter !== "",

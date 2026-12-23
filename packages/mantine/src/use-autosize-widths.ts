@@ -65,9 +65,17 @@ const NO_WIDTHS: MeasuredWidths = {};
 interface TakenWidths {
   widths: MeasuredWidths;
   view: object;
+  /**
+   * Rows were read for them, not the headers alone: of these columns, whenever that was.
+   */
+  ofRows: boolean;
 }
 
-const NOTHING_TAKEN: TakenWidths = { widths: NO_WIDTHS, view: {} };
+const NOTHING_TAKEN: TakenWidths = {
+  widths: NO_WIDTHS,
+  view: {},
+  ofRows: false
+};
 
 /**
  * What a fit may do, from the least to the most: only widen the columns; let them follow what is drawn where
@@ -105,6 +113,11 @@ export interface AutosizeWidths {
    * The view they were measured in: another object once they were taken anew.
    */
   view: object;
+  /**
+   * Some column is as wide as its content and no row has been read yet: where the columns will stand is
+   * not known.
+   */
+  awaitsRows: boolean;
 }
 
 export interface AutosizeSession {
@@ -236,7 +249,7 @@ function floorOf(measured: number | undefined, floor: MeasuredFloor): MeasuredWi
 /**
  * The measured widths, told apart by what each is to the width engine.
  */
-function byUse(widths: MeasuredWidths, targets: readonly WidthTarget[]): Omit<AutosizeWidths, "view"> {
+function byUse(widths: MeasuredWidths, targets: readonly WidthTarget[]): Omit<AutosizeWidths, "view" | "awaitsRows"> {
   const fits: Record<string, ContentWidths<MeasuredWidth>> = {};
   const headerFloors: Record<string, MeasuredWidth> = {};
   const contentFloors: Record<string, MeasuredWidth> = {};
@@ -393,10 +406,17 @@ function useFit<TData extends RowData>({
 
     setTaken(previous => {
       const widths = mergeWidths(previous.widths, fresh, targets, follows);
+      const ofRows = drawn.size > 0 || (previous.ofRows && mode !== "refit");
 
-      return widths === previous.widths
-        ? previous
-        : { widths, view: mode === "refit" ? {} : previous.view };
+      if (widths === previous.widths && ofRows === previous.ofRows) {
+        return previous;
+      }
+
+      return {
+        widths,
+        view: widths !== previous.widths && mode === "refit" ? {} : previous.view,
+        ofRows
+      };
     });
   });
 
@@ -575,7 +595,11 @@ export function useAutosizeWidths<TData extends RowData>({
   });
 
   const widths = useMemo(() => {
-    return { ...byUse(taken.widths, targets), view: taken.view };
+    return {
+      ...byUse(taken.widths, targets),
+      view: taken.view,
+      awaitsRows: !taken.ofRows && targets.some(({ extent }) => extent === "content")
+    };
     // eslint-disable-next-line @eslint-react/exhaustive-deps -- `signature` and `measured` encode `targets`, whose array is new each render
   }, [taken, signature, measured]);
 

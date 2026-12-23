@@ -12,7 +12,8 @@ const NO_WIDTHS: AutosizeWidths = {
   headerFloors: {},
   contentFloors: {},
   controlWidths: {},
-  view: {}
+  view: {},
+  awaitsRows: false
 };
 
 describe("useColumnWidths", () => {

@@ -193,7 +193,7 @@ Either raises the declared `minSize` and nothing else: `maxSize` still caps it, 
 | --- | --- |
 | **Another view**: half or more of those rows are gone, at once or a few at a time — a page, a search that leaves few, a log whose lines have scrolled out | Taken anew, wider or narrower |
 | **The same view, gone on with**: most of those rows are still there, in whatever order and among whichever others — a refetch or a poll, more loaded at the end, new ones at the head, a branch unfolded, one finished and gone, a ranking in a new order | Only wider, so that no column narrows under its reader and a value alternating between short and long does not shake the table |
-| **No rows**: the next page is on its way, a search found nothing | Kept; the rows that come next are compared with the last there were |
+| **No rows**: the next page is on its way, a search found nothing | Kept; the rows that come next are compared with the last there were. Before the first there is nothing to keep, and [the heads are bars](rows.md#before-the-first-rows) while they are on their way |
 | New column definitions (a renderer, a translated header) or another set of visible columns, another `size` | Taken anew |
 | A web font finished loading, its text drawn in a fallback face until then | Taken anew while all they were measured from is still drawn; only wider once some of it has left the window or been replaced, since that can no longer be measured again |
 | A row or column window scrolled into view (virtualization) | Only wider, once the scroll has rested for 150ms; what the window draws on its own account, as its viewport is first measured or new widths make room, is read before it is painted |
