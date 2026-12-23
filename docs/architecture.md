@@ -17,6 +17,7 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `data-table-regions.tsx` | The element that is the ARIA table and its regions: header, scrolling body, footer — three presentational tables on one colgroup |
 | `use-body-layout.ts` | The body's viewport: its scroll axes, row height, row virtualization, and what it carries as the body's row group and focus stop |
 | `use-column-geometry.tsx` | Column geometry: display order, the width engine's pixels, the column window, and the CSS variables and cols they are written as |
+| `use-viewport-fit.ts` | How the body's content sits in its viewport: the axes it overflows on, whether there is body under the last row, the sideways bar's room |
 | `display-snapshot.ts` | The rows one committed render shows in display order — what the keyboard, the announcements and the handle answer from |
 | `body-status.ts` / `body-panels.tsx` | What the body shows — rows, skeletons, the empty or the error panel — with the ARIA row counts, and the two panels |
 | `use-infinite-loading.ts` / `use-scroll-regions.ts` | `onEndReached` once per data and on retry; the header and footer following the body's scroll and taking it along with their own, the pinned-edge shadows, the mount's scroll restoration |
@@ -31,7 +32,7 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `display-rows.ts` | The body's display rows: each data row, and an expanded row's detail panel as a row of its own |
 | `data-row.tsx` / `detail-row.tsx` | A data row (its cells against the column window, or one full-width cell; its pointer handlers) and a detail panel's row |
 | `data-cell.tsx` | A data row's cell: the value or what stands in its place — group head, aggregate, instant control, open editor — and the first cell's tree indent |
-| `virtual-center-rows.tsx` | The center zone under row virtualization: TanStack Virtual's window over the strip the pinned rows leave, and the spacer rows around it |
+| `virtual-center-rows.tsx` | The center zone under row virtualization: TanStack Virtual's window over the strip that the pinned rows and the sideways bar leave, and the spacer rows around it |
 | `use-skeleton-row-count.ts` | How many skeleton rows fill the body |
 | `loading-rows.tsx` | The skeleton rows, and the row under the rows while the next page loads or after it failed; the heads' bars before the first rows are the stylesheet's, by the root's `data-skeleton-header` |
 | `cell-session.ts` / `use-cell-editing.ts` | The cell editing session's state — draft, write record, pending, error, gate — and its boundaries and reconciliation; the controller over it: commit, navigation, editor registry, deferred unmount-commit |

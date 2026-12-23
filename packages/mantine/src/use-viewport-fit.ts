@@ -16,18 +16,41 @@ export interface ViewportFit {
    */
   overflowsY: boolean;
   /**
-   * The rows end above the viewport's bottom edge, so there is empty body under the last one —
-   * which makes the last row a row between, owed a separator like any other
+   * There is body under the last row — the rows end above the viewport's bottom edge, or leave the
+   * sideways bar its room — which makes the last row a row between, owed a separator like any other
    * (docs/styling.md#borders).
    */
   underfilled: boolean;
+  /**
+   * The height of the room the sideways bar has beneath the last row, which the stylesheet gives it where
+   * the viewport scrolls sideways (docs/sizing.md#room-for-the-sideways-bar).
+   */
+  barRoom: number;
 }
 
 const UNMEASURED: ViewportFit = {
   overflowsX: false,
   overflowsY: false,
-  underfilled: false
+  underfilled: false,
+  barRoom: 0
 };
+
+function heightOf(element: Element | null | undefined): number {
+  return element instanceof HTMLElement ? element.offsetHeight : 0;
+}
+
+function fitOf(viewport: HTMLElement): ViewportFit {
+  const content = viewport.firstElementChild;
+  const table = heightOf(content?.firstElementChild);
+  const overflowsX = viewport.scrollWidth - viewport.clientWidth > 1;
+
+  return {
+    overflowsX,
+    overflowsY: viewport.scrollHeight - viewport.clientHeight > 1,
+    underfilled: overflowsX || viewport.clientHeight - table >= 1,
+    barRoom: heightOf(content) - table
+  };
+}
 
 /**
  * Layout sizes only, never rects: a transform (a modal scaling in) would shrink a rect but not
@@ -42,20 +65,10 @@ export function useViewportFit(viewport: HTMLElement | null): ViewportFit {
       return;
     }
 
-    const content = viewport.firstElementChild;
-
     const measure = () => {
-      const overflowsX = viewport.scrollWidth - viewport.clientWidth > 1;
-      const overflowsY = viewport.scrollHeight - viewport.clientHeight > 1;
-      const underfilled = content instanceof HTMLElement && viewport.clientHeight - content.offsetHeight >= 1;
+      const next = fitOf(viewport);
 
-      setFit(previous => previous.overflowsX === overflowsX && previous.overflowsY === overflowsY && previous.underfilled === underfilled
-        ? previous
-        : {
-            overflowsX,
-            overflowsY,
-            underfilled
-          });
+      setFit(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
     };
 
     measure();
@@ -64,8 +77,8 @@ export function useViewportFit(viewport: HTMLElement | null): ViewportFit {
 
     observer.observe(viewport);
 
-    if (content) {
-      observer.observe(content);
+    if (viewport.firstElementChild) {
+      observer.observe(viewport.firstElementChild);
     }
 
     return () => observer.disconnect();

@@ -60,6 +60,17 @@ Features that depend on an internal vertical viewport do not apply with `scrollb
 
 With the default `scrollbars="xy"`, the header renders **outside** the body scroller — there is no prop, and no sticky positioning is involved: vertical scrolling simply cannot move it, it never bounces with macOS overscroll, and the scrollbar starts below it. In the degraded page-flow case (or under `scrollbars="x"`) the internal viewport does not scroll vertically, so the whole table (header included) travels with the page, and a wheel over it scrolls the page — the body holds overscroll only on an axis it scrolls; that is consistent with "scrollbars belong to the table": give the table (or an ancestor) a definite height with `scrollbars="xy"` and the header stays put.
 
+### Room for the sideways bar
+
+The bars float over the body while the pointer is in it, so the sideways one would lie over the last row. A body that scrolls sideways therefore ends in room for it: a strip as high as the bar is thick (Mantine's `scrollbarSize`, 12 px unless your theme says otherwise) beneath the last row, in both `scrollbars` modes. There is nothing to set, and a table whose columns fit has none.
+
+- The strip stands after the last row, so it is met only at the end of the way down. A row [pinned to the bottom](pinning.md#row-pinning) stays at the viewport's edge until then, and comes clear of the bar there.
+- A row brought into view by the keyboard, by [`scrollToRow`](api.md#imperative-handle) or by the browser's own scroll to what is focused stops above it.
+- The last row has body under it, so it is drawn with its separator ([styling.md](styling.md#borders)).
+- A table that grows with its rows is that much higher while it scrolls sideways.
+
+Precedent: AG Grid and MUI X give their sideways bar a lane of its own at the grid's foot, and Mantine's `Table.ScrollContainer` one beneath its table (`offsetScrollbars`).
+
 ## Column widths
 
 Widths are resolved by ledger's **width engine**: every visible leaf column becomes an exact integer pixel width, the table's own `width` is their exact sum (with the [filler](#the-filler) added where they stop short of the viewport), and the same numbers drive the `<colgroup>`s of every region and the pinned sticky offsets — one number system, with nothing left for the browser to redistribute. (Header, body, and footer are separate `<table>`s under `table-layout: fixed`; engine-resolved widths are what keep them pixel-equal.)

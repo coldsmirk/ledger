@@ -2081,26 +2081,22 @@ describe("scrollbars=\"x\"", () => {
     expect(container.querySelector<HTMLElement>("[data-row-id=\"1\"]")?.dataset.active).toBe("true");
   });
 
-  it("ignores vertical overflow for overscroll, underfilled, and focus stop under scrollbars=\"x\"", () => {
+  it("ignores vertical overflow for overscroll and the focus stop under scrollbars=\"x\"", () => {
     const scrollHeight = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(600);
     const clientHeight = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(200);
-    const offsetHeight = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(100);
 
     try {
       const { container } = render(
         <DataTable columns={columns} data={people} getRowId={getRowId} scrollbars="x" />,
         { wrapper }
       );
-      const root = container.querySelector<HTMLElement>(".ledger-root")!;
       const viewport = container.querySelector<HTMLElement>(":scope .mantine-ScrollArea-viewport")!;
 
       expect(viewport.style.overscrollBehaviorY).toBe("auto");
       expect(viewport.hasAttribute("tabindex")).toBe(false);
-      expect(root.dataset.underfilled).toBeUndefined();
     } finally {
       scrollHeight.mockRestore();
       clientHeight.mockRestore();
-      offsetHeight.mockRestore();
     }
   });
 

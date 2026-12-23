@@ -467,7 +467,7 @@ function DataTableFrame<TData extends RowData>({ frame }: { frame: TableFrame<TD
       data-size={size}
       data-skeleton-header={(status.showsSkeleton && geometry.awaitsRows) || undefined}
       data-striped={striped === true ? "odd" : striped || undefined}
-      data-underfilled={(!body.horizontalOnly && body.fit.underfilled) || undefined}
+      data-underfilled={body.fit.underfilled || undefined}
       data-virtualized-columns={geometry.columnWindow !== null || undefined}
       data-virtualized-rows={virtualizedRows || undefined}
       data-with-bottom-border={presentation.withBottomBorder || undefined}

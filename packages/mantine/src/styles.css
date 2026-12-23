@@ -136,9 +136,24 @@
   /* The one elastic region — the Mantine ScrollArea hosting the body table. Its bottom seam
      line is an inset overlay (Borders section), so it needs a positioning context. */
   .ledger-scroller {
+    --ledger-bar-room: 0px;
     position: relative;
     flex: 1 1 auto;
     min-height: 0;
+  }
+
+  /* The sideways bar lies over the body's bottom edge, so a body that scrolls sideways ends in room for it,
+     and its last row comes clear of it (docs/sizing.md#room-for-the-sideways-bar). It stands after what
+     the body holds, never as the viewport's padding: a row pinned to the bottom sticks inside a padding,
+     and the rows beneath it would show through the strip under it all the way down. */
+  .ledger-scroller[data-overflows-x] {
+    --ledger-bar-room: var(--scrollarea-scrollbar-size, 0px);
+  }
+
+  .ledger-scroller > [data-scrollarea-viewport] > *::after {
+    display: block;
+    height: var(--ledger-bar-room);
+    content: "";
   }
 
   /* Horizontal-only mode (`scrollbars="x"`): the table grows to its rows and the enclosing page
@@ -858,9 +873,10 @@
   }
 
   /* What is scrolled into view, a box reached by Tab or a row asked for, stops clear of the columns and
-     the rows pinned over its region's edges (docs/pinning.md#column-pinning). It is said on what scrolls, never
-     as the viewport's `scroll-padding`: what is pinned stands in the very strip that would keep clear, so
-     a browser would scroll the table to its end for a box that was in view all along. */
+     the rows pinned over its region's edges, and of the sideways bar (docs/pinning.md#column-pinning). It is
+     said on what scrolls, never as the viewport's `scroll-padding`: what is pinned stands in the very strip
+     that would keep clear, so a browser would scroll the table to its end for a box that was in view all
+     along. */
   :is(.ledger-header-cell, .ledger-cell, .ledger-footer-cell):not([data-pinned]),
   :is(.ledger-header-cell, .ledger-cell, .ledger-footer-cell):not([data-pinned]) * {
     scroll-margin-inline: var(--ledger-pinned-start-width, 0) var(--ledger-pinned-end-width, 0);
@@ -868,7 +884,9 @@
 
   .ledger-row:not([data-pinned-row]),
   .ledger-row:not([data-pinned-row]) * {
-    scroll-margin-block: var(--ledger-pinned-top-height, 0) var(--ledger-pinned-bottom-height, 0);
+    scroll-margin-block:
+      var(--ledger-pinned-top-height, 0)
+      max(var(--ledger-pinned-bottom-height, 0px), var(--ledger-bar-room, 0px));
   }
 
   /* A full-width row's content stays with the viewport as the columns scroll. */
@@ -980,7 +998,7 @@
   .ledger-loader-row-retry {
     scroll-margin-block:
       calc(var(--ledger-pinned-top-height, 0px) + var(--mantine-spacing-xs))
-      calc(var(--ledger-pinned-bottom-height, 0px) + var(--mantine-spacing-xs));
+      calc(max(var(--ledger-pinned-bottom-height, 0px), var(--ledger-bar-room, 0px)) + var(--mantine-spacing-xs));
   }
 
   .ledger-pagination-bar {

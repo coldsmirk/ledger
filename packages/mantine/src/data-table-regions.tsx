@@ -120,6 +120,10 @@ export function FooterRegion({
 
 interface BodyScrollerProps {
   scrollbars: DataTableScrollbars;
+  /**
+   * The body scrolls sideways, and its bar is given room beneath the last row.
+   */
+  overflowsX: boolean;
   viewportRef: Ref<HTMLDivElement>;
   viewportProps: Omit<ComponentProps<"div">, "ref">;
   onScrollPositionChange: () => void;
@@ -142,6 +146,7 @@ interface BodyScrollerProps {
  */
 export function BodyScroller({
   scrollbars,
+  overflowsX,
   viewportRef,
   viewportProps,
   onScrollPositionChange,
@@ -152,6 +157,7 @@ export function BodyScroller({
   return (
     <ScrollArea
       {...getStyles("scroller")}
+      data-overflows-x={overflowsX || undefined}
       scrollbars={scrollbars}
       type="hover"
       viewportProps={viewportProps}
@@ -247,6 +253,7 @@ export function BodyContent<TData extends RowData>(props: BodyContentProps<TData
     <>
       <RegionTableElement table={props.regionTable}>
         <TableBody
+          barRoom={body.fit.barRoom}
           columnWindow={geometry.columnWindow}
           filler={geometry.filler}
           initialScroll={body.initialScroll}
@@ -350,6 +357,7 @@ export function TableGrid<TData extends RowData>(props: TableGridProps<TData>) {
       )}
 
       <BodyScroller
+        overflowsX={body.fit.overflowsX}
         scrollbars={bodyScrollbars(body, status)}
         viewportProps={props.viewportProps}
         viewportRef={body.assignViewport}

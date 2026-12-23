@@ -57,6 +57,10 @@ export interface TableBodyProps {
    * (docs/sizing.md#the-filler).
    */
   filler: boolean;
+  /**
+   * The height of the sideways bar's room beneath the last row (docs/sizing.md#room-for-the-sideways-bar).
+   */
+  barRoom: number;
   viewportRef: RefObject<HTMLDivElement | null>;
   /**
    * Skeleton rows stand for the rows, which are on their way.
@@ -516,11 +520,12 @@ export function TableBody(props: TableBodyProps) {
         : virtualization.estimateSettled && (
           <VirtualCenterRows
             centerDisplayRows={centerDisplayRows}
+            // The bar lies over the viewport's bottom edge, where the rows pinned there stand.
+            coveredHeight={pinnedRowHeights.top + Math.max(pinnedRowHeights.bottom, props.barRoom)}
             estimateHeight={virtualization.estimateHeight}
             hidden={showsSkeleton}
             initialScroll={mountedWithCenterRows ? props.initialScroll : null}
             overscan={virtualization.overscan}
-            pinnedHeight={pinnedRowHeights.top + pinnedRowHeights.bottom}
             renderDisplayRow={renderDisplayRow}
             viewportRef={props.viewportRef}
             onVirtualizerChange={props.onVirtualizerChange}

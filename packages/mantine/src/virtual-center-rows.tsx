@@ -29,9 +29,9 @@ interface VirtualCenterRowsProps {
   estimateHeight: number;
   overscan: number;
   /**
-   * What the rows pinned at both ends take of the viewport the center rows scroll in.
+   * What lies over the center rows at the viewport's two edges: the rows pinned there, and the sideways bar.
    */
-  pinnedHeight: number;
+  coveredHeight: number;
   initialScroll: ScrollSnapshotData | null;
   viewportRef: RefObject<HTMLDivElement | null>;
   hidden: boolean;
@@ -44,11 +44,11 @@ interface VirtualCenterRowsProps {
 }
 
 /**
- * The strip of a viewport's `rect` that the center rows scroll in: what the rows pinned at both ends leave
- * of it, and a pixel at the least, so that a table they cover whole still draws the row it stands at.
+ * The strip of a viewport's `rect` that the center rows are seen in: what is left of it between what covers
+ * its two edges, and a pixel at the least, so that a table covered whole still draws the row it stands at.
  */
-function strip({ width, height }: Rect, pinnedHeight: number): Rect {
-  return { width, height: height === 0 ? 0 : Math.max(1, height - pinnedHeight) };
+function strip({ width, height }: Rect, coveredHeight: number): Rect {
+  return { width, height: height === 0 ? 0 : Math.max(1, height - coveredHeight) };
 }
 
 type ObserveRect = typeof observeElementRect<HTMLDivElement>;
@@ -57,16 +57,16 @@ type ObserveRect = typeof observeElementRect<HTMLDivElement>;
  * Has the virtualizer reckon with that strip for its viewport. It counts its rows from the first of the
  * center, which the rows pinned at the top stand before, so everything it works out comes right by the
  * one rule: which rows are in view, and where one stops that is brought to the start, the middle or the
- * end. Told again as the pinned rows change their height.
+ * end. Told again as what covers them changes its height.
  */
-function useStripObserver(pinnedHeight: number): ObserveRect {
+function useStripObserver(coveredHeight: number): ObserveRect {
   const viewport = useRef<{ rect: Rect; report: (rect: Rect) => void } | null>(null);
-  const covered = useRef(pinnedHeight);
+  const covered = useRef(coveredHeight);
 
   useLayoutEffect(() => {
-    covered.current = pinnedHeight;
-    viewport.current?.report(strip(viewport.current.rect, pinnedHeight));
-  }, [pinnedHeight]);
+    covered.current = coveredHeight;
+    viewport.current?.report(strip(viewport.current.rect, coveredHeight));
+  }, [coveredHeight]);
 
   return useCallback<ObserveRect>((instance, report) => observeElementRect(instance, rect => {
     viewport.current = { rect, report };
@@ -82,7 +82,7 @@ function useCenterVirtualizer({
   centerDisplayRows,
   estimateHeight,
   overscan,
-  pinnedHeight,
+  coveredHeight,
   initialScroll,
   viewportRef,
   onVirtualizerChange
@@ -99,7 +99,7 @@ function useCenterVirtualizer({
     [centerDisplayRows]
   );
   const estimateSize = useCallback(() => estimateHeight, [estimateHeight]);
-  const observeStrip = useStripObserver(pinnedHeight);
+  const observeStrip = useStripObserver(coveredHeight);
   const [initialRestore] = useState(() => resolveInitialVirtualRestore(
     initialScroll,
     centerDisplayRows.map(row => row.key),

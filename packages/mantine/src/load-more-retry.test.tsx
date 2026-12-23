@@ -321,12 +321,12 @@ describe("the retry of a next page that could not be read", () => {
     expect(retryButton()?.classList.contains("ledger-loader-row-retry")).toBe(true);
 
     // jsdom lays nothing out, so the stylesheet's own rule is what is held: a browser scrolls a
-    // focused element in by its border box, and the mark drawn outside it needs this margin, past the
-    // rows pinned over that end.
+    // focused element in by its border box, and the mark drawn outside it needs this margin, past what
+    // lies over that end: the rows pinned there, or the sideways bar.
     const stylesheet = readFileSync(join(import.meta.dirname, "styles.css"), "utf-8");
     const margin = /\.ledger-loader-row-retry\s*\{[^}]*scroll-margin-block:(?<margin>[^;]*);/.exec(stylesheet)?.groups?.margin;
 
-    expect(margin).toContain("calc(var(--ledger-pinned-bottom-height, 0px) + var(--mantine-spacing-xs))");
+    expect(margin).toContain("calc(max(var(--ledger-pinned-bottom-height, 0px), var(--ledger-bar-room, 0px)) + var(--mantine-spacing-xs))");
   });
 
   it("stands its focus mark clear of the line beside it, in every state of the row", () => {
