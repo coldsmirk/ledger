@@ -33,6 +33,8 @@ export default defineConfig({
       {
         // What jsdom cannot say, since it lays nothing out: where a thing stands once it is drawn.
         extends: true,
+        // Read before the first test: a dependency found while one runs has the page loaded anew under it.
+        optimizeDeps: { entries: ["packages/*/src/**/*.browser.test.tsx"] },
         test: {
           name: "browser",
           include: ["packages/*/src/**/*.browser.test.tsx"],
