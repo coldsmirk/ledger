@@ -77,3 +77,11 @@ export function useEventCallback<Args extends unknown[], Result>(
 
   return useCallback((...args: Args) => handlerRef.current?.(...args), []);
 }
+
+/**
+ * The number a CSS length leads with, `120` of `"120px"`, and `0` where it leads with none (`"auto"`).
+ */
+export function leadingNumber(length: string): number {
+  // eslint-disable-next-line unicorn/prefer-number-coercion -- a length ends in its unit, which Number() reads as NaN
+  return Number.parseFloat(length) || 0;
+}

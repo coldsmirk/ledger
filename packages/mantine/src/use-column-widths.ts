@@ -18,6 +18,7 @@ import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 
 import { isInternalColumn, rawColumnSizing } from "./build-columns";
 import { layOutColumns } from "./column-layout";
+import { leadingNumber } from "./utils";
 
 /**
  * Resolve `tableMinWidth` to pixels. Numbers are pixels; strings are resolved through the
@@ -35,12 +36,10 @@ function minWidthPx(tableMinWidth: number | string | undefined, viewport: HTMLEl
   const tableElement = viewport?.querySelector("table");
 
   if (!tableElement) {
-    // eslint-disable-next-line unicorn/prefer-number-coercion -- parses CSS lengths ("60rem"); Number() would yield NaN
-    return Number.parseFloat(tableMinWidth) || 0;
+    return leadingNumber(tableMinWidth);
   }
 
-  // eslint-disable-next-line unicorn/prefer-number-coercion -- parses the computed "123px" string; Number() would yield NaN
-  return Number.parseFloat(getComputedStyle(tableElement).minWidth) || 0;
+  return leadingNumber(getComputedStyle(tableElement).minWidth);
 }
 
 /**

@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 
 import type { ColumnDef, DataTableHandle } from "./types";
 
-import { MantineProvider } from "@mantine/core";
+import { DirectionProvider, MantineProvider } from "@mantine/core";
 import { render, screen } from "@testing-library/react";
 import { createRef } from "react";
 import { describe, expect, it } from "vitest";
@@ -49,7 +49,14 @@ function part<Found extends Element = HTMLElement>(selector: string): Found {
 
 const viewport = () => part(".ledger-scroller [data-scrollarea-viewport]");
 
+const offsets = () => [viewport().scrollLeft, viewport().scrollTop];
+
 const place = (selector: string) => part(selector).getBoundingClientRect();
+
+/**
+ * The control of this name in a row.
+ */
+const control = (row: string, name: string) => part(`[data-row-id="${row}"] [aria-label="${name}"]`);
 
 /**
  * The next `count` frames, each drawn and past.
@@ -60,6 +67,44 @@ async function frames(count: number): Promise<void> {
       requestAnimationFrame(resolve);
     });
   }
+}
+
+type Side = "left" | "right" | "top" | "bottom";
+
+/**
+ * The frames after which a focused control is where it stays, the browser's own scroll to it among them.
+ */
+const AT_REST = 6;
+
+/**
+ * How far the edge of `box` at `side` stands clear of `cover`, pinned there: less than nothing where it is
+ * beneath it.
+ */
+function clearance(box: Element, cover: Element, side: Side): number {
+  const inner = box.getBoundingClientRect();
+  const outer = cover.getBoundingClientRect();
+
+  return {
+    left: inner.left - outer.right,
+    right: outer.left - inner.right,
+    top: inner.top - outer.bottom,
+    bottom: outer.top - inner.bottom
+  }[side];
+}
+
+/**
+ * Scrolls the table until 10 pixels of `box` are beneath `cover`, once the control focused before is at rest.
+ */
+async function slipBeneath(box: Element, cover: Element, side: Side): Promise<void> {
+  await frames(AT_REST);
+
+  const distance = clearance(box, cover, side) + 10;
+
+  viewport().scrollBy({
+    left: side === "left" ? distance : side === "right" ? -distance : 0,
+    top: side === "top" ? distance : side === "bottom" ? -distance : 0
+  });
+  await frames(2);
 }
 
 /**
@@ -107,23 +152,46 @@ describe("a control in what is pinned, or beneath it", () => {
     }
   ];
 
-  async function draw() {
+  /**
+   * Draws the table in a page that is taller than what is seen of it, and reads from `direction`.
+   */
+  async function draw(direction: "ltr" | "rtl" = "ltr") {
     render(
-      <DataTable
-        enableColumnPinning
-        enableRowPinning
-        enableSorting
-        columnPinning={{ start: ["first"], end: ["last"] }}
-        columns={columns}
-        data={shipments.slice(0, 40)}
-        getRowId={getRowId}
-        h={300}
-        rowPinning={{ top: ["row-0", "row-1"], bottom: ["row-2"] }}
-        w={600}
-      />,
+      <div
+        data-testid="page"
+        dir={direction}
+        style={{ height: 500, overflow: "auto" }}
+      >
+        <DirectionProvider detectDirection={false} initialDirection={direction}>
+          <DataTable
+            enableColumnPinning
+            enableRowPinning
+            enableSorting
+            columnPinning={{ start: ["first"], end: ["last"] }}
+            columns={columns}
+            data={shipments.slice(0, 40)}
+            getRowId={getRowId}
+            h={300}
+            rowPinning={{ top: ["row-0", "row-1"], bottom: ["row-2"] }}
+            w={600}
+          />
+        </DirectionProvider>
+
+        <div style={{ height: 900 }} />
+      </div>,
       { wrapper }
     );
     await frames(3);
+  }
+
+  /**
+   * Draws the table with the keyboard at work in it, so that whatever takes the focus next shows it.
+   */
+  async function drawInUse() {
+    await draw();
+    control("row-4", "two").focus();
+    await userEvent.tab();
+    await frames(AT_REST);
   }
 
   it.each([
@@ -138,44 +206,169 @@ describe("a control in what is pinned, or beneath it", () => {
     part(of).focus();
     await frames(2);
 
-    expect([viewport().scrollLeft, viewport().scrollTop]).toEqual([200, 200]);
+    expect(offsets()).toEqual([200, 200]);
   });
 
   it("comes to rest clear of what is pinned, reached by Tab along a row and up from beneath one", async () => {
     await draw();
-    part(`[data-row-id="row-6"] [aria-label="start"]`).focus();
+    control("row-6", "start").focus();
 
     for (const name of ["one", "two", "three", "four", "five", "six"]) {
       await userEvent.tab();
-      await frames(2);
+      await frames(AT_REST);
 
-      const box = document.activeElement!.getBoundingClientRect();
+      const box = document.activeElement!;
 
-      expect(document.activeElement?.getAttribute("aria-label")).toBe(name);
-      expect(box.left, name).toBeGreaterThanOrEqual(place(`[data-row-id="row-6"] [aria-label="start"]`).right);
-      expect(box.right, name).toBeLessThanOrEqual(place(`[data-row-id="row-6"] [data-pinned="end"]`).left);
-      expect(box.bottom, name).toBeLessThanOrEqual(place(`[data-row-id="row-2"]`).top);
+      expect(box.getAttribute("aria-label")).toBe(name);
+      expect(clearance(box, part("[data-row-id=\"row-6\"] [data-pinned=\"start\"]"), "left"), name).toBeGreaterThan(-1);
+      expect(clearance(box, part("[data-row-id=\"row-6\"] [data-pinned=\"end\"]"), "right"), name).toBeGreaterThan(-1);
+      expect(clearance(box, part("[data-row-id=\"row-2\"]"), "bottom"), name).toBeGreaterThan(-1);
     }
   });
 
-  it("is brought out from beneath a column as it takes the focus, but not from under a pointer that presses it", async () => {
-    await draw();
-    // The fifth column's button stands wholly beneath the column pinned at the end.
-    viewport().scrollLeft = 200;
+  it.each<{
+    what: string;
+    direction: "ltr" | "rtl";
+    pinned: string;
+    side: Side;
+    row: string;
+    from: string;
+    name: string;
+  }>([
+    {
+      what: "the column pinned at the start",
+      direction: "ltr",
+      pinned: "[data-row-id=\"row-4\"] [data-pinned=\"start\"]",
+      side: "left",
+      row: "row-4",
+      from: "two",
+      name: "three"
+    },
+    {
+      what: "the column pinned at the start",
+      direction: "rtl",
+      pinned: "[data-row-id=\"row-4\"] [data-pinned=\"start\"]",
+      side: "right",
+      row: "row-4",
+      from: "two",
+      name: "three"
+    },
+    {
+      what: "the column pinned at the end",
+      direction: "ltr",
+      pinned: "[data-row-id=\"row-4\"] [data-pinned=\"end\"]",
+      side: "right",
+      row: "row-4",
+      from: "four",
+      name: "five"
+    },
+    {
+      what: "the column pinned at the end",
+      direction: "rtl",
+      pinned: "[data-row-id=\"row-4\"] [data-pinned=\"end\"]",
+      side: "left",
+      row: "row-4",
+      from: "four",
+      name: "five"
+    },
+    {
+      what: "the rows pinned at the top",
+      direction: "ltr",
+      pinned: "[data-row-id=\"row-1\"]",
+      side: "top",
+      row: "row-9",
+      from: "two",
+      name: "three"
+    },
+    {
+      what: "the row pinned at the bottom",
+      direction: "ltr",
+      pinned: "[data-row-id=\"row-2\"]",
+      side: "bottom",
+      row: "row-9",
+      from: "two",
+      name: "three"
+    }
+  ])("comes out from beneath $what as the keyboard reaches it ($direction)", async ({
+    direction,
+    pinned,
+    side,
+    row,
+    from,
+    name
+  }) => {
+    await draw(direction);
+    control(row, from).focus({ preventScroll: true });
+    await slipBeneath(control(row, name), part(pinned), side);
+    expect(clearance(control(row, name), part(pinned), side)).toBeCloseTo(-10, 0);
+    await userEvent.tab();
+    await frames(AT_REST);
+
+    expect(document.activeElement).toBe(control(row, name));
+    expect(clearance(control(row, name), part(pinned), side)).toBeGreaterThan(-1);
+  });
+
+  it("stays out of sight where it is given the focus with `preventScroll`", async () => {
+    await drawInUse();
+    viewport().scrollTo(300, 700);
+    part("[data-testid=\"page\"]").scrollTop = 200;
     await frames(2);
+    control("row-4", "five").focus({ preventScroll: true });
+    await frames(AT_REST);
 
-    const covered = part(`[data-row-id="row-6"] [aria-label="five"]`);
+    expect(document.activeElement?.matches(":focus-visible")).toBe(true);
+    expect(offsets()).toEqual([300, 700]);
+    expect(part("[data-testid=\"page\"]").scrollTop).toBe(200);
+  });
 
-    covered.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-    covered.focus();
-    await frames(3);
-    expect(viewport().scrollLeft).toBe(200);
+  it("comes out by what is covered of it, and moves nothing around the table", async () => {
+    await drawInUse();
 
-    covered.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
-    covered.blur();
-    covered.focus();
-    await frames(3);
-    expect(covered.getBoundingClientRect().right).toBeLessThanOrEqual(place(`[data-row-id="row-6"] [data-pinned="end"]`).left);
+    const box = control("row-4", "five");
+    const pinned = part("[data-row-id=\"row-4\"] [data-pinned=\"end\"]");
+
+    await slipBeneath(box, pinned, "right");
+    // The table is out of sight in its page.
+    part("[data-testid=\"page\"]").scrollTop = 400;
+    box.focus({ preventScroll: true });
+    await frames(AT_REST);
+
+    expect(clearance(box, pinned, "right")).toBeCloseTo(0, 0);
+    expect(part("[data-testid=\"page\"]").scrollTop).toBe(400);
+  });
+
+  it("stays where it was as its window is left and returned to", async () => {
+    await drawInUse();
+
+    const box = control("row-4", "three");
+    const pinned = part("[data-row-id=\"row-4\"] [data-pinned=\"start\"]");
+
+    await slipBeneath(box, pinned, "left");
+    // As a browser says it: the document holds the control all the while.
+    box.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    box.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    await frames(AT_REST);
+
+    expect(clearance(box, pinned, "left")).toBeCloseTo(-10, 0);
+  });
+
+  it.each(["two", "three"])("stays under a pointer that presses it, a text box (two) or a button (three): %s", async name => {
+    await draw();
+
+    const box = control("row-4", name);
+    const pinned = part("[data-row-id=\"row-4\"] [data-pinned=\"start\"]");
+    let clicks = 0;
+
+    box.addEventListener("click", () => {
+      clicks += 1;
+    });
+    await slipBeneath(box, pinned, "left");
+    await userEvent.click(box, { delay: 80, position: { x: 18, y: 10 } });
+    await frames(AT_REST);
+
+    expect(document.activeElement).toBe(box);
+    expect(clicks).toBe(1);
+    expect(clearance(box, pinned, "left")).toBeCloseTo(-10, 0);
   });
 
   it("takes the body along as it is reached by Tab along the header", async () => {

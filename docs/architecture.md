@@ -20,7 +20,7 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `display-snapshot.ts` | The rows one committed render shows in display order — what the keyboard, the announcements and the handle answer from |
 | `body-status.ts` / `body-panels.tsx` | What the body shows — rows, skeletons, the empty or the error panel — with the ARIA row counts, and the two panels |
 | `use-infinite-loading.ts` / `use-scroll-regions.ts` | `onEndReached` once per data and on retry; the header and footer following the body's scroll and taking it along with their own, the pinned-edge shadows, the mount's scroll restoration |
-| `use-focus-reveal.ts` | A control that takes the focus beneath what is pinned, brought out from under it |
+| `use-focus-reveal.ts` | A control whose focus is to be seen, brought out from beneath what is pinned |
 | `use-table-handle.ts` | The imperative handle: scrolling to a row, an index or a column, the scroll snapshot, starting and stopping an edit |
 | `active-row-keyboard.ts` | The active row's keys — move, open, activate, F2 — and the announcement of where the row rests |
 | `use-table-row-reorder.ts` / `use-table-context-value.ts` | Row drags wired to the rows on screen; the context value, held across the table wrapper's identity changes |

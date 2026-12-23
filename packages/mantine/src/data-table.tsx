@@ -339,7 +339,7 @@ function useBodyScrolling<TData extends RowData>(
     onBodyScroll: maybeFireEndReached
   });
 
-  useFocusReveal(body.main);
+  useFocusReveal(body.main, body.viewportRef, scroll);
 
   const handle = useTableHandle({
     handleRef: presentation.handleRef,

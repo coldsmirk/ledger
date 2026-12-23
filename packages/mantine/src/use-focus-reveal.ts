@@ -1,59 +1,125 @@
 /**
- * A control that takes the focus beneath what is pinned is brought out from under it (docs/pinning.md#columns).
- * A browser scrolls for a focused control only where it stands outside its region, and one that a pinned
- * column or row covers stands within it. Where it comes to rest is the stylesheet's to say, by the
- * `scroll-margin` of what scrolls.
+ * A control the keyboard brings the focus to beneath what is pinned is brought out from under it
+ * (docs/pinning.md#columns). A browser scrolls for a focused control only where it stands outside its
+ * region, and one that a pinned column or row covers stands within it.
  */
+import type { RefObject } from "react";
+
+import type { ScrollRegions } from "./use-scroll-regions";
+
 import { useEffect } from "react";
 
 import { tableOf } from "./own-elements";
+import { leadingNumber } from "./utils";
 
-export function useFocusReveal(main: HTMLElement | null): void {
+/**
+ * A control whose focus is to be seen, as the browser judges it, and that no pointer is pressing: one
+ * moved between the press and its release loses the click.
+ */
+const SHOWS_ITS_FOCUS = ":focus-visible:not(:active)";
+
+/**
+ * How many frames the browser's own scroll to a control is waited for. Chromium and Firefox have scrolled as
+ * they say what is focused; Safari scrolls after it, to a text box in the second frame and no further than its
+ * caret.
+ */
+const FRAMES_TO_COME = 4;
+
+/**
+ * How far a region scrolls along one axis for a box to stand within it, by how far the box's start and its
+ * end stand past the region's: the shortest way, as a browser goes for `nearest`, and none where the box
+ * stands within already or reaches past both.
+ */
+function shortestWay(pastStart: number, pastEnd: number): number {
+  return Math.min(Math.max(0, Math.min(pastStart, pastEnd)), Math.max(pastStart, pastEnd));
+}
+
+function isInSight(control: Element, region: Element): boolean {
+  const box = control.getBoundingClientRect();
+  const sight = region.getBoundingClientRect();
+
+  return box.right > sight.left && box.left < sight.right && box.bottom > sight.top && box.top < sight.bottom;
+}
+
+/**
+ * Scrolls `region` by as much of `control` as is covered in it, which the stylesheet says by the
+ * `scroll-margin` of what scrolls.
+ */
+function uncover(control: Element, region: Element): void {
+  const box = control.getBoundingClientRect();
+  const sight = region.getBoundingClientRect();
+  const covered = getComputedStyle(control);
+
+  region.scrollLeft += shortestWay(
+    box.left - leadingNumber(covered.scrollMarginLeft) - sight.left,
+    box.right + leadingNumber(covered.scrollMarginRight) - sight.right
+  );
+  region.scrollTop += shortestWay(
+    box.top - leadingNumber(covered.scrollMarginTop) - sight.top,
+    box.bottom + leadingNumber(covered.scrollMarginBottom) - sight.bottom
+  );
+}
+
+export function useFocusReveal(
+  main: HTMLElement | null,
+  viewportRef: RefObject<HTMLElement | null>,
+  { headerViewportRef, footerViewportRef }: Pick<ScrollRegions, "headerViewportRef" | "footerViewportRef">
+): void {
   useEffect(() => {
     if (!main) {
       return;
     }
 
     const { ownerDocument } = main;
-    let pressing = false;
     let frame = 0;
+    // As its window is left, the focused control hears `focusout` though the document goes on holding it, and
+    // `focusin` again as the window is returned to: the focus has come from nowhere.
+    let heldByWindow: EventTarget | null = null;
 
-    // A control under the pointer stays there: one moved between the press and its release loses the click.
-    const press = () => {
-      pressing = true;
+    const leave = ({ target }: FocusEvent) => {
+      heldByWindow = target === ownerDocument.activeElement ? target : null;
     };
 
-    const release = () => {
-      pressing = false;
-    };
+    const arrive = (event: FocusEvent) => {
+      const control = event.target as Element;
+      const region = [viewportRef, headerViewportRef, footerViewportRef]
+        .find(({ current }) => current?.contains(control))
+        ?.current;
+      const returned = control === heldByWindow;
 
-    const reveal = (event: FocusEvent) => {
-      const target = event.target as HTMLElement;
+      heldByWindow = null;
 
-      if (pressing || tableOf(target) !== main || target.closest("td, th") === null) {
+      if (returned || !region || tableOf(control) !== main) {
         return;
       }
 
+      // A control out of sight is the browser's to scroll to, which may leave it beneath something. One given
+      // the focus with `preventScroll` stays there.
+      const look = (frames: number) => {
+        frame = requestAnimationFrame(() => {
+          if (!control.matches(SHOWS_ITS_FOCUS)) {
+            return;
+          }
+
+          if (isInSight(control, region)) {
+            uncover(control, region);
+          } else if (frames > 1) {
+            look(frames - 1);
+          }
+        });
+      };
+
       cancelAnimationFrame(frame);
-      // The browser's own scroll comes first, and may be what leaves the control beneath something.
-      frame = requestAnimationFrame(() => {
-        if (ownerDocument.activeElement === target) {
-          target.scrollIntoView({ block: "nearest", inline: "nearest" });
-        }
-      });
+      look(FRAMES_TO_COME);
     };
 
-    main.addEventListener("pointerdown", press, { capture: true });
-    ownerDocument.addEventListener("pointerup", release, { capture: true });
-    ownerDocument.addEventListener("pointercancel", release, { capture: true });
-    main.addEventListener("focusin", reveal);
+    main.addEventListener("focusout", leave);
+    main.addEventListener("focusin", arrive);
 
     return () => {
       cancelAnimationFrame(frame);
-      main.removeEventListener("pointerdown", press, { capture: true });
-      ownerDocument.removeEventListener("pointerup", release, { capture: true });
-      ownerDocument.removeEventListener("pointercancel", release, { capture: true });
-      main.removeEventListener("focusin", reveal);
+      main.removeEventListener("focusout", leave);
+      main.removeEventListener("focusin", arrive);
     };
-  }, [main]);
+  }, [main, viewportRef, headerViewportRef, footerViewportRef]);
 }
