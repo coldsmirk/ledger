@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { ColumnDef } from "./types";
 
 import { MantineProvider } from "@mantine/core";
-import { act, render } from "@testing-library/react";
+import { act, fireEvent, render } from "@testing-library/react";
 import { Activity } from "react";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -16,9 +16,11 @@ interface Payment {
   status: string;
 }
 
+const ROW_HEIGHT = 40;
+
 let laidOut = true;
 let characterWidth = 10;
-let observers: Array<() => void> = [];
+let observers: Array<(entries: readonly []) => void> = [];
 
 /**
  * jsdom lays nothing out. Every element here reports `characterWidth` pixels per character of its
@@ -38,6 +40,11 @@ class LaidOutElement extends HTMLElement {
     return this.scrollWidth;
   }
 
+  // A viewport is four rows tall.
+  override get offsetHeight(): number {
+    return this.dataset.rowId === undefined ? 4 * ROW_HEIGHT : ROW_HEIGHT;
+  }
+
   override getClientRects(): DOMRectList {
     return (laidOut ? [this.getBoundingClientRect()] : []) as unknown as DOMRectList;
   }
@@ -48,7 +55,7 @@ class ObservedResize {
   unobserve = vi.fn();
   disconnect = vi.fn();
 
-  constructor(callback: () => void) {
+  constructor(callback: (entries: readonly []) => void) {
     observers.push(callback);
   }
 }
@@ -107,9 +114,29 @@ function tab(mode: "visible" | "hidden", data: Payment[]) {
 function observeResize() {
   act(() => {
     for (const observe of observers) {
-      observe();
+      observe([]);
     }
   });
+}
+
+/**
+ * Has web fonts arrive, each drawing a character of its text so many pixels wide. jsdom has no
+ * `FontFaceSet`; an event target stands in for the one event the table hears.
+ */
+function webFonts(): (width: number) => void {
+  const fonts = new EventTarget();
+
+  Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
+  onTestFinished(() => {
+    Reflect.deleteProperty(document, "fonts");
+  });
+
+  return width => {
+    characterWidth = width;
+    act(() => {
+      fonts.dispatchEvent(new Event("loadingdone"));
+    });
+  };
 }
 
 function translated(statuses: Record<string, string>) {
@@ -284,6 +311,129 @@ describe("meta.autosize", () => {
   });
 });
 
+/**
+ * Sixty payments of which the first four and the thirtieth are long, four of them in view as the
+ * browser first paints them, and a scroll to one of them.
+ */
+function scrolledPayments() {
+  const data = payments(...Array.from({ length: 60 }, (_, index) => index < 4 ? "Partially refunded" : index === 30 ? "Partially refunded twice" : "Paid"));
+
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(layout.offsetHeight!.get!);
+
+  const { container } = render(
+    <DataTable
+      columns={columns}
+      data={data}
+      getRowId={row => row.id}
+      virtualizedRows={{ estimateHeight: ROW_HEIGHT, overscan: 0 }}
+    />,
+    { wrapper }
+  );
+  const viewport = container.querySelector<HTMLElement>("[data-scrollarea-viewport]")!;
+
+  observeResize();
+
+  return {
+    container,
+    scrollTo: (index: number) => {
+      viewport.scrollTop = index * ROW_HEIGHT;
+      fireEvent.scroll(viewport);
+    },
+    drawn: () => [...container.querySelectorAll<HTMLElement>("[data-row-id]")].map(row => row.dataset.rowId)
+  };
+}
+
+it("fits a window's rows as the browser first lays them out, not once a scroll would have settled", () => {
+  // As the table mounts, its window has yet to be measured, and holds none of them.
+  expect(statusWidth(scrolledPayments().container)).toBe("188px");
+});
+
+describe("a web font that arrives", () => {
+  it("has its text read again, and the columns follow it, narrower as well as wider", () => {
+    const arrive = webFonts();
+    const { container } = render(table(payments("Paid", "Refunded")), { wrapper });
+
+    expect(statusWidth(container)).toBe("88px");
+    arrive(8);
+    expect(statusWidth(container)).toBe("72px");
+    arrive(12);
+    expect(statusWidth(container)).toBe("104px");
+  });
+
+  it("only widens them once some of what they were read from was replaced", () => {
+    const arrive = webFonts();
+    const { container, rerender } = render(table(payments("Paid", "Refunded")), { wrapper });
+
+    // A poll: "Refunded" is no longer there to be read, and says nothing of the column's width now.
+    rerender(table(payments("Paid", "Paid")));
+    arrive(8);
+    expect(statusWidth(container)).toBe("88px");
+    arrive(18);
+    expect(statusWidth(container)).toBe("98px");
+  });
+
+  describe("over a window of rows", () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+    });
+
+    it("narrows no column under its reader, who has scrolled past what it was read from", () => {
+      const arrive = webFonts();
+      const {
+        container,
+        scrollTo,
+        drawn
+      } = scrolledPayments();
+
+      expect(statusWidth(container)).toBe("188px");
+      scrollTo(10);
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(drawn()).not.toContain("0");
+
+      // The characters of these rows bring in another piece of the face.
+      arrive(10);
+      expect(statusWidth(container)).toBe("188px");
+    });
+
+    it("is read as the scroll that asked for it settles", () => {
+      const arrive = webFonts();
+      const {
+        container,
+        scrollTo,
+        drawn
+      } = scrolledPayments();
+
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      scrollTo(29);
+      expect(drawn()).toContain("30");
+      arrive(10);
+      expect(statusWidth(container)).toBe("188px");
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(statusWidth(container)).toBe("248px");
+    });
+
+    it("has the text of the first rows read again, though their widths are settling", () => {
+      const arrive = webFonts();
+      const { container } = scrolledPayments();
+
+      arrive(8);
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+      expect(statusWidth(container)).toBe("152px");
+    });
+  });
+});
+
 interface Account {
   id: string;
   customer: string;
@@ -443,6 +593,20 @@ describe("a column the user gives a width", () => {
     inViewport(400);
     observeResize();
 
+    expect(accountWidths(container)).toEqual(["295px", "90px"]);
+  });
+
+  it("leaves the columns before it where they stood as a web font arrives", () => {
+    const arrive = webFonts();
+    const shared = accountColumns({ autosize: true, grow: true });
+    const sized = (columnSizing: Record<string, number>) => <DataTable columns={shared} columnSizing={columnSizing} data={SHIPPING} getRowId={row => row.id} />;
+    inViewport(400);
+
+    const { container, rerender } = render(sized({}), { wrapper });
+
+    rerender(sized({ branch: 90 }));
+    // The name needs 233 now: given out anew, the room would leave it 310.
+    arrive(9);
     expect(accountWidths(container)).toEqual(["295px", "90px"]);
   });
 
@@ -722,14 +886,7 @@ describe("meta.minSizeFromHeader", () => {
   });
 
   it("measures the header again once a web font has loaded", () => {
-    const fonts = new EventTarget();
-
-    // jsdom has no `FontFaceSet`; an event target stands in for the one event the table hears.
-    Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
-    onTestFinished(() => {
-      Reflect.deleteProperty(document, "fonts");
-    });
-
+    const arrive = webFonts();
     const { container } = render(
       <DataTable columnMinSizeFromHeader columns={rateColumns} data={rates} getRowId={row => row.id} />,
       { wrapper }
@@ -738,11 +895,7 @@ describe("meta.minSizeFromHeader", () => {
     expect(columnWidth(container, "buying")).toBe("118px");
 
     // The face that loaded sets the label wider than the fallback did.
-    characterWidth = 12;
-    act(() => {
-      fonts.dispatchEvent(new Event("loadingdone"));
-    });
-
+    arrive(12);
     expect(columnWidth(container, "buying")).toBe("140px");
   });
 });

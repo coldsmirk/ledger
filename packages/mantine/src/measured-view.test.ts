@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { viewGoneOn } from "./measured-view";
+import { contentAtHand, viewGoneOn } from "./measured-view";
 
 /**
  * The ids of rows `from` up to `to`, `to` left out.
@@ -75,5 +75,26 @@ describe("a view", () => {
     }
   ])("gives way to another once $what", ({ steps, at }) => {
     expect(turns(...steps)).toEqual(at);
+  });
+});
+
+describe("the content widths were read from", () => {
+  const [first, second, third] = [{ name: "Harbour" }, { name: "Shipping" }, { name: "Main" }];
+
+  it("is at hand while all of it is drawn, with whatever joined it", () => {
+    const drawn = new Set([third, second, first]);
+
+    expect(contentAtHand(new Set([first, second]), drawn)).toBe(drawn);
+    expect(contentAtHand(new Set(), drawn)).toBe(drawn);
+  });
+
+  it.each([
+    { what: "scrolled out of the window", drawn: [second, third] },
+    { what: "replaced by other data of its row", drawn: [{ ...first }, second] }
+  ])("is not once some of it is $what, whatever is drawn after", ({ drawn }) => {
+    const atHand = contentAtHand(new Set([first, second]), new Set(drawn));
+
+    expect(atHand).toBeUndefined();
+    expect(contentAtHand(atHand, new Set([first, second, third]))).toBeUndefined();
   });
 });

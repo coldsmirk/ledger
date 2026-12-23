@@ -1,8 +1,9 @@
-import type { ColumnSizingState, RowData } from "@tanstack/react-table";
+import type { ColumnSizingState, RowData, RowModel } from "@tanstack/react-table";
 import type { RefObject } from "react";
 
 import type { AutosizeTarget, ContentWidths, MeasuredColumn } from "./column-autosize";
-import type { Column, Row } from "./types";
+import type { LedgerFeatures } from "./ledger-features";
+import type { Column } from "./types";
 
 /**
  * The widths ledger measures and keeps measured (docs/sizing.md#measured-widths), for the width engine:
@@ -16,8 +17,8 @@ import type { Column, Row } from "./types";
  *
  * When a fit is taken, and what it may do:
  * - **Another view refits.** Other rows (a page, a filter that leaves few), new column definitions (a
- * renderer, a translated header) or another set of visible columns, another density, or a web font
- * that finished loading: the content is new, so the widths follow it in both directions.
+ * renderer, a translated header) or another set of visible columns, or another density: the content is
+ * new, so the widths follow it in both directions.
  * - **A view gone on with only widens** (`measured-view.ts`). Rows loaded after those shown, new ones at
  * their head, a branch unfolded, one gone, the same ones again from a poll or in another order may need
  * more room, but no column narrows under the reader, and a value that alternates between short and long
@@ -27,17 +28,24 @@ import type { Column, Row } from "./types";
  * virtualization the rows and columns scrolled into view were never measured; fitting them on
  * every window shift would reflow the table each step of a scroll, and narrowing would move the
  * columns under the reader.
- * - **A table with no layout waits for one.** In a hidden tab or a collapsed panel every cell
- * measures zero; the fit that was due is taken once the table is laid out instead.
+ * - **A web font that arrives has its text read again, and narrows only what is read whole.** Until it
+ * has loaded, its text is drawn in a fallback face and is the wrong width, whichever way. While all that
+ * the widths were read from is still drawn, they follow what it comes to now; once some of it has left a
+ * window or been replaced, they only widen. A face split by script, as those for Chinese, Japanese and
+ * Korean are, loads in pieces as its characters are first drawn: fonts arrive for as long as one scrolls.
+ * - **A table with no layout, or none of its rows drawn, waits for them.** In a hidden tab or a collapsed
+ * panel every cell measures zero, and a window knows which rows it holds only once it has been measured
+ * itself; the fit that was due is taken as soon as there is something to read.
  *
- * A fit is taken in a layout effect, before the browser paints, so a refit never shows the old
- * widths for a frame; a column a user resized is left to the user's width and not measured.
+ * A fit is taken before the browser paints — in a layout effect, or as it tells of the boxes it has just
+ * laid out — so a refit never shows the old widths for a frame; a column a user resized is left to the
+ * user's width and not measured.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { isInternalColumn } from "./build-columns";
 import { measureColumnWidths } from "./column-autosize";
-import { viewGoneOn } from "./measured-view";
+import { contentAtHand, viewGoneOn } from "./measured-view";
 import { useEventCallback } from "./utils";
 
 /**
@@ -59,7 +67,20 @@ interface TakenWidths {
 
 const NOTHING_TAKEN: TakenWidths = { widths: NO_WIDTHS, view: {} };
 
-type FitMode = "refit" | "widen";
+/**
+ * What a fit may do, from the least to the most: only widen the columns; let them follow what is drawn where
+ * that is all their widths were read from, else only widen them; let them follow another view.
+ */
+const FIT_MODES = ["widen", "reread", "refit"] as const;
+
+type FitMode = typeof FIT_MODES[number];
+
+/**
+ * The fit to take where one was `due` and another is `asked`: the one that may do more.
+ */
+function owed(due: FitMode | null, asked: FitMode): FitMode {
+  return due !== null && FIT_MODES.indexOf(due) > FIT_MODES.indexOf(asked) ? due : asked;
+}
 
 export interface AutosizeWidths {
   /**
@@ -100,10 +121,10 @@ export interface AutosizeWidthsInput<TData extends RowData> {
    */
   viewport: HTMLElement | null;
   /**
-   * The rows the body renders (the row model's) — their ids decide whether a change of data is a
-   * new view.
+   * The rows the table shows, of which its body draws all or a window — their ids decide whether a change
+   * of data is a new view, and their data whether what was measured can be measured again.
    */
-  rows: ReadonlyArray<Row<TData>>;
+  rowModel: RowModel<LedgerFeatures, TData>;
   /**
    * Anything else that changes what a cell looks like at the same data — the table's density and
    * its inline padding.
@@ -249,12 +270,12 @@ function byUse(widths: MeasuredWidths, targets: readonly WidthTarget[]): Omit<Au
   };
 }
 
-function mergeWidth(held: number | undefined, fresh: number | undefined, mode: FitMode): number | undefined {
-  return held === undefined || fresh === undefined || mode === "refit" ? fresh ?? held : Math.max(held, fresh);
+function mergeWidth(held: number | undefined, fresh: number | undefined, follows: boolean): number | undefined {
+  return held === undefined || fresh === undefined || follows ? fresh ?? held : Math.max(held, fresh);
 }
 
-function mergeContent(held: ContentWidths | undefined, fresh: ContentWidths | undefined, mode: FitMode): ContentWidths | undefined {
-  return held === undefined || fresh === undefined || mode === "refit"
+function mergeContent(held: ContentWidths | undefined, fresh: ContentWidths | undefined, follows: boolean): ContentWidths | undefined {
+  return held === undefined || fresh === undefined || follows
     ? fresh ?? held
     : { typical: Math.max(held.typical, fresh.typical), widest: Math.max(held.widest, fresh.widest) };
 }
@@ -267,14 +288,15 @@ function sameWidths(previous: MeasuredColumn | undefined, next: MeasuredColumn |
 }
 
 /**
- * The widths after a pass: a column measured takes its new widths (in `widen` mode, only if wider),
- * a column with nothing rendered keeps the widths it had, a column no longer measured drops out.
+ * The widths after a pass: a column measured takes its new widths — only if wider, unless its width
+ * `follows` what it holds —, a column with nothing rendered keeps the widths it had, a column no longer
+ * measured drops out.
  */
 function mergeWidths(
   previous: MeasuredWidths,
   measured: ReadonlyMap<string, MeasuredColumn>,
   targets: readonly AutosizeTarget[],
-  mode: FitMode
+  follows: boolean
 ): MeasuredWidths {
   const next: Record<string, MeasuredColumn> = {};
 
@@ -284,9 +306,9 @@ function mergeWidths(
 
     if (fresh !== undefined || held !== undefined) {
       next[columnId] = {
-        header: mergeWidth(held?.header, fresh?.header, mode),
-        content: mergeContent(held?.content, fresh?.content, mode),
-        control: mergeWidth(held?.control, fresh?.control, mode)
+        header: mergeWidth(held?.header, fresh?.header, follows),
+        content: mergeContent(held?.content, fresh?.content, follows),
+        control: mergeWidth(held?.control, fresh?.control, follows)
       };
     }
   }
@@ -298,25 +320,13 @@ function mergeWidths(
 }
 
 /**
- * Bumps whenever web fonts finish loading: text measured in a fallback face is the wrong width.
+ * The content the body draws: the data of each of its rows, or the id of one the row model holds no
+ * more, as a row pinned on another page.
  */
-function useFontsVersion(enabled: boolean): number {
-  const [version, setVersion] = useState(0);
+function drawnContent<TData extends RowData>(main: HTMLElement, { rowsById }: RowModel<LedgerFeatures, TData>): ReadonlySet<unknown> {
+  const rows = main.querySelectorAll<HTMLElement>(":scope .ledger-tbody [data-row-id]");
 
-  useEffect(() => {
-    // Absent outside browsers (jsdom); a typed `FontFaceSet` everywhere else.
-    if (!enabled || !("fonts" in document)) {
-      return;
-    }
-
-    const bump = () => setVersion(previous => previous + 1);
-
-    document.fonts.addEventListener("loadingdone", bump);
-
-    return () => document.fonts.removeEventListener("loadingdone", bump);
-  }, [enabled]);
-
-  return version;
+  return new Set([...rows].map(({ dataset: { rowId } }) => rowsById[rowId!]?.original ?? rowId));
 }
 
 /**
@@ -329,16 +339,17 @@ interface FitsBetweenRenders {
   virtualized: boolean;
   widths: MeasuredWidths;
   /**
-   * The fit that was due while the table had no layout.
+   * The fit that is due once the table has a layout and rows drawn, or a scroll has settled.
    */
   due: RefObject<FitMode | null>;
   fit: (mode: FitMode) => void;
 }
 
 /**
- * Asks a fit where the view moved under the widths without a render: a table laid out at last
- * takes the fit it was waiting for, and a virtualized one, which measures only the columns its
- * window holds, widens once a scroll, a resize or the widths' own move of its window settle.
+ * Asks a fit where the view moved under the widths without a render: a table laid out at last, its rows
+ * drawn, takes the fit it was waiting for, a web font that arrived has its text read again, and a
+ * virtualized table, which measures only the rows and columns its window holds, widens once a scroll, a
+ * resize or the widths' own move of its window settle.
  */
 function useFitsBetweenRenders({
   enabled,
@@ -351,12 +362,40 @@ function useFitsBetweenRenders({
 }: FitsBetweenRenders): void {
   const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const fitWhenSettled = useCallback(() => {
+  const stopSettling = useCallback(() => {
     clearTimeout(settleTimer.current);
-    settleTimer.current = setTimeout(() => fit("widen"), SCROLL_SETTLE_MS);
-  }, [fit]);
+    settleTimer.current = undefined;
+  }, []);
 
-  useEffect(() => () => clearTimeout(settleTimer.current), []);
+  const fitWhenSettled = useCallback(() => {
+    stopSettling();
+    settleTimer.current = setTimeout(() => {
+      settleTimer.current = undefined;
+      fit("widen");
+    }, SCROLL_SETTLE_MS);
+  }, [fit, stopSettling]);
+
+  useEffect(() => stopSettling, [stopSettling]);
+
+  useEffect(() => {
+    // Absent outside browsers (jsdom); a typed `FontFaceSet` everywhere else.
+    if (!enabled || !("fonts" in document)) {
+      return;
+    }
+
+    const reread = () => {
+      // The text a scroll brings into view asks for its font: both are read once the scroll settles.
+      if (settleTimer.current === undefined) {
+        fit("reread");
+      } else {
+        due.current = owed(due.current, "reread");
+      }
+    };
+
+    document.fonts.addEventListener("loadingdone", reread);
+
+    return () => document.fonts.removeEventListener("loadingdone", reread);
+  }, [enabled, due, fit]);
 
   // New widths move a column window, which may bring columns into view that were never measured.
   useEffect(() => {
@@ -365,7 +404,9 @@ function useFitsBetweenRenders({
     }
   }, [enabled, virtualized, widths, fitWhenSettled]);
 
-  useEffect(() => {
+  // Observed from before the first paint, which the observer's first word precedes, the rows of a window
+  // drawn by then.
+  useLayoutEffect(() => {
     if (!enabled || !main) {
       return;
     }
@@ -400,7 +441,7 @@ export function useAutosizeWidths<TData extends RowData>({
   columnSizing,
   main,
   viewport,
-  rows,
+  rowModel,
   appearance,
   controlSize,
   virtualized,
@@ -413,8 +454,7 @@ export function useAutosizeWidths<TData extends RowData>({
   // A table that fits nothing and injects no column pays for no observer, no listener and no pass
   // over its cells. One whose every such column is at the user's width goes on with its view.
   const enabled = asking.length > 0;
-  const fontsVersion = useFontsVersion(enabled);
-  const signature = JSON.stringify([asking, appearance, fontsVersion]);
+  const signature = JSON.stringify([asking, appearance]);
   const measured = JSON.stringify(targets.map(({ columnId }) => columnId));
   const [taken, setTaken] = useState<TakenWidths>(NOTHING_TAKEN);
   const view = useRef<{
@@ -423,12 +463,16 @@ export function useAutosizeWidths<TData extends RowData>({
     rows: ReadonlySet<string>;
   } | null>(null);
   /**
-   * The fit that was due while the table had no layout.
+   * The content the widths were read from, as long as all of it is drawn.
+   */
+  const read = useRef<ReadonlySet<unknown> | undefined>(undefined);
+  /**
+   * The fit that is due once the table has a layout and rows drawn, or a scroll has settled.
    */
   const due = useRef<FitMode | null>(null);
   const fit = useEventCallback((asked: FitMode) => {
     // Another view drawn while there was no layout is still owed its own widths, whatever is asked since.
-    const mode = due.current === "refit" ? "refit" : asked;
+    const mode = owed(due.current, asked);
 
     if (!main || main.getClientRects().length === 0) {
       due.current = mode;
@@ -436,12 +480,19 @@ export function useAutosizeWidths<TData extends RowData>({
       return;
     }
 
-    due.current = null;
+    const drawn = drawnContent(main, rowModel);
+
+    due.current = drawn.size === 0 && rowModel.rows.length > 0 ? mode : null;
+
+    const atHand = contentAtHand(read.current, drawn);
+    const follows = mode === "refit" || (mode === "reread" && atHand !== undefined);
+
+    read.current = follows ? drawn : atHand;
 
     const fresh = measureColumnWidths(main, targets);
 
     setTaken(previous => {
-      const widths = mergeWidths(previous.widths, fresh, targets, mode);
+      const widths = mergeWidths(previous.widths, fresh, targets, follows);
 
       return widths === previous.widths
         ? previous
@@ -457,18 +508,18 @@ export function useAutosizeWidths<TData extends RowData>({
       return;
     }
 
-    const drawn = rows.map(row => row.id);
+    const shown = rowModel.rows.map(row => row.id);
     const goneOn = view.current?.columns === columns && view.current.signature === signature
-      ? viewGoneOn(view.current.rows, drawn)
+      ? viewGoneOn(view.current.rows, shown)
       : undefined;
 
     view.current = {
       columns,
       signature,
-      rows: goneOn ?? new Set(drawn)
+      rows: goneOn ?? new Set(shown)
     };
     fit(goneOn === undefined ? "refit" : "widen");
-  }, [enabled, main, columns, rows, signature, measured, fit]);
+  }, [enabled, main, columns, rowModel, signature, measured, fit]);
 
   useFitsBetweenRenders({
     enabled,

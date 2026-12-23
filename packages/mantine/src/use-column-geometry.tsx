@@ -284,7 +284,7 @@ export function useColumnGeometry<TData extends RowData>(
     columns,
     main: input.main,
     minSizeFromHeader: input.minSizeFromHeader,
-    rows: table.getRowModel().rows,
+    rowModel: table.getRowModel(),
     viewport: input.viewport,
     virtualized: input.virtualizedRows || Boolean(input.virtualizedColumns)
   });

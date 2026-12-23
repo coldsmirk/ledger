@@ -192,11 +192,14 @@ Either raises the declared `minSize` and nothing else: `maxSize` still caps it, 
 | **Another view**: half or more of those rows are gone, at once or a few at a time — a page, a search that leaves few, a log whose lines have scrolled out | Taken anew, wider or narrower |
 | **The same view, gone on with**: most of those rows are still there, in whatever order and among whichever others — a refetch or a poll, more loaded at the end, new ones at the head, a branch unfolded, one finished and gone, a ranking in a new order | Only wider, so that no column narrows under its reader and a value alternating between short and long does not shake the table |
 | **No rows**: the next page is on its way, a search found nothing | Kept; the rows that come next are compared with the last there were |
-| New column definitions (a renderer, a translated header) or another set of visible columns, another `size`, a web font finished loading | Taken anew |
+| New column definitions (a renderer, a translated header) or another set of visible columns, another `size` | Taken anew |
+| A web font finished loading, its text drawn in a fallback face until then | Taken anew while all they were measured from is still drawn; only wider once some of it has left the window or been replaced, since that can no longer be measured again |
 | A row or column window scrolled into view (virtualization) | Only wider, once the scroll has rested for 150ms |
-| The table has no layout (a hidden tab, a collapsed panel) | Kept, and the room they stand in with them; what was due is done once it is laid out |
+| The table has no layout (a hidden tab, a collapsed panel), or its window has yet to draw its first rows | Kept, and the room they stand in with them; what was due is done as soon as there is something to measure, before it is painted |
 
 A viewport that changes its width gives its new room out with nothing measured again.
+
+Fonts are no matter of the first second alone. A face split by script, as every web font for Chinese, Japanese or Korean is, loads in a hundred pieces, each as its first character is drawn, so one arrives now and then for as long as a long list is scrolled.
 
 > **Give the table [`getRowId`](api.md#data).** Rows are told apart by their ids, and without it a row's id is its place in the data: every page of a table that holds one page at a time then looks like the same rows again, and its columns only ever widen.
 
