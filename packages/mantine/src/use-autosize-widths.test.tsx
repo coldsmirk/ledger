@@ -164,6 +164,17 @@ describe("meta.autosize", () => {
     expect(statusWidth(container)).toBe("58px");
   });
 
+  it("refits once half of the rows it was fitted to are gone, though they went a few at a time", () => {
+    // The longest value stands in the first row to go; a search typed letter by letter keeps 6 of 10, then 4.
+    const all = payments("Partially refunded", ...Array.from({ length: 9 }, () => "Paid"));
+    const { container, rerender } = render(table(all), { wrapper });
+
+    rerender(table(all.slice(4)));
+    expect(statusWidth(container)).toBe("188px");
+    rerender(table(all.slice(6)));
+    expect(statusWidth(container)).toBe("58px");
+  });
+
   it("keeps its width while the table has no rows, and compares the next with the last there were", () => {
     const { container, rerender } = render(table(payments("Paid", "Refunded")), { wrapper });
 
