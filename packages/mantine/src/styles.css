@@ -60,6 +60,21 @@
    * ------------------------------------------------------------------------------------------ */
   .ledger-root {
     --ledger-expander-size: 1.5rem;
+
+    /* What its rows and cells are drawn by, where it is given nothing of it. */
+    --ledger-row-bg: initial;
+    --ledger-rest-bg: initial;
+    --ledger-odd-bg: initial;
+    --ledger-even-bg: initial;
+    --ledger-hovered-bg: initial;
+    --ledger-hovered-state-bg: initial;
+    --ledger-row-line: 0px;
+    --ledger-last-row-line: 0px;
+    --ledger-last-row-position: static;
+    --ledger-column-line: 0px;
+    --ledger-column-foot: none;
+    --ledger-resize-tick: var(--ledger-border-color, var(--mantine-color-default-border));
+    --ledger-editor-spacing: 2px;
     position: relative;
     display: grid;
     grid-template-rows: minmax(0, 1fr) auto;
@@ -82,6 +97,47 @@
        stack inside the table. Without a stacking context of its own they stacked in the page's,
        and a pinned column painted over the page's own sticky bars below z-index 2. */
     isolation: isolate;
+  }
+
+  /* ------------------------------------------------------------------------------------------
+   * How the rows and cells of a table are drawn (docs/styling.md#a-table-inside-a-table): said by
+   * its root in properties they inherit, never by a selector from the root's attribute down to
+   * them. A panel under a row may hold a table of its own, and such a selector would dress its
+   * cells as the outer one's; a property is the nearest root's. So a root says each of them,
+   * what it was not given too (above). What stands around the rows is reached from child to child.
+   * ------------------------------------------------------------------------------------------ */
+  .ledger-root[data-striped="odd"] {
+    --ledger-odd-bg: var(--ledger-striped-color, var(--mantine-color-default-hover));
+  }
+
+  .ledger-root[data-striped="even"] {
+    --ledger-even-bg: var(--ledger-striped-color, var(--mantine-color-default-hover));
+  }
+
+  .ledger-root[data-highlight-on-hover] {
+    --ledger-hovered-bg: var(--ledger-hover-color, var(--mantine-color-default-hover));
+    --ledger-hovered-state-bg: var(--mantine-primary-color-light-hover);
+  }
+
+  .ledger-root[data-with-row-borders] {
+    --ledger-row-line: 1px;
+  }
+
+  .ledger-root[data-with-row-borders][data-underfilled] {
+    --ledger-last-row-line: 1px;
+  }
+
+  /* Column borders say where columns end, so the handle that moves an edge needs no mark at rest. */
+  .ledger-root[data-with-column-borders] {
+    --ledger-column-line: 1px;
+    --ledger-column-foot: "";
+    --ledger-last-row-position: relative;
+    --ledger-resize-tick: transparent;
+  }
+
+  /* An `xs` row is as tall as the smallest input Mantine draws: the editor takes the whole of it. */
+  .ledger-root[data-size="xs"] {
+    --ledger-editor-spacing: 0px;
   }
 
   /* Zero-box height probe (docs/styling.md#row-height): resolves `--ledger-row-height` — a pixel
@@ -137,6 +193,7 @@
      line is an inset overlay (Borders section), so it needs a positioning context. */
   .ledger-scroller {
     --ledger-bar-room: 0px;
+    --ledger-foot: var(--ledger-bar-room);
     position: relative;
     flex: 1 1 auto;
     min-height: 0;
@@ -156,6 +213,12 @@
     content: "";
   }
 
+  /* That room is the last row's foot, closed by the frame, and what parts the row's cells goes down
+     through it; with empty body under it the row ends in its own line instead, and has none. */
+  .ledger-root[data-underfilled] > .ledger-main > .ledger-scroller {
+    --ledger-foot: 0px;
+  }
+
   /* Horizontal-only mode (`scrollbars="x"`): the table grows to its rows and the enclosing page
      owns vertical scrolling. The root drops its `1fr` height stretch, and the scroller its flex
      growth. */
@@ -164,7 +227,7 @@
     height: auto;
   }
 
-  .ledger-root[data-scrollbars="x"] .ledger-scroller {
+  .ledger-root[data-scrollbars="x"] > .ledger-main > .ledger-scroller {
     flex: none;
   }
 
@@ -172,18 +235,18 @@
      floor under indefinite parents; the overlaid state block itself adds none. The floor stands in the
      region beside its viewport and is not the region's own least height: under a definite parent with less
      room than that the region has what there is, and the state is centered in it. */
-  .ledger-root:is([data-empty], [data-error]) .ledger-scroller {
+  .ledger-root:is([data-empty], [data-error]) > .ledger-main > .ledger-scroller {
     display: grid;
     grid-template-rows: minmax(0, 1fr);
   }
 
-  .ledger-root:is([data-empty], [data-error]) .ledger-scroller::before {
+  .ledger-root:is([data-empty], [data-error]) > .ledger-main > .ledger-scroller::before {
     grid-area: 1 / 1;
     height: 16rem;
     content: "";
   }
 
-  .ledger-root:is([data-empty], [data-error]) .ledger-scroller > [data-scrollarea-viewport] {
+  .ledger-root:is([data-empty], [data-error]) > .ledger-main > .ledger-scroller > [data-scrollarea-viewport] {
     grid-area: 1 / 1;
   }
 
@@ -388,24 +451,18 @@
     user-select: none;
   }
 
+  /* At rest a tick, only where the handle would otherwise be invisible: a borderless table marks
+     each resizable boundary with a faint mid-height line (precedent: MUI DataGrid's header
+     separators), so finding the handle takes no guessing. Hover and drag swap in the taller primary
+     line either way — a two-step tell, like the Tooltip's delay. */
   .ledger-resizer::after {
     position: absolute;
-    inset-block: 15%;
+    inset-block: 30%;
     inset-inline-end: 3px;
     width: 2px;
     content: "";
-    background-color: transparent;
+    background-color: var(--ledger-resize-tick);
     border-radius: 1px;
-  }
-
-  /* Resting tick, only where the handle would otherwise be invisible: a borderless table marks
-     each resizable boundary with a faint mid-height line (precedent: MUI DataGrid's header
-     separators), so finding the handle takes no guessing. Column borders already say where
-     columns end, so bordered tables skip it; hover and drag swap in the taller primary line
-     either way — a two-step tell, like the Tooltip's delay. */
-  :where(.ledger-root:not([data-with-column-borders])) .ledger-resizer::after {
-    inset-block: 30%;
-    background-color: var(--ledger-border-color, var(--mantine-color-default-border));
   }
 
   .ledger-resizer:hover::after,
@@ -442,11 +499,12 @@
    * The paint site is the CELL, never the <tr>: Mantine ships an unlayered
    * `tr { background-color: transparent }`, and unlayered author styles defeat any layered
    * row-level paint regardless of specificity.
-   * Ancestry and extra state in these selectors is wrapped in :where() so every rule stays at
-   * (0,2,0) — SOURCE ORDER alone is the precedence ladder: stripes < hover < selected/active <
-   * their hover step < the cursor inside a selection < pinned < the editing row (below).
+   * Extra state in these selectors is wrapped in :where() so every rule stays at (0,2,0) — SOURCE
+   * ORDER alone is the precedence ladder: stripes < hover < selected/active < their hover step <
+   * the cursor inside a selection < pinned < the editing row (below).
    * ------------------------------------------------------------------------------------------ */
   .ledger-row {
+    --ledger-row-bg: var(--ledger-rest-bg);
     --ledger-pinned-bg: var(--ledger-row-bg, var(--ledger-body-bg, var(--mantine-color-body)));
   }
 
@@ -462,13 +520,17 @@
     height: var(--ledger-row-height);
   }
 
-  :where(.ledger-root[data-striped="odd"] .ledger-tbody) .ledger-row[data-parity="odd"],
-  :where(.ledger-root[data-striped="even"] .ledger-tbody) .ledger-row[data-parity="even"] {
-    --ledger-row-bg: var(--ledger-striped-color, var(--mantine-color-default-hover));
+  .ledger-row[data-parity="odd"] {
+    --ledger-rest-bg: var(--ledger-odd-bg);
   }
 
-  :where(.ledger-root[data-highlight-on-hover] .ledger-tbody) .ledger-row:hover {
-    --ledger-row-bg: var(--ledger-hover-color, var(--mantine-color-default-hover));
+  .ledger-row[data-parity="even"] {
+    --ledger-rest-bg: var(--ledger-even-bg);
+  }
+
+  /* A panel is no row to pick, and the pointer is over it as long as it is over anything in it. */
+  .ledger-row:where(:not([data-detail-row])):hover {
+    --ledger-row-bg: var(--ledger-hovered-bg, var(--ledger-rest-bg));
   }
 
   /* Selection and the active (keyboard-cursor) row rest at Mantine's calm light step; hovering
@@ -481,8 +543,8 @@
     --ledger-row-bg: var(--mantine-primary-color-light);
   }
 
-  :where(.ledger-root[data-highlight-on-hover] .ledger-tbody) .ledger-row:where([data-selected], [data-active]):hover {
-    --ledger-row-bg: var(--mantine-primary-color-light-hover);
+  .ledger-row:where([data-selected], [data-active]):hover {
+    --ledger-row-bg: var(--ledger-hovered-state-bg, var(--mantine-primary-color-light));
   }
 
   /* The cursor inside a selected block rests one step deeper — exactly one row is ever current,
@@ -586,10 +648,14 @@
     translate: 100% 0;
   }
 
+  /* Column borders already draw an end-pinned block's edge: its own leading border, which stays
+     with it while the rows pass beneath. A second hairline beside it would double the line. */
   [data-pinned-edge="end"]::after {
     inset-inline-start: 0;
     background-image: linear-gradient(to left, var(--ledger-pinned-shade), transparent);
-    border-inline-end: 1px solid var(--ledger-border-color, var(--mantine-color-default-border));
+    border-inline-end:
+      calc(1px - var(--ledger-column-line)) solid
+      var(--ledger-border-color, var(--mantine-color-default-border));
     translate: -100% 0;
   }
 
@@ -603,21 +669,23 @@
     translate: 100% 0;
   }
 
-  /* Column borders already draw an end-pinned block's edge: its own leading border, which stays
-     with it while the rows pass beneath. A second hairline beside it would double the line. */
-  .ledger-root[data-with-column-borders] [data-pinned-edge="end"]::after {
-    border-inline-end: 0;
-  }
-
-  .ledger-root[data-scrolled-start] [data-pinned-edge="start"]::after,
-  .ledger-root[data-scrolled-end] [data-pinned-edge="end"]::after {
+  /* A property that changed as the table leaves its edge would have every cell worked out anew in the
+     frame that begins a scroll, some 15 ms for 2,400 of them, so the edges are reached from child to
+     child, each region's own. */
+  :is(
+    .ledger-root[data-scrolled-start] > .ledger-main > :is(.ledger-header, .ledger-footer),
+    .ledger-root[data-scrolled-start] > .ledger-main > .ledger-scroller > [data-scrollarea-viewport] > *
+  ) > .ledger-table > * > tr > [data-pinned-edge="start"]::after,
+  :is(
+    .ledger-root[data-scrolled-end] > .ledger-main > :is(.ledger-header, .ledger-footer),
+    .ledger-root[data-scrolled-end] > .ledger-main > .ledger-scroller > [data-scrollarea-viewport] > *
+  ) > .ledger-table > * > tr > [data-pinned-edge="end"]::after {
     opacity: 1;
   }
 
-  /* The room of the sideways bar is the last row's foot, closed by the frame: the edge goes down through
-     it, where it would stop short of the line it stands on. */
-  .ledger-root:not([data-underfilled]) :is(.ledger-row[data-last] > *, td[data-last])[data-pinned-edge]::after {
-    inset-block-end: calc(-1 * var(--ledger-bar-room, 0px));
+  /* Down through the last row's foot, where the edge would stop short of the line it stands on. */
+  :is(.ledger-row[data-last] > *, td[data-last])[data-pinned-edge]::after {
+    inset-block-end: calc(-1 * var(--ledger-foot));
   }
 
   .ledger-selection-cell,
@@ -721,12 +789,7 @@
   /* Cell padding is Mantine's, set unlayered from the spacing variables its table carries — so
      a cell's padding changes through those variables, never through its padding property. */
   .ledger-cell[data-editing] {
-    --table-vertical-spacing: 2px;
-  }
-
-  /* An `xs` row is as tall as the smallest input Mantine draws: the editor takes the whole of it. */
-  .ledger-root[data-size="xs"] .ledger-cell[data-editing] {
-    --table-vertical-spacing: 0px;
+    --table-vertical-spacing: var(--ledger-editor-spacing);
   }
 
   .ledger-cell-editor {
@@ -1260,30 +1323,32 @@
   /* Row separators, header half: the header's bottom edge. (The body half follows the column
      rule — the two share `th`/`td` targets with crossing specificities, and each half must sit
      on its ascending side.) */
-  .ledger-root[data-with-row-borders] .ledger-thead th {
-    border-block-end: 1px solid var(--ledger-border-color, var(--mantine-color-default-border));
+  .ledger-thead th {
+    border-block-end: var(--ledger-row-line) solid var(--ledger-border-color, var(--mantine-color-default-border));
   }
 
   /* Header and footer rows always render every position, so DOM order IS column order there.
      Body rows do not: `spanRows` drops the cells a merged run covers, which promotes whatever
      renders next to `:first-child` and would strip the border off a mid-table column. The cell
      carries `data-leading` for its real (pinning-aware) display position instead. */
-  .ledger-root[data-with-column-borders] :is(.ledger-thead, .ledger-tfoot) > tr > :not(:first-child),
-  .ledger-root[data-with-column-borders] .ledger-tbody > tr > td:not([data-leading]) {
-    border-inline-start: 1px solid var(--ledger-border-color, var(--mantine-color-default-border));
+  :is(.ledger-thead, .ledger-tfoot) > tr > :not(:first-child),
+  .ledger-tbody > tr > td:not([data-leading]) {
+    border-inline-start:
+      var(--ledger-column-line) solid
+      var(--ledger-border-color, var(--mantine-color-default-border));
   }
 
   /* Row separators, body half: every body row but the last (`data-last`, a `spanRows` anchor
      ending there included). */
-  .ledger-root[data-with-row-borders] .ledger-tbody .ledger-row:not([data-last]) > td:not([data-last]) {
-    border-block-end: 1px solid var(--ledger-border-color, var(--mantine-color-default-border));
+  .ledger-row:not([data-last]) > td:not([data-last]) {
+    border-block-end: var(--ledger-row-line) solid var(--ledger-border-color, var(--mantine-color-default-border));
   }
 
-  /* …and the last row's, while the rows end above the body's bottom edge (`data-underfilled`,
-     measured): with empty body under it, the last row is a row between like any other. Painted
-     inside the cells rather than as a border, so drawing it moves nothing and cannot change the
-     measurement that decides it. */
-  .ledger-root[data-with-row-borders][data-underfilled] .ledger-tbody :is(.ledger-row[data-last] > td, td[data-last]) {
+  /* …and the last row's, while empty body follows it past the room of the sideways bar
+     (`data-underfilled`, measured): then it is a row between like any other. Painted inside the
+     cells rather than as a border, so drawing it moves nothing and cannot change the measurement
+     that decides it. */
+  :is(.ledger-row[data-last] > td, td[data-last]) {
     background-image:
       linear-gradient(
         var(--ledger-border-color, var(--mantine-color-default-border)),
@@ -1291,7 +1356,27 @@
       );
     background-repeat: no-repeat;
     background-position: bottom;
-    background-size: 100% 1px;
+    background-size: 100% var(--ledger-last-row-line);
+  }
+
+  /* The lines between columns go down through the last row's foot, each as its cell draws it, and a held
+     cell covers there, too, what passes beneath it. Drawn with column borders alone: without them nothing
+     parts the row's cells but the edge of a held block, which reaches down by itself. */
+  :is(.ledger-row[data-last] > td, td[data-last]):not([data-pinned]) {
+    position: var(--ledger-last-row-position);
+  }
+
+  :is(.ledger-row[data-last] > td, td[data-last])::before {
+    position: absolute;
+    inset-block-start: 100%;
+    inset-inline: calc(-1 * var(--ledger-column-line)) 0;
+    height: var(--ledger-foot);
+    content: var(--ledger-column-foot);
+    border-inline-start: inherit;
+  }
+
+  :is(.ledger-row[data-last] > td, td[data-last])[data-pinned]::before {
+    background-color: var(--ledger-body-bg, var(--mantine-color-body));
   }
 
   /* The body's bottom seam: an inset overlay on the scroller's last pixel — it adds no height
@@ -1300,8 +1385,8 @@
      above a footer. z-index 2 = the pinned-cell tier: generated after every cell, so it paints
      over scrolling pinned cells (their opaque backgrounds would erase the line mid-scroll) while
      staying under the scrollbars (3). */
-  .ledger-root[data-with-bottom-border]:not([data-with-table-border]) .ledger-scroller::after,
-  .ledger-root[data-with-row-borders][data-with-footer] .ledger-scroller::after {
+  .ledger-root[data-with-bottom-border]:not([data-with-table-border]) > .ledger-main > .ledger-scroller::after,
+  .ledger-root[data-with-row-borders][data-with-footer] > .ledger-main > .ledger-scroller::after {
     position: absolute;
     inset-block-end: 0;
     inset-inline: 0;
@@ -1314,13 +1399,13 @@
 
   /* The footer separates from the body with the seam above it; its trailing edge is the closing
      line, on the body's own terms. */
-  .ledger-root[data-with-bottom-border]:not([data-with-table-border]) .ledger-footer {
+  .ledger-root[data-with-bottom-border]:not([data-with-table-border]) > .ledger-main > .ledger-footer {
     border-block-end: 1px solid var(--ledger-border-color, var(--mantine-color-default-border));
   }
 
   /* The frame: four real borders, so a `radius` draws continuous corners; nothing inside paints
      on its bottom pixel (no last-row separator, no closing seam, no footer trailing line). */
-  .ledger-root[data-with-table-border] .ledger-main {
+  .ledger-root[data-with-table-border] > .ledger-main {
     border: 1px solid var(--ledger-border-color, var(--mantine-color-default-border));
   }
 }

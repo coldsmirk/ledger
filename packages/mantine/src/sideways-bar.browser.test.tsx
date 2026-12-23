@@ -95,6 +95,24 @@ function edgePast(drawn: HTMLElement): string {
   return getComputedStyle(drawn.querySelector("[data-pinned-edge]")!, "::after").bottom;
 }
 
+/**
+ * What a cell draws beneath its row: how far down, the line it begins with, and the ground it covers with.
+ */
+function footOf(drawn: HTMLElement, columnId: string): { height: string; line: string; ground: string } | null {
+  const foot = getComputedStyle(drawn.querySelector(`[data-ledger-column-id="${CSS.escape(columnId)}"]`)!, "::before");
+
+  return foot.content === "none"
+    ? null
+    : {
+        height: foot.height,
+        line: foot.borderLeftWidth,
+        ground: foot.backgroundColor
+      };
+}
+
+const CLEAR = "rgba(0, 0, 0, 0)";
+const BODY = "rgb(255, 255, 255)";
+
 async function scrolledDownTo(top: number): Promise<void> {
   viewport().scrollTo({ top });
   await frames(3);
@@ -145,12 +163,53 @@ describe("the sideways bar", () => {
     expect(edgePast(row(38))).toBe("0px");
   });
 
+  it("is what the lines between columns go down through, and a held column covers there what passes beneath", async () => {
+    render(table(440, { withColumnBorders: true, defaultColumnPinning: { start: ["number"], end: ["due"] } }), { wrapper });
+    await scrolledDownTo(1e6);
+
+    expect(["number", "supplier", "ordered", "due"].map(id => footOf(row(39), id))).toEqual([
+      {
+        height: `${BAR}px`,
+        line: "0px",
+        ground: BODY
+      },
+      {
+        height: `${BAR}px`,
+        line: "1px",
+        ground: CLEAR
+      },
+      {
+        height: `${BAR}px`,
+        line: "1px",
+        ground: CLEAR
+      },
+      {
+        height: `${BAR}px`,
+        line: "1px",
+        ground: BODY
+      }
+    ]);
+    expect(footOf(row(38), "supplier"), "of the last row alone").toBeNull();
+  });
+
+  it("parts no columns where nothing parts them in the rows", async () => {
+    render(table(400), { wrapper });
+    await scrolledDownTo(1e6);
+
+    expect(footOf(row(39), "supplier")).toBeNull();
+  });
+
   it("is no foot of a last row with empty body under it, which takes its separator", async () => {
-    render(table(400, { data: orders.slice(0, 3), defaultColumnPinning: { start: ["number"], end: [] } }), { wrapper });
+    render(table(400, {
+      data: orders.slice(0, 3),
+      defaultColumnPinning: { start: ["number"], end: [] },
+      withColumnBorders: true
+    }), { wrapper });
     await frames(3);
 
     expect(root().dataset.underfilled).toBe("true");
     expect(edgePast(row(2))).toBe("0px");
+    expect(footOf(row(2), "supplier")?.height).toBe("0px");
   });
 
   it("leaves a row pinned to the bottom at its edge, and clear of it at the very end", async () => {

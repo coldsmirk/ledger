@@ -55,6 +55,10 @@ Three edges, one line each — and a ledger-owned switch for the middle one, sha
 
 A footer always separates from the body with the same seam above it while row borders are on (`data-with-footer` on the root). The pagination bar draws its own top line only when no other edge exists — no frame and no closing line.
 
+### A table inside a table
+
+A detail panel may hold a table of its own. The two wear the same classes, and each is drawn by what it was itself given: borders, stripes, the hover, the frame, the shades at its pinned edges and the line that ends it come from the nearest `DataTable` alone, whatever the outer one says. What an outer table does hand down is what any ancestor does, the theme-like variables below (`--ledger-border-color`, `--ledger-body-bg`, `--ledger-striped-color`, `--ledger-hover-color`, `--ledger-row-height`), which the inner one's own props answer. The panel itself is no row to pick, so `highlightOnHover` leaves it as it is.
+
 ## The Styles API
 
 `DataTable` is a Mantine factory component: `classNames`, `styles`, `vars`, `unstyled`, and `DataTable.extend()` all work, generically typed by `DataTableFactory`. Selectors map 1:1 to kebab-case classes under the `ledger-` prefix:
@@ -138,7 +142,7 @@ Style states by attribute selector (the Mantine convention). The inventory:
 
 | Element | Attributes |
 | --- | --- |
-| root | `data-size="xs" \| "sm" \| "md" \| "lg" \| "xl"`, `data-striped="odd" \| "even"`, `data-highlight-on-hover`, `data-loading`, `data-skeleton-header` (the heads are bars until the first rows are read, [rows.md](rows.md#before-the-first-rows)), `data-empty`, `data-virtualized-rows`, `data-virtualized-columns`, `data-with-table-border`, `data-with-row-borders`, `data-with-column-borders`, `data-with-bottom-border`, `data-with-footer`, `data-underfilled` (there is body under the last row), `data-scrolled-start`, `data-scrolled-end` |
+| root | `data-size="xs" \| "sm" \| "md" \| "lg" \| "xl"`, `data-striped="odd" \| "even"`, `data-highlight-on-hover`, `data-loading`, `data-skeleton-header` (the heads are bars until the first rows are read, [rows.md](rows.md#before-the-first-rows)), `data-empty`, `data-virtualized-rows`, `data-virtualized-columns`, `data-with-table-border`, `data-with-row-borders`, `data-with-column-borders`, `data-with-bottom-border`, `data-with-footer`, `data-underfilled` (there is empty body under the last row, past the [room of the sideways bar](sizing.md#room-for-the-sideways-bar)), `data-scrolled-start`, `data-scrolled-end` |
 | scroller | `data-overflows-x` (the body scrolls sideways, and keeps [room for its bar](sizing.md#room-for-the-sideways-bar)) |
 | header cell | `data-align`, `data-sortable`, `data-sorted` (on the indicator), `data-pinned="start" \| "end"` (it stands over columns [held](pinning.md#room-for-what-scrolls) at that edge: a pinned column the table has no room for carries none), `data-pinned-edge` (the last of them, where the shade falls), `data-resizing`, `data-dragging`, `data-drop-side="before" \| "after"` |
 | row | `data-skeleton` (it stands for a row on its way), `data-selected`, `data-expanded`, `data-clickable`, `data-parity="odd" \| "even"`, `data-pinned-row="top" \| "bottom"`, `data-row-id`, `data-detail-row`, `data-last` (the body's final row), `data-dragging="pointer" \| "keyboard"` (a reorder lifted it, by that channel), `data-drop-side="before" \| "after"` (the reorder drop edge) |
