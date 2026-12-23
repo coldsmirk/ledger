@@ -57,11 +57,11 @@ export interface ColumnGeometry<TData extends RowData> {
   held: HeldColumns;
   heldWidths: HeldWidths;
   /**
-   * The pinned columns there is no room to hold, of one identity until others are.
+   * The pinned columns there is no room to hold, in display order.
    */
   released: readonly string[];
   /**
-   * How wide a held column may be made with all that is held staying so, which is as far as its edge goes.
+   * How wide a held column may be made with what scrolls keeping its room, which is as far as its edge goes.
    */
   widestHeld: (columnId: string) => number;
   widths: MeasuredColumnWidths;

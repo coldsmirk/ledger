@@ -133,7 +133,7 @@ One trio per slice — `x` (controlled) / `defaultX` (uncontrolled) / `onXChange
 
 `DataTableBaseProps` extends Mantine `BoxProps` (all sizing/spacing style props), `StylesApiProps<DataTableFactory>` (`classNames` / `styles` / `vars` / `unstyled` / `attributes`), and `ElementProps<"div">`. Combined with either `{ table }` or the flattened behavior options above.
 
-The two do not go together: an instance holds its own options, and would read nothing of one given beside it. TypeScript says so of the `table` — *Type 'TableInstance<…>' is not assignable to type 'undefined'* — since an option makes it a table made of options; move the option it names nowhere to `useDataTable`. A component of your own around a table that is given ready-made takes `DataTableBaseProps<TData> & { table: TableInstance<TData> }`; one written as `Omit<DataTableProps<TData>, …>` mixes the two forms and does not compile.
+The two do not go together: an instance holds its own options, and would read nothing of one given beside it. TypeScript says so of one of them, the option or the `table` — *Type '…' is not assignable to type 'undefined'* — since a table is made of options or given ready-made, never both; move the option to `useDataTable`. A component of your own around a table that is given ready-made takes `DataTableBaseProps<TData> & { table: TableInstance<TData> }`; one written as `Omit<DataTableProps<TData>, …>` mixes the two forms and does not compile.
 
 | Prop | Type | Default | Notes |
 | --- | --- | --- | --- |

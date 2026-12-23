@@ -152,9 +152,9 @@ export function heldWidths(room: PinnedRoom, held: HeldColumns): HeldWidths {
 }
 
 /**
- * The widest the held column `columnId` may be made before what scrolls would have less than its room, and
- * one of the held be released. As it widens the columns beside it give way, other held ones among them, so
- * a width is judged by the widths they would all stand at then, `widthsAt` it.
+ * The widest the held column `columnId` may be made before what scrolls would have less than its room beside
+ * `held`. As it widens the columns beside it give way, other held ones among them, so a width is judged by
+ * the widths they would all stand at then, `widthsAt` it.
  */
 export function widestHeld(
   columnId: string,
