@@ -22,7 +22,7 @@ import { useDataTableContext } from "./context";
 import { mergeElementProps, resolveElementProps } from "./element-props";
 import { FilterPopover } from "./filter-popover";
 import { ledgerCommands } from "./ledger-commands";
-import { heldPlace } from "./pinning";
+import { heldHeaderPlace } from "./pinning";
 import { SIZES } from "./size";
 import { syncTruncationTitle } from "./truncate";
 import { useColumnReorder } from "./use-column-reorder";
@@ -155,7 +155,7 @@ function HeaderCell<TData extends RowData>({
   const { getStyles, held } = useDataTableContext();
   const { column } = header;
   const { meta } = column.columnDef;
-  const heldAt = heldPlace([column.id], held);
+  const heldAt = heldHeaderPlace(header, held);
   const internal = isInternalColumn(column.id);
 
   const canSort = column.getCanSort();

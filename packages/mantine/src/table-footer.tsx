@@ -13,7 +13,7 @@ import { flexRender } from "@tanstack/react-table";
 
 import { useDataTableContext } from "./context";
 import { mergeElementProps, resolveElementProps } from "./element-props";
-import { heldPlace } from "./pinning";
+import { heldHeaderPlace } from "./pinning";
 import { headerInEndZone, windowHeaderCells, withFillerCell } from "./use-column-window";
 
 /**
@@ -60,7 +60,7 @@ export function TableFooter<TData extends RowData>({
     colSpan: number | undefined,
     ariaColIndex: number | undefined
   ) => {
-    const heldAt = heldPlace([footer.column.id], held);
+    const heldAt = heldHeaderPlace(footer, held);
 
     // A cell, not a header cell, in the DOM as in the ARIA table: totals are data, and Mantine's
     // header cell carries an unlayered `text-align: start` that would override the column's

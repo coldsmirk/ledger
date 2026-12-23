@@ -4,7 +4,10 @@
  * variables), so a resize drag updates one style object and never re-renders rows; TanStack v9's
  * logical `start`/`end` positions pair with logical insets, so RTL mirrors for free.
  */
+import type { RowData } from "@tanstack/react-table";
 import type { CSSProperties } from "react";
+
+import type { Header } from "./types";
 
 import { isInternalColumn } from "./build-columns";
 import { columnAfterVar, columnStartVar } from "./utils";
@@ -118,6 +121,16 @@ export function heldPlace(leaves: readonly string[], held: HeldColumns): HeldPla
   }
 
   return undefined;
+}
+
+/**
+ * Where a header or footer cell sticks: by the columns it stands over, since v9 splits a group at every
+ * pinning boundary while the group's own column answers `getIsPinned()` for all its leaves at once.
+ */
+export function heldHeaderPlace<TData extends RowData>(header: Header<TData, unknown>, held: HeldColumns): HeldPlace | undefined {
+  const leaves = header.getLeafHeaders().filter(({ subHeaders }) => subHeaders.length === 0);
+
+  return heldPlace(leaves.map(({ column }) => column.id), held);
 }
 
 /**

@@ -200,3 +200,38 @@ describe("a table too narrow for all that is pinned", () => {
     }
   });
 });
+
+describe("a header over several columns", () => {
+  const grouped: Array<ColumnDef<Order, any>> = [
+    {
+      id: "order",
+      header: "Order",
+      columns: [column("number", 160), column("supplier", 150)]
+    },
+    {
+      id: "dates",
+      header: "Dates",
+      columns: [column("ordered", 150), column("due", 150)]
+    },
+    column("total", 150),
+    column("state", 150)
+  ];
+
+  it("stays over the pinned columns it stands over as the rest scrolls", async () => {
+    render(
+      table(500, {
+        columns: grouped,
+        columnPinning: { start: ["number", "supplier"], end: [] },
+        enableRowSelection: false,
+        renderDetailPanel: undefined
+      }),
+      { wrapper }
+    );
+    await frames(3);
+    await scrolledTo(120);
+
+    expect(from("start", head("order"))).toBe(0);
+    expect(from("start", cell("number"))).toBe(0);
+    expect(Math.round(head("order").getBoundingClientRect().width)).toBe(310);
+  });
+});
