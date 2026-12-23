@@ -845,6 +845,26 @@
     max-width: max(0px, calc(var(--ledger-viewport-width) - 2 * var(--table-horizontal-spacing, 0px)));
   }
 
+  /* What is scrolled into view, a box reached by Tab or a row asked for, stops clear of the columns and
+     the rows pinned over its region's edges (docs/pinning.md#columns). It is said on what scrolls, never
+     as the viewport's `scroll-padding`: what is pinned stands in the very strip that would keep clear, so
+     a browser would scroll the table to its end for a box that was in view all along. */
+  :is(.ledger-header-cell, .ledger-cell, .ledger-footer-cell):not([data-pinned]),
+  :is(.ledger-header-cell, .ledger-cell, .ledger-footer-cell):not([data-pinned]) * {
+    scroll-margin-inline: var(--ledger-pinned-start-width, 0) var(--ledger-pinned-end-width, 0);
+  }
+
+  .ledger-row:not([data-pinned-row]),
+  .ledger-row:not([data-pinned-row]) * {
+    scroll-margin-block: var(--ledger-pinned-top-height, 0) var(--ledger-pinned-bottom-height, 0);
+  }
+
+  /* A full-width row's content stays with the viewport as the columns scroll. */
+  .ledger-cell > [data-full-width-content],
+  .ledger-cell > [data-full-width-content] * {
+    scroll-margin-inline: 0;
+  }
+
   .ledger-footer-cell {
     font-weight: 600;
     background-color: var(--ledger-body-bg, var(--mantine-color-body));
@@ -882,7 +902,7 @@
 
   /* What stands for rows on their way. It comes in after a pause: an answer that is quick shows none
      of it, where bars drawn at once would flash. */
-  .ledger-row[data-skeleton] > .ledger-cell > *,
+  [data-skeleton-bar],
   .ledger-root[data-skeleton-header] .ledger-header-label > [data-truncate] {
     animation: ledger-skeleton-in 150ms ease-out 150ms backwards;
   }
@@ -1172,30 +1192,6 @@
   }
 
   /* ------------------------------------------------------------------------------------------
-   * What is scrolled into view
-   * ------------------------------------------------------------------------------------------ */
-
-  /* A box reached by Tab, a row asked for: each stops clear of the columns and the rows pinned over its
-     region's edges (docs/pinning.md#columns). It is said on what scrolls, never as the viewport's
-     `scroll-padding`: what is pinned stands in the very strip that would keep clear, so a browser would
-     scroll the table to its end for a box that was in view all along. */
-  :is(.ledger-header-cell, .ledger-cell, .ledger-footer-cell):not([data-pinned]),
-  :is(.ledger-header-cell, .ledger-cell, .ledger-footer-cell):not([data-pinned]) * {
-    scroll-margin-inline: var(--ledger-pinned-start-width, 0) var(--ledger-pinned-end-width, 0);
-  }
-
-  .ledger-row:not([data-pinned-row]),
-  .ledger-row:not([data-pinned-row]) * {
-    scroll-margin-block: var(--ledger-pinned-top-height, 0) var(--ledger-pinned-bottom-height, 0);
-  }
-
-  /* A full-width row's content stays with the viewport as the columns scroll. */
-  .ledger-cell > [data-full-width-content],
-  .ledger-cell > [data-full-width-content] * {
-    scroll-margin-inline: 0;
-  }
-
-  /* ------------------------------------------------------------------------------------------
    * Borders — ledger-owned at cell level. The host paints row borders on <tr> under
    * border-collapse: collapse, and Chrome does not repaint collapsed borders at stuck sticky
    * positions; our tables are border-collapse: separate (inline), so every cell carries its
@@ -1316,7 +1312,7 @@
       transition: none;
     }
 
-    .ledger-row[data-skeleton] > .ledger-cell > *,
+    [data-skeleton-bar],
     .ledger-root[data-skeleton-header] .ledger-header-label > [data-truncate] {
       animation-duration: 0s;
     }

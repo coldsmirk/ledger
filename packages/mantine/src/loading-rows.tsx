@@ -43,7 +43,7 @@ export function SkeletonRows({
                   {/* One line tall, like the text the row will hold: a bare 10px bar made every
                       skeleton row a line shorter than a data row, and the table jumped when the data
                       arrived. */}
-                  <Skeleton height={10} my="calc((1lh - 10px) / 2)" radius="sm" />
+                  <Skeleton data-skeleton-bar height={10} my="calc((1lh - 10px) / 2)" radius="sm" />
                 </MantineTable.Td>
               )
             : col === "spacer"

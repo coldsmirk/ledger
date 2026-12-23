@@ -405,7 +405,7 @@ describe("the heads of a table whose rows are on their way", () => {
   it("come in with their skeleton after a pause, so that a quick answer shows none of it", async () => {
     render(table([], true), { wrapper });
 
-    const bar = part("[data-skeleton] .mantine-Skeleton-root");
+    const bar = part("[data-skeleton-bar]");
 
     expect(getComputedStyle(bar).opacity).toBe("0");
     await expect.poll(() => getComputedStyle(bar).opacity).toBe("1");
