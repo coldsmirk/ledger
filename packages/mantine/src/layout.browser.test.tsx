@@ -432,6 +432,65 @@ describe("a row scrolled to", () => {
   });
 });
 
+describe("what stands in place of the rows", () => {
+  const columns: Array<ColumnDef<Shipment, any>> = [{ accessorKey: "name", header: "Name" }];
+  const states = [
+    {
+      what: "no rows",
+      rows: 0,
+      error: false
+    },
+    {
+      what: "an error and no rows",
+      rows: 0,
+      error: true
+    },
+    {
+      what: "an error over the rows before it",
+      rows: 2,
+      error: true
+    }
+  ];
+
+  async function draw(room: number | undefined, rows: number, error: boolean) {
+    render(
+      <div style={{ height: room, width: 600 }}>
+        <DataTable
+          columns={columns}
+          data={shipments.slice(0, rows)}
+          error={error}
+          getRowId={getRowId}
+          onRetry={() => undefined}
+        />
+      </div>,
+      { wrapper }
+    );
+    await frames(3);
+  }
+
+  it.each(states)("stands in the middle of a room lower than it would have, with $what", async ({ rows, error }) => {
+    await draw(200, rows, error);
+
+    const region = place(".ledger-scroller");
+    const said = part(".ledger-empty").firstElementChild!.getBoundingClientRect();
+
+    expect(region.bottom).toBeLessThanOrEqual(place(".ledger-main").bottom);
+    expect((said.top + said.bottom) / 2).toBeCloseTo((region.top + region.bottom) / 2, 0);
+  });
+
+  it.each(states)("has a readable height where nothing bounds it, with $what", async ({ rows, error }) => {
+    await draw(undefined, rows, error);
+
+    expect(place(".ledger-scroller").height).toBe(256);
+  });
+
+  it("leaves the rows an error stands over their own height", async () => {
+    await draw(undefined, 20, true);
+
+    expect(place(".ledger-scroller").height).toBeGreaterThan(600);
+  });
+});
+
 describe("the first frame a table with fitted columns is seen in", () => {
   const columns: Array<ColumnDef<Shipment, any>> = [
     {
