@@ -36,10 +36,28 @@ export interface BodyStatus {
   footerAriaRowIndexStart: number;
 }
 
+/**
+ * Whether skeleton rows stand for the rows: they are on their way and none is here.
+ */
+export function awaitsFirstRows({ loading }: Pick<DataTableBaseProps<RowData>, "loading">, displayRowCount: number): boolean {
+  return loading === true && displayRowCount === 0;
+}
+
+/**
+ * The rows of the body as they are counted beside its row model.
+ */
+export interface BodyRowCounts {
+  /**
+   * The data rows and the detail rows drawn.
+   */
+  displayRowCount: number;
+  skeletonRowCount: number;
+}
+
 export function bodyStatus<TData extends RowData>(
   table: TableInstance<TData>,
   presentation: DataTableBaseProps<TData>,
-  displayRowCount: number,
+  { displayRowCount, skeletonRowCount }: BodyRowCounts,
   loadMoreRetry: LoadMoreRetry
 ): BodyStatus {
   const { loading, error } = presentation;
@@ -47,8 +65,7 @@ export function bodyStatus<TData extends RowData>(
   const rowsLength = table.getRowModel().rows.length;
   const errorActive = Boolean(error) && !loading;
   const isEmpty = !loading && !errorActive && rowsLength === 0;
-  const showsSkeleton = loading === true && displayRowCount === 0;
-  const skeletonRowCount = Math.min(Math.max(tableState.pagination.pageSize, 3), 12);
+  const showsSkeleton = awaitsFirstRows(presentation, displayRowCount);
   const headerRowCount = presentation.withColumnHeaders === false ? 0 : table.getHeaderGroups().length;
   // The empty and error panels are a row of their own, after the body's last.
   const bodyAriaRowCount

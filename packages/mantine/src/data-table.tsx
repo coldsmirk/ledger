@@ -29,7 +29,7 @@ import { Box, genericFactory, LoadingOverlay, useProps, useStyles, VisuallyHidde
 import { useEffect, useId, useMemo } from "react";
 
 import { useActiveRowKeyboard } from "./active-row-keyboard";
-import { bodyStatus } from "./body-status";
+import { awaitsFirstRows, bodyStatus } from "./body-status";
 import { isInternalColumn } from "./build-columns";
 import { isColumnOrderingEnabled } from "./column-order";
 import { DataTableColumnsPanel } from "./columns-panel";
@@ -55,6 +55,7 @@ import { useDataTable } from "./use-data-table";
 import { useFocusReveal } from "./use-focus-reveal";
 import { useInfiniteLoading } from "./use-infinite-loading";
 import { useScrollRegions } from "./use-scroll-regions";
+import { useSkeletonRowCount } from "./use-skeleton-row-count";
 import { useStylesRevision } from "./use-styles-revision";
 import { useTableContextValue } from "./use-table-context-value";
 import { useTableHandle } from "./use-table-handle";
@@ -557,7 +558,13 @@ function DataTableCore<TData extends RowData>({
   const display = useDisplaySnapshot(table);
   const rowNaming = useRowNaming(geometry.columns, ledger?.getRowLabel, labels);
   const scrolling = useBodyScrolling(table, presentation, body, geometry, display);
-  const status = bodyStatus(table, presentation, display.displayRowCount, scrolling.loadMoreRetry);
+  const { displayRowCount } = display;
+  const skeletonRowCount = useSkeletonRowCount({
+    viewport: body.viewport,
+    isShown: awaitsFirstRows(presentation, displayRowCount),
+    pageSize: ledger?.enablePagination === true ? table.state.pagination.pageSize : undefined
+  });
+  const status = bodyStatus(table, presentation, { displayRowCount, skeletonRowCount }, scrolling.loadMoreRetry);
 
   warnPresentationConflicts(presentation, body, status, table);
   useUnconstrainedViewportWarning(virtualized, body.viewport, status.rowsLength);
