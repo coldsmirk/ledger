@@ -105,6 +105,29 @@ it("lets nothing be scrolled down to while the last row is cut", async () => {
   expect(viewport().tabIndex).toBe(0);
 });
 
+it("stands at the top of a body scrolled down before, and so do the rows that come", async () => {
+  const { rerender } = render(table({
+    h: 300,
+    loading: false,
+    data: orders
+  }), { wrapper });
+  await settled();
+  viewport().scrollTop = 700;
+  await settled();
+
+  rerender(table({ h: 300 }));
+  await settled();
+  expect(viewport().scrollTop).toBe(0);
+
+  rerender(table({
+    h: 300,
+    loading: false,
+    data: orders.slice(20)
+  }));
+  await settled();
+  expect(viewport().scrollTop).toBe(0);
+});
+
 it.each([300, 330, 360])("keeps a table at most %i px high as tall as its rows will make it", async mah => {
   const { rerender } = render(table({ mah }), { wrapper });
   await settled();

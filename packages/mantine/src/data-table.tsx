@@ -343,6 +343,7 @@ function useBodyScrolling<TData extends RowData>(
     horizontalOnly: body.horizontalOnly,
     virtualized: body.virtualization !== null,
     rowsLength: table.getRowModel().rows.length,
+    showsSkeleton: awaitsFirstRows(presentation, display.displayRowCount),
     onBodyScroll: maybeFireEndReached
   });
 

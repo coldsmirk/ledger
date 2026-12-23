@@ -6,7 +6,8 @@ import type { ScrollSnapshotData } from "./scroll-snapshot";
 /**
  * The body's scroll as the rest of the table follows it (docs/sizing.md): the header and footer
  * mirror its horizontal offset, a horizontal wheel over them and a control brought into view in them
- * move it, the pinned edges shade by it, and the mount restores it from a snapshot.
+ * move it, the pinned edges shade by it, the mount restores it from a snapshot, and skeleton rows begin
+ * it at the top.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -34,6 +35,10 @@ export interface ScrollRegionsInput {
    */
   virtualized: boolean;
   rowsLength: number;
+  /**
+   * Skeleton rows stand for rows on their way.
+   */
+  showsSkeleton: boolean;
   /**
    * What else a scroll of the body asks after: whether the next page is within reach.
    */
@@ -115,13 +120,66 @@ function useRegionForwarding(
   }, [headerViewportRef, footerViewportRef, viewportRef, mirrored, hasFooter]);
 }
 
+/**
+ * Where the body stands as its rows begin: where a snapshot left it as the table mounts, and at its top as
+ * skeleton rows take the place of rows. `follow` is called once it was moved sideways.
+ */
+function useBodyStart(
+  {
+    viewport,
+    viewportRef,
+    initialScroll,
+    horizontalOnly,
+    virtualized,
+    rowsLength,
+    showsSkeleton
+  }: ScrollRegionsInput,
+  follow: () => void
+): void {
+  const initialScrollApplied = useRef(false);
+
+  // Mount-only restoration for horizontal scroll (both modes) and non-virtualized vertical scroll.
+  // Under `virtualizedRows`, vertical scrollTop is handed to TanStack Virtual via `initialOffset`
+  // so the virtual window and viewport start at the same offset in one layout pass.
+  useLayoutEffect(() => {
+    if (initialScrollApplied.current || initialScroll === null) {
+      return;
+    }
+
+    const element = viewportRef.current;
+
+    if (!element) {
+      return;
+    }
+
+    initialScrollApplied.current = true;
+
+    if (!horizontalOnly && !virtualized && initialScroll.scrollTop > 0 && rowsLength > 0) {
+      element.scrollTop = initialScroll.scrollTop;
+    }
+
+    if (initialScroll.scrollLeft !== 0) {
+      element.scrollLeft = initialScroll.scrollLeft;
+      follow();
+    }
+    // eslint-disable-next-line @eslint-react/exhaustive-deps -- intentionally mount-only against the initial rows
+  }, []);
+
+  // The body's edge cuts the last skeleton row, and the browser would leave a body that was scrolled down as
+  // far down as that goes: the first of them, and of the rows that come, cut at the top.
+  useLayoutEffect(() => {
+    if (showsSkeleton && viewport) {
+      viewport.scrollTop = 0;
+    }
+  }, [showsSkeleton, viewport]);
+}
+
 export function useScrollRegions(input: ScrollRegionsInput): ScrollRegions {
   const {
     viewport,
     viewportRef,
     columnVariables,
-    hasFooter,
-    initialScroll
+    hasFooter
   } = input;
   const [scrollEdges, setScrollEdges] = useState<ScrollEdges>({ start: false, end: false });
   const headerViewportRef = useRef<HTMLDivElement | null>(null);
@@ -164,35 +222,10 @@ export function useScrollRegions(input: ScrollRegionsInput): ScrollRegions {
     }
   });
 
-  const initialScrollApplied = useRef(false);
-
-  // Mount-only restoration for horizontal scroll (both modes) and non-virtualized vertical scroll.
-  // Under `virtualizedRows`, vertical scrollTop is handed to TanStack Virtual via `initialOffset`
-  // so the virtual window and viewport start at the same offset in one layout pass.
-  useLayoutEffect(() => {
-    if (initialScrollApplied.current || initialScroll === null) {
-      return;
-    }
-
-    const element = viewportRef.current;
-
-    if (!element) {
-      return;
-    }
-
-    initialScrollApplied.current = true;
-
-    if (!input.horizontalOnly && !input.virtualized && initialScroll.scrollTop > 0 && input.rowsLength > 0) {
-      element.scrollTop = initialScroll.scrollTop;
-    }
-
-    if (initialScroll.scrollLeft !== 0) {
-      element.scrollLeft = initialScroll.scrollLeft;
-      mirrorBodyScrollLeft();
-      updateScrollEdges();
-    }
-    // eslint-disable-next-line @eslint-react/exhaustive-deps -- intentionally mount-only against the initial rows
-  }, []);
+  useBodyStart(input, () => {
+    mirrorBodyScrollLeft();
+    updateScrollEdges();
+  });
 
   useEffect(() => {
     updateScrollEdges();
