@@ -846,7 +846,7 @@
   }
 
   /* What is scrolled into view, a box reached by Tab or a row asked for, stops clear of the columns and
-     the rows pinned over its region's edges (docs/pinning.md#columns). It is said on what scrolls, never
+     the rows pinned over its region's edges (docs/pinning.md#column-pinning). It is said on what scrolls, never
      as the viewport's `scroll-padding`: what is pinned stands in the very strip that would keep clear, so
      a browser would scroll the table to its end for a box that was in view all along. */
   :is(.ledger-header-cell, .ledger-cell, .ledger-footer-cell):not([data-pinned]),

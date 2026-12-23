@@ -1,6 +1,6 @@
 /**
  * A control the keyboard brings the focus to beneath what is pinned is brought out from under it
- * (docs/pinning.md#columns). A browser scrolls for a focused control only where it stands outside its
+ * (docs/pinning.md#column-pinning). A browser scrolls for a focused control only where it stands outside its
  * region, and one that a pinned column or row covers stands within it.
  */
 import type { RefObject } from "react";
