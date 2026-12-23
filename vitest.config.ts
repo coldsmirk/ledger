@@ -42,7 +42,8 @@ export default defineConfig({
             enabled: true,
             headless: true,
             provider: playwright(),
-            instances: [{ browser: "chromium" }],
+            // Each engine scrolls to what is focused, and at what moment, by its own rules.
+            instances: [{ browser: "chromium" }, { browser: "firefox" }, { browser: "webkit" }],
             viewport: { width: 1200, height: 700 },
             screenshotFailures: false
           }

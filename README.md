@@ -109,7 +109,7 @@ Node >= 24, pnpm (see `packageManager`).
 ```bash
 pnpm install
 pnpm test              # vitest, once; test:watch for the loop
-pnpm test:browser      # what only a laid-out table shows, in Chromium
+pnpm test:browser      # what only a laid-out table shows, in Chromium, Firefox and WebKit
 pnpm typecheck         # root config files + every package
 pnpm lint:check        # eslint (@coldsmirk/eslint-config + browser-floor compat check on src)
 pnpm lint:css:check    # stylelint (kebab-case class contract, @coldsmirk/stylelint-config)

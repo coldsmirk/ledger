@@ -13,7 +13,7 @@ ledger is a Mantine-native `<DataTable>` built on TanStack Table v9 (headless ta
 
 ## Commands
 
-- `pnpm test:browser` — the specs that need a layout (`*.browser.test.tsx`: where a thing comes to rest as it is scrolled into view, the widths of a first frame, whether a word is cut), in Chromium by Vitest's browser mode; `pnpm exec playwright install chromium` once.
+- `pnpm test:browser` — the specs that need a layout (`*.browser.test.tsx`: where a thing comes to rest as it is scrolled into view, the widths of a first frame, whether a word is cut), in Chromium, Firefox and WebKit by Vitest's browser mode; `pnpm exec playwright install` once.
 - `pnpm test` — whole jsdom suite once (`vitest run --project unit`); `pnpm test:watch` is the iteration loop; `pnpm test:coverage` for coverage. Component specs render under `StrictMode` (parity with real apps — its simulated unmounts caught a live editor bug once).
 - `pnpm typecheck` — root `tsc --noEmit` plus per-package `tsc -b` project-reference typechecks (`tsconfig.browser.json` holds the browser floor `lib` for non-test package `src/`; `tsconfig.node.json` holds Node `>=24` for tests, scripts, and configs)
 - `pnpm lint:check` / `pnpm lint` — ESLint verify / autofix (`@coldsmirk/eslint-config`, `{ type: "lib", react: true }`, plus the browser-floor `eslint-plugin-compat` and post-floor `unicorn` layer over non-test package `src/`, reading `.browserslistrc`)
