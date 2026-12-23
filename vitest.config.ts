@@ -27,7 +27,9 @@ export default defineConfig({
           environment: "jsdom",
           setupFiles: ["./vitest.setup.ts"],
           include: ["packages/*/src/**/*.test.{ts,tsx}"],
-          exclude: ["**/*.browser.test.tsx", "**/node_modules/**"]
+          exclude: ["**/*.browser.test.tsx", "**/node_modules/**"],
+          // A whole table rendered in jsdom takes a second or two, and several of them on a loaded machine.
+          testTimeout: 20_000
         }
       },
       {
