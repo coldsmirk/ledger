@@ -7,6 +7,7 @@
 import type { ColumnFiltersState, RowData } from "@tanstack/react-table";
 import type { ReactNode } from "react";
 
+import type { ReleasedColumns } from "./released-columns";
 import type { ColumnDef, DataTableEditCommit, DataTableEditingCell, DataTableEditMode, DataTableEditTrigger, DataTableExpanderPlacement, DataTableRowEditCommit, DataTableRowReorder, DataTableTreeRowDrop, DataTableTreeRowMeta, Row } from "./types";
 
 /**
@@ -191,6 +192,11 @@ export interface LedgerMeta<TData extends RowData> {
     subscribeColumnFilters: (listener: (value: ColumnFiltersState) => void) => () => void;
     subscribeGlobalFilter: (listener: (value: string) => void) => () => void;
   };
+  /**
+   * The pinned columns the table on screen has no room to hold (docs/pinning.md#room-for-what-scrolls),
+   * for what stands outside it, as the columns panel does.
+   */
+  releasedColumns: ReleasedColumns;
   editTrigger: DataTableEditTrigger;
   enableEditing: boolean;
   onEditCommit?: (change: DataTableEditCommit<TData>) => void | Promise<void>;

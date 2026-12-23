@@ -1,6 +1,7 @@
 import type { RowData } from "@tanstack/react-table";
 import type { ReactNode } from "react";
 
+import type { HeldWidths } from "./pinning";
 import type { Header } from "./types";
 
 /**
@@ -36,20 +37,13 @@ export interface ColumnWindowInput {
    */
   widths: Record<string, number>;
   /**
-   * The held columns narrow the visible center strip by what they cover; those let go at the start
+   * The held columns narrow the visible center strip by what they cover; those released at the start
    * scroll by ahead of it.
    */
-  held: HeldStrip;
+  held: CoveredStrip;
 }
 
-/**
- * What stands over the viewport's edges, and ahead of the center in what scrolls.
- */
-export interface HeldStrip {
-  start: number;
-  end: number;
-  releasedStart: number;
-}
+type CoveredStrip = Pick<HeldWidths, "start" | "end" | "releasedStart">;
 
 /**
  * A slice `[start, end)` of the center zone's columns.
@@ -136,7 +130,7 @@ export function measureColumnWindow(input: {
   offsets: readonly number[];
   scrollLeft: number;
   clientWidth: number;
-  held: HeldStrip;
+  held: CoveredStrip;
   overscan: number;
 }): CenterRange {
   const count = input.offsets.length - 1;

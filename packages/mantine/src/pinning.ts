@@ -1,105 +1,160 @@
 /**
- * Pinned geometry: which pinned columns are held at their edge, and where their cells and a pinned row
- * stick. Column offsets are referenced as CSS variables (written table-level next to the width
- * variables), so a resize drag updates one style object and never re-renders rows; TanStack v9's
- * logical `start`/`end` positions pair with logical insets, so RTL mirrors for free.
+ * Pinned geometry (docs/pinning.md#room-for-what-scrolls): which pinned columns are held at their edge,
+ * what they come to there, and where their cells and a pinned row stick. Column offsets are referenced as
+ * CSS variables (written table-level next to the width variables), so a resize drag updates one style
+ * object and never re-renders rows; TanStack v9's logical `start`/`end` positions pair with logical insets,
+ * so RTL mirrors for free.
  */
-import type { RowData } from "@tanstack/react-table";
 import type { CSSProperties } from "react";
-
-import type { Header } from "./types";
 
 import { isInternalColumn } from "./build-columns";
 import { columnAfterVar, columnStartVar } from "./utils";
 
 /**
- * The pinned columns held at each edge, in display order: every one, but for those a narrow table lets
- * go (docs/pinning.md#room-for-what-scrolls).
+ * The visible columns by the zone they are drawn in, each in display order.
  */
-export interface HeldColumns {
+export interface ColumnZones {
   readonly start: readonly string[];
+  readonly center: readonly string[];
   readonly end: readonly string[];
 }
 
 /**
- * The least width what scrolls keeps beside what is held: a column of the default size.
+ * The pinned columns held at each edge, in display order: every one, but for those a narrow table
+ * releases.
  */
-export const LEAST_SCROLLING_WIDTH = 150;
+export type HeldColumns = Pick<ColumnZones, "start" | "end">;
 
 /**
- * The least it keeps beside the first column pinned at the start alone, which says whose row it is and
- * is worth more of a narrow table: a date or an amount with its padding.
+ * The columns, and the room they stand in.
  */
-export const LEAST_BESIDE_THE_FIRST = 120;
-
-/**
- * The columns pinned at each edge, and the room they stand in.
- */
-export interface PinnedRoom {
-  readonly start: readonly string[];
-  readonly end: readonly string[];
+export interface PinnedRoom extends ColumnZones {
   /**
    * The width of the table's viewport; none before it is measured.
    */
   readonly viewportWidth: number;
   /**
-   * The width of the columns that are not pinned.
+   * The least width what scrolls keeps beside what is held (`DataTable`'s `scrollingMinWidth`).
    */
-  readonly scrollingWidth: number;
+  readonly scrollingMinWidth: number;
   readonly widthOf: (columnId: string) => number;
 }
 
 /**
- * Columns that are held together or not at all, and the least width they are to leave what scrolls.
+ * `scrollingMinWidth` where the host says none: a date or an amount with its padding.
  */
-interface Claim {
-  readonly columns: readonly string[];
-  readonly leaving: number;
+export const DEFAULT_SCROLLING_MIN_WIDTH = 120;
+
+function totalWidth(columnIds: readonly string[], { widthOf }: Pick<PinnedRoom, "widthOf">): number {
+  return columnIds.reduce((sum, id) => sum + widthOf(id), 0);
 }
 
 /**
- * Which pinned columns are held: as many as leave what scrolls its room, taken by what a reader needs
- * of them — those pinned at the start from its edge inward, which say whose row it is, then those at the
- * end from its own, and last, together, ledger's own controls at the start, which name nothing. One let
- * go keeps its place in the row and scrolls with the rest.
+ * The width the columns in `scrolling` need to be read as they pass: the widest of them whole, or as much
+ * of it as the host asks.
  */
-export function heldColumns({
-  start,
-  end,
-  viewportWidth,
-  scrollingWidth,
-  widthOf
-}: PinnedRoom): HeldColumns {
-  if (viewportWidth === 0) {
+function scrollingRoom(scrolling: readonly string[], { scrollingMinWidth, widthOf }: PinnedRoom): number {
+  return Math.min(scrollingMinWidth, scrolling.reduce((widest, id) => Math.max(widest, widthOf(id)), 0));
+}
+
+/**
+ * Which pinned columns are held: as many as leave what would scroll beside them its room, taken by what a
+ * reader needs of them — those pinned at the start from its edge inward, which say whose row it is, then
+ * those at the end from its own, and last, together, ledger's own controls at the start, which name
+ * nothing. One released keeps its place in the row and scrolls with the rest.
+ */
+export function heldColumns(room: PinnedRoom): HeldColumns {
+  const {
+    start,
+    center,
+    end
+  } = room;
+
+  if (room.viewportWidth === 0) {
     return { start, end };
   }
 
-  const claims: Claim[] = [
-    ...start
-      .filter(id => !isInternalColumn(id))
-      .map((id, index) => { return { columns: [id], leaving: index === 0 ? LEAST_BESIDE_THE_FIRST : LEAST_SCROLLING_WIDTH }; }),
-    ...end.toReversed().map(id => { return { columns: [id], leaving: LEAST_SCROLLING_WIDTH }; }),
-    { columns: start.filter(id => isInternalColumn(id)), leaving: LEAST_SCROLLING_WIDTH }
+  const claims = [
+    ...start.filter(id => !isInternalColumn(id)).map(id => [id]),
+    ...end.toReversed().map(id => [id]),
+    start.filter(id => isInternalColumn(id))
   ];
-  const held = new Set<string>();
-  let room = viewportWidth;
+  let scrolling: readonly string[] = [...start, ...center, ...end];
+  let width = room.viewportWidth;
 
-  for (const { columns, leaving } of claims) {
-    const left = room - columns.reduce((sum, id) => sum + widthOf(id), 0);
+  for (const claim of claims) {
+    const rest = scrolling.filter(id => !claim.includes(id));
+    const left = width - totalWidth(claim, room);
 
-    if (left >= Math.min(leaving, scrollingWidth)) {
-      room = left;
-
-      for (const id of columns) {
-        held.add(id);
-      }
+    if (left >= scrollingRoom(rest, room)) {
+      scrolling = rest;
+      width = left;
     }
   }
 
-  return { start: start.filter(id => held.has(id)), end: end.filter(id => held.has(id)) };
+  return { start: start.filter(id => !scrolling.includes(id)), end: end.filter(id => !scrolling.includes(id)) };
 }
 
-type Edge = "start" | "end";
+function isHeld(columnId: string, { start, end }: HeldColumns): boolean {
+  return start.includes(columnId) || end.includes(columnId);
+}
+
+/**
+ * The pinned columns the table has no room to hold, in display order: those a host or a reader pinned,
+ * ledger's own being nobody's.
+ */
+export function releasedColumns({ start, end }: ColumnZones, held: HeldColumns): string[] {
+  return [...start, ...end].filter(id => !isInternalColumn(id) && !isHeld(id, held));
+}
+
+/**
+ * What the pinned columns come to in the room they stand in.
+ */
+export interface HeldWidths {
+  /**
+   * What the held columns cover at each edge of the viewport.
+   */
+  readonly start: number;
+  readonly end: number;
+  /**
+   * The columns pinned at the start and released, which scroll by ahead of the center.
+   */
+  readonly releasedStart: number;
+  /**
+   * How far from each end of its content the table is scrolled before the held block there stands at its
+   * edge, any column released beside it gone by.
+   */
+  readonly reach: { readonly start: number; readonly end: number };
+  /**
+   * How much wider a held column may be made before what scrolls would have less than its room, and one of
+   * them be released.
+   */
+  readonly spare: number;
+}
+
+export function heldWidths(room: PinnedRoom, held: HeldColumns): HeldWidths {
+  const {
+    start,
+    center,
+    end
+  } = room;
+  const total = (columnIds: readonly string[]) => totalWidth(columnIds, room);
+  const released = (columnIds: readonly string[]) => columnIds.filter(id => !isHeld(id, held));
+  const startEdge = held.start.length === 0 ? 0 : start.indexOf(held.start.at(-1)!);
+  const endEdge = held.end.length === 0 ? end.length : end.indexOf(held.end[0]!);
+  const covered = { start: total(held.start), end: total(held.end) };
+  const left = room.viewportWidth - covered.start - covered.end;
+  const needed = scrollingRoom([...released(start), ...center, ...released(end)], room);
+
+  return {
+    ...covered,
+    releasedStart: total(released(start)),
+    reach: { start: total(released(start.slice(0, startEdge))), end: total(released(end.slice(endEdge))) },
+    spare: room.viewportWidth === 0 ? Infinity : Math.max(0, left - needed)
+  };
+}
+
+type Edge = keyof HeldColumns;
 
 /**
  * Where a cell over held columns sticks.
@@ -140,13 +195,23 @@ export function heldPlace(leaves: readonly string[], held: HeldColumns): HeldPla
 }
 
 /**
- * Where a header or footer cell sticks: by the columns it stands over, since v9 splits a group at every
- * pinning boundary while the group's own column answers `getIsPinned()` for all its leaves at once.
+ * The runs of `leaves` held alike, which a header over them all is drawn in: what is held stands at its
+ * edge while what is released beside it scrolls away, so no one cell can stay over both.
  */
-export function heldHeaderPlace<TData extends RowData>(header: Header<TData, unknown>, held: HeldColumns): HeldPlace | undefined {
-  const leaves = header.getLeafHeaders().filter(({ subHeaders }) => subHeaders.length === 0);
+export function heldRuns(leaves: readonly string[], held: HeldColumns): string[][] {
+  const runs: string[][] = [];
 
-  return heldPlace(leaves.map(({ column }) => column.id), held);
+  for (const id of leaves) {
+    const run = runs.at(-1);
+
+    if (run && isHeld(run[0]!, held) === isHeld(id, held)) {
+      run.push(id);
+    } else {
+      runs.push([id]);
+    }
+  }
+
+  return runs;
 }
 
 /**

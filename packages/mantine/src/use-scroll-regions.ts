@@ -1,7 +1,7 @@
 import type { RefObject } from "react";
 
+import type { HeldWidths } from "./pinning";
 import type { ScrollSnapshotData } from "./scroll-snapshot";
-import type { HeldWidths } from "./use-column-geometry";
 
 /**
  * The body's scroll as the rest of the table follows it (docs/sizing.md): the header and footer

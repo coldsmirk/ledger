@@ -1,5 +1,6 @@
 import type { RowData } from "@tanstack/react-table";
 
+import type { HeaderCellPlace } from "./header-cells";
 import type { Header, TableInstance } from "./types";
 import type { ColumnWindowView } from "./use-column-window";
 
@@ -13,8 +14,7 @@ import { flexRender } from "@tanstack/react-table";
 
 import { useDataTableContext } from "./context";
 import { mergeElementProps, resolveElementProps } from "./element-props";
-import { heldHeaderPlace } from "./pinning";
-import { headerInEndZone, windowHeaderCells, withFillerCell } from "./use-column-window";
+import { headerRowCells } from "./header-cells";
 
 /**
  * The footer rows that actually render. `getFooterGroups()` mirrors *every* header level, so a
@@ -55,37 +55,34 @@ export function TableFooter<TData extends RowData>({
     held
   } = useDataTableContext();
 
-  const renderCell = (
-    footer: Header<TData, unknown>,
-    colSpan: number | undefined,
-    ariaColIndex: number | undefined
-  ) => {
-    const heldAt = heldHeaderPlace(footer, held);
-
-    // A cell, not a header cell, in the DOM as in the ARIA table: totals are data, and Mantine's
-    // header cell carries an unlayered `text-align: start` that would override the column's
-    // alignment (docs/styling.md).
-    return (
-      <MantineTable.Td
-        key={footer.id}
-        {...mergeElementProps(resolveElementProps(footer.column.columnDef.meta?.footerCellProps, footer), {
-          "aria-colindex": ariaColIndex,
-          colSpan: colSpan ?? footer.colSpan,
-          "data-align": footer.column.columnDef.meta?.align,
-          // Autosize measures the footer like every other rendered cell, and finds it the
-          // same way (docs/sizing.md).
-          "data-ledger-column-id": footer.column.id,
-          ...heldAt?.attributes,
-          role: cellRole,
-          ...getStyles("footerCell", { style: heldAt?.style })
-        })}
-      >
-        {footer.isPlaceholder
-          ? null
-          : flexRender(footer.column.columnDef.footer, footer.getContext())}
-      </MantineTable.Td>
-    );
-  };
+  // A cell, not a header cell, in the DOM as in the ARIA table: totals are data, and Mantine's
+  // header cell carries an unlayered `text-align: start` that would override the column's
+  // alignment (docs/styling.md).
+  const renderCell = (footer: Header<TData, unknown>, {
+    key,
+    colSpan,
+    ariaColIndex,
+    heldAt
+  }: HeaderCellPlace) => (
+    <MantineTable.Td
+      key={key}
+      {...mergeElementProps(resolveElementProps(footer.column.columnDef.meta?.footerCellProps, footer), {
+        "aria-colindex": ariaColIndex,
+        colSpan,
+        "data-align": footer.column.columnDef.meta?.align,
+        // Autosize measures the footer like every other rendered cell, and finds it the
+        // same way (docs/sizing.md).
+        "data-ledger-column-id": footer.column.id,
+        ...heldAt?.attributes,
+        role: cellRole,
+        ...getStyles("footerCell", { style: heldAt?.style })
+      })}
+    >
+      {footer.isPlaceholder
+        ? null
+        : flexRender(footer.column.columnDef.footer, footer.getContext())}
+    </MantineTable.Td>
+  );
 
   return (
     <MantineTable.Tfoot {...getStyles("tfoot")}>
@@ -98,16 +95,11 @@ export function TableFooter<TData extends RowData>({
             ...getStyles("footerRow")
           })}
         >
-          {/* Footer groups mirror header groups, so the same clamp rule tiles them
-            (docs/virtualization.md#column-virtualization). */}
-          {withFillerCell(
-            columnWindow === null
-              ? footerGroup.headers.map(footer => { return { node: renderCell(footer, undefined, undefined), endZone: headerInEndZone(footer) }; })
-              : windowHeaderCells(footerGroup.headers, columnWindow).map(cell => cell.kind === "spacer"
-                  ? { node: <td key={`ledger:spacer-${cell.edge}`} aria-hidden data-ledger-spacer />, endZone: false }
-                  : { node: renderCell(cell.header, cell.colSpan, cell.ariaColIndex), endZone: headerInEndZone(cell.header) }),
-            filler ? "td" : null
-          )}
+          {headerRowCells("td", footerGroup.headers, {
+            columnWindow,
+            filler,
+            held
+          }, renderCell)}
         </MantineTable.Tr>
       ))}
     </MantineTable.Tfoot>

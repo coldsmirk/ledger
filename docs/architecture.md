@@ -16,7 +16,7 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `prop-partition.ts` | The props partitioned: sugar mode's behaviour options, the presentation the table reads, and what is left for the root element — each list held exhaustive by the compiler |
 | `data-table-regions.tsx` | The element that is the ARIA table and its regions: header, scrolling body, footer — three presentational tables on one colgroup |
 | `use-body-layout.ts` | The body's viewport: its scroll axes, row height, row virtualization, and what it carries as the body's row group and focus stop |
-| `use-column-geometry.tsx` | Column geometry: display order, the width engine's pixels, the column window, and the CSS variables and cols they are written as |
+| `use-column-geometry.tsx` | Column geometry: display order, the width engine's pixels and the drag that changes one, the pinned columns held in the room there is, the column window, and the CSS variables and cols they are written as |
 | `use-viewport-fit.ts` | How the body's content sits in its viewport: the axes it overflows on, whether there is body under the last row, the sideways bar's room |
 | `display-snapshot.ts` | The rows one committed render shows in display order — what the keyboard, the announcements and the handle answer from |
 | `body-status.ts` / `body-panels.tsx` | What the body shows — rows, skeletons, the empty or the error panel — with the ARIA row counts, and the two panels |
@@ -29,6 +29,7 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `build-columns.tsx` | Injected row-drag/selection/expander columns (and the `rowDragColumn` / `selectionColumn` / `expanderColumn` merge); `meta.filter` → `filterFn` gap-filling |
 | `use-responsive-columns.ts` | `meta.hiddenFrom` / `visibleFrom`: breakpoint-driven column presence, resolved from the Mantine theme before TanStack sees the defs |
 | `table-header.tsx` / `table-body.tsx` / `table-footer.tsx` | Renderers: header (sort/actions/resize/reorder), body (the three row zones, each row's place and the frame every row reads, merged-cell gate), footer |
+| `header-cells.ts` | A header's or a footer's row as it tiles the colgroup: each header's cells, parted where only some of its columns are held, a column window's spacers and the filler |
 | `display-rows.ts` | The body's display rows: each data row, and an expanded row's detail panel as a row of its own |
 | `data-row.tsx` / `detail-row.tsx` | A data row (its cells against the column window, or one full-width cell; its pointer handlers) and a detail panel's row |
 | `data-cell.tsx` | A data row's cell: the value or what stands in its place — group head, aggregate, instant control, open editor — and the first cell's tree indent |
@@ -65,7 +66,7 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `use-column-widths.ts` | The engine's hook: raw definitions and measured widths read into specs, the room observed, the layout kept from render to render |
 | `use-column-window.ts` | Column virtualization: the center-zone window (binary search over the engine's prefix sums) and the tiling helpers every renderer shares |
 | `scroll-snapshot.ts` | Opaque plain-data scroll snapshots (`DataTableScrollSnapshot`), versioned shape guard (`isDataTableScrollSnapshot`), capture from viewport + virtualizer `takeSnapshot()`, and clamped mount-only restore resolution |
-| `use-column-resize.ts` | Pointer-based column resizing (1:1 from resolved widths, Escape restore, RTL-aware) |
+| `use-column-resize.ts` | Pointer-based column resizing (1:1 from resolved widths, as far as the column's bounds and what scrolls allow, Escape restore, RTL-aware) |
 | `column-autosize.ts` | The one measurement of what a column draws, shared by the double-click, `meta.autosize`, `meta.minSizeFromHeader`, `meta.minSizeFromContent` and the injected columns: every measured column's header/body/footer cells in one reflow, Tukey-fenced bodies for `truncate` columns, controls measured exactly |
 | `measured-view.ts` | What measured widths rest on, pure: the view they were taken in — the rows shown since they were last taken anew, another view once half of these are gone — and the content they were read from, at hand as long as all of it is drawn |
 | `use-autosize-widths.ts` | The widths kept measured for the width engine — fits, minimums from the header and the content, the injected columns' controls — and when they are taken (anew for another view, only wider while most of the rows are still there or a window settles, read again as a web font arrives, kept with no rows, once there is a layout with rows drawn) |
@@ -75,7 +76,8 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `element-props.ts` | The DOM escape hatch: the `TProps \| (subject) => TProps` shape, and the merge rules that keep ledger's structural props authoritative |
 | `truncate.ts` | The hover-time truncation tooltip — measured on the element, never at render |
 | `interactive.ts` | Whether an event is the row's (or the viewport's) own — not a control's inside it, not a portal's bubbling through React — and whether a click ended a text selection: the one definition the row's pointer handlers and the active-row keyboard share |
-| `pinning.ts` / `utils.ts` | Pinned-cell and pinned-row geometry; CSS-variable names; `useEventCallback`; `toPx` |
+| `pinning.ts` / `utils.ts` | Which pinned columns a table of this width holds ([pinning.md](pinning.md#room-for-what-scrolls)), what they come to, and where their cells and a pinned row stick; CSS-variable names; `useEventCallback`; `toPx` |
+| `released-columns.ts` | The pinned columns that are not held, told by the table on screen to the columns panel, which has the instance alone, and to the host |
 | `filter-fns.ts` | `ledger-one-of`, `ledger-date-range`, variant → filterFn map |
 | `toggle-fns.ts` / `use-row-commands.ts` | v9's sort/selection/expansion updater bodies as pure functions, and the committed controllers that apply them |
 | `ledger-commands.ts` | The internal half of `meta.ledger` (`LedgerInternalMeta`): the sorting/selection/expansion controllers ride the same object without joining the public contract |

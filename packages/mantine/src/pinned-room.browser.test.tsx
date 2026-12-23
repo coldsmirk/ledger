@@ -7,12 +7,14 @@ import type { ReactNode } from "react";
 import type { DataTableProps } from "./data-table-props";
 import type { ColumnDef, DataTableHandle } from "./types";
 
-import { MantineProvider } from "@mantine/core";
+import { DirectionProvider, MantineProvider } from "@mantine/core";
 import { render } from "@testing-library/react";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { DataTable } from "./data-table";
+import { defaultLabels } from "./labels";
+import { useDataTable } from "./use-data-table";
 
 import "@mantine/core/styles.css";
 import "./styles.css";
@@ -96,6 +98,32 @@ function from(edge: "start" | "end", element: HTMLElement): number {
   return Math.round(edge === "start" ? box.left - room.left : room.right - box.right);
 }
 
+/**
+ * A table and the columns panel beside it, which share the instance alone.
+ */
+function TableAndPanel({ width }: { width: number }) {
+  const instance = useDataTable<Order>({
+    columns,
+    data: orders,
+    getRowId,
+    defaultColumnPinning: { start: ["number", "supplier"], end: ["acts"] }
+  });
+
+  return (
+    <>
+      <DataTable.ColumnsPanel table={instance} />
+      <DataTable columnGrow={false} h={300} table={instance} w={width} />
+    </>
+  );
+}
+
+/**
+ * What each pinned zone of the panel says of the columns there is no room to hold.
+ */
+function saidReleased(): string[] {
+  return [...document.querySelectorAll(".ledger-columns-panel-zone-note")].map(note => note.textContent);
+}
+
 async function frames(count: number): Promise<void> {
   for (let frame = 0; frame < count; frame += 1) {
     await new Promise(resolve => {
@@ -109,13 +137,52 @@ async function scrolledTo(left: number): Promise<void> {
   await frames(3);
 }
 
+/**
+ * The end of a column's edge, as far from the table's start as a pointer on it is.
+ */
+function edgeOf(columnId: string): number {
+  return Math.round(head(columnId).getBoundingClientRect().right - viewport().getBoundingClientRect().left);
+}
+
+/**
+ * Presses a column's edge, and answers what carries it sideways from there and what lets it go.
+ */
+function pressEdge(columnId: string): { carry: (by: number) => Promise<void>; release: () => Promise<void> } {
+  const handle = head(columnId).querySelector<HTMLElement>("[data-ledger-resizer]")!;
+  const box = handle.getBoundingClientRect();
+  let clientX = box.left + box.width / 2;
+
+  const send = async (target: EventTarget, type: string) => {
+    target.dispatchEvent(new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      clientX,
+      clientY: box.top + 4,
+      isPrimary: true,
+      pointerId: 1
+    }));
+    await frames(3);
+  };
+
+  void send(handle, "pointerdown");
+
+  return {
+    carry: async by => {
+      clientX += by;
+      await send(globalThis, "pointermove");
+    },
+    release: () => send(globalThis, "pointerup")
+  };
+}
+
 function held() {
   return [...document.querySelectorAll<HTMLElement>(`[data-row-id="order-3"] [data-pinned]`)]
     .map(each => each.dataset.ledgerColumnId);
 }
 
 describe("a table too narrow for all that is pinned", () => {
-  it("holds what names the row and its acts, and lets its own controls scroll away with the rest", async () => {
+  it("holds what names the row and its acts, and releases its own controls to scroll with the rest", async () => {
     render(table(PHONE), { wrapper });
     await frames(3);
 
@@ -165,9 +232,17 @@ describe("a table too narrow for all that is pinned", () => {
     expect(onColumnPinningChange).not.toHaveBeenCalled();
   });
 
-  it("brings a column that let go into view as it does any other", async () => {
+  it("brings a released column into view as it does any other", async () => {
     const handleRef = createRef<DataTableHandle<Order>>();
-    render(table(PHONE, { handleRef, columnPinning: { start: ["number", "supplier", "ordered"], end: [] } }), { wrapper });
+    render(
+      table(PHONE, {
+        handleRef,
+        columnPinning: { start: ["number", "supplier", "ordered"], end: [] },
+        enableRowSelection: false,
+        renderDetailPanel: undefined
+      }),
+      { wrapper }
+    );
     await frames(3);
 
     expect(held()).toEqual(["number"]);
@@ -178,6 +253,52 @@ describe("a table too narrow for all that is pinned", () => {
     handleRef.current?.scrollToColumn("ordered");
     await frames(3);
     expect(from("start", cell("ordered"))).toBe(Math.round(cell("number").getBoundingClientRect().width));
+  });
+
+  it("holds a column that leaves narrow ones room to be seen whole", async () => {
+    const days = Array.from({ length: 40 }, (_, index) => column(`d${index}`, 60));
+
+    render(
+      table(300, {
+        columns: [column("number", 200), ...days],
+        columnPinning: { start: ["number"], end: [] },
+        enableRowSelection: false,
+        renderDetailPanel: undefined
+      }),
+      { wrapper }
+    );
+    await frames(3);
+
+    expect(held()).toEqual(["number"]);
+  });
+
+  it("leaves what scrolls as much as the host asks", async () => {
+    const notes = [column("number", 160), column("note", 300), column("acts", 56)];
+    const { rerender } = render(table(PHONE, { columns: notes, scrollingMinWidth: 200 }), { wrapper });
+    await expect.poll(held).toEqual(["number"]);
+
+    rerender(table(PHONE, { columns: notes, scrollingMinWidth: 0 }));
+    await expect.poll(held).toEqual(["ledger:select", "ledger:expander", "number", "acts"]);
+  });
+
+  it("tells the host which columns are released, and that none is any more", async () => {
+    const onReleasedColumnsChange = vi.fn();
+    const pinned = { columnPinning: { start: ["number", "supplier"], end: ["acts"] }, onReleasedColumnsChange };
+    const { rerender } = render(table(PHONE, pinned), { wrapper });
+    await frames(3);
+
+    expect(onReleasedColumnsChange.mock.calls).toEqual([[["supplier"]]]);
+
+    rerender(table(900, pinned));
+    await expect.poll(() => onReleasedColumnsChange.mock.calls).toEqual([[["supplier"]], [[]]]);
+  });
+
+  it("says in the columns panel which of them there is no room for", async () => {
+    const { rerender } = render(<TableAndPanel width={PHONE} />, { wrapper });
+    await expect.poll(saidReleased).toEqual([defaultLabels.releasedColumns(["supplier"])]);
+
+    rerender(<TableAndPanel width={900} />);
+    await expect.poll(saidReleased).toEqual([]);
   });
 
   it("draws the columns in view where only those are drawn", async () => {
@@ -195,6 +316,97 @@ describe("a table too narrow for all that is pinned", () => {
       const under = document.elementFromPoint(room.right - 56 - 12, y)?.closest<HTMLElement>("[data-ledger-column-id]");
 
       expect(under?.dataset.ledgerColumnId, `scrolled to ${left}`).toMatch(/^(?:number|c\d+)$/);
+    }
+  });
+});
+
+describe("the edge of a held column", () => {
+  const resizable = [
+    { ...column("number", 200), enableResizing: true },
+    ...["supplier", "ordered", "due", "total", "state"].map(id => column(id, 150))
+  ];
+  const wide = {
+    columns: resizable,
+    columnPinning: { start: ["number"], end: [] },
+    enableColumnResizing: true,
+    enableRowSelection: false,
+    renderDetailPanel: undefined
+  };
+
+  it("goes where the pointer does, as far as what scrolls keeps its room, and stays in hand past it", async () => {
+    render(table(600, wide), { wrapper });
+    await scrolledTo(300);
+
+    const edge = pressEdge("number");
+
+    await edge.carry(270);
+    expect(edgeOf("number")).toBe(470);
+
+    await edge.carry(60);
+    expect(edgeOf("number")).toBe(480);
+    expect(from("start", head("number"))).toBe(0);
+
+    await edge.carry(-70);
+    expect(edgeOf("number")).toBe(460);
+
+    await edge.release();
+    expect(from("start", cell("number"))).toBe(0);
+    expect(held()).toEqual(["number"]);
+  });
+
+  it("brings back what its room was taken from once it is let go of, never while it is dragged", async () => {
+    render(table(PHONE, {
+      ...wide,
+      enableRowSelection: true,
+      renderDetailPanel: () => null
+    }), { wrapper });
+    await scrolledTo(300);
+    expect(held()).toEqual(["number"]);
+
+    const edge = pressEdge("number");
+
+    await edge.carry(-100);
+    expect(held()).toEqual(["number"]);
+    expect(edgeOf("number")).toBe(100);
+
+    await edge.release();
+    expect(held()).toEqual(["ledger:select", "ledger:expander", "number"]);
+  });
+
+  it("is fitted no further than that by a double click", async () => {
+    const long = [{ ...resizable[0]!, accessorFn: () => "a name far longer than its column ".repeat(8) }, ...resizable.slice(1)];
+
+    render(table(600, { ...wide, columns: long as Array<ColumnDef<Order, any>> }), { wrapper });
+    await frames(3);
+
+    head("number").querySelector("[data-ledger-resizer]")!.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    await frames(3);
+    expect(edgeOf("number")).toBe(480);
+    expect(held()).toEqual(["number"]);
+  });
+
+  it("goes as far as anyone asks who says it in a number, and the column is released", async () => {
+    const { rerender } = render(table(600, wide), { wrapper });
+    await expect.poll(held).toEqual(["number"]);
+
+    rerender(table(600, { ...wide, columnSizing: { number: 500 } }));
+    await expect.poll(held).toEqual([]);
+  });
+});
+
+describe("a table read from right to left", () => {
+  it("holds its columns at the other edges", async () => {
+    document.documentElement.dir = "rtl";
+
+    try {
+      render(<DirectionProvider initialDirection="rtl">{table(PHONE)}</DirectionProvider>, { wrapper });
+      await scrolledTo(-300);
+
+      expect(held()).toEqual(["number", "acts"]);
+      expect(from("end", cell("number"))).toBe(0);
+      expect(from("start", cell("acts"))).toBe(0);
+    } finally {
+      document.documentElement.dir = "ltr";
     }
   });
 });
@@ -231,5 +443,32 @@ describe("a header over several columns", () => {
     expect(from("start", head("order"))).toBe(0);
     expect(from("start", cell("number"))).toBe(0);
     expect(Math.round(head("order").getBoundingClientRect().width)).toBe(310);
+  });
+
+  it("is parted where only some of them are held, so that each stands under its own", async () => {
+    render(
+      table(PHONE, {
+        columns: grouped,
+        columnPinning: { start: ["number", "supplier"], end: [] },
+        enableRowSelection: false,
+        renderDetailPanel: undefined
+      }),
+      { wrapper }
+    );
+    await frames(3);
+
+    expect(held()).toEqual(["number"]);
+    await scrolledTo(300);
+
+    const over = (columnId: string) => {
+      const box = head(columnId).getBoundingClientRect();
+      const group = head("order").closest("tr")!.getBoundingClientRect();
+
+      return document.elementFromPoint(box.left + box.width / 2, group.top + group.height / 2)?.textContent;
+    };
+
+    expect(over("number")).toBe("Order");
+    expect(over("due")).toBe("Dates");
+    expect(Math.round(head("order").getBoundingClientRect().width)).toBe(160);
   });
 });

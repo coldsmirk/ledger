@@ -76,9 +76,7 @@ export function HeaderRegion({
       <RegionTableElement table={regionTable}>
         <TableHeader
           columnSizing={table.state.columnSizing}
-          columnWidths={geometry.widths.byId}
-          columnWindow={geometry.columnWindow}
-          filler={geometry.filler}
+          geometry={geometry}
           scrollViewportRef={bodyViewportRef}
           table={table}
         />

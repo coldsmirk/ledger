@@ -23,6 +23,7 @@ import { isDev, warnOnce } from "./env";
 import { ledgerFilterFns } from "./filter-fns";
 import { buildLedgerFeatures } from "./ledger-features";
 import { usePersistWriter } from "./persist";
+import { createReleasedColumns } from "./released-columns";
 import { resetTargets, useTableSlices } from "./table-slices";
 import { nextSorting } from "./toggle-fns";
 import { useCellEditing } from "./use-cell-editing";
@@ -431,12 +432,34 @@ function useSortingController(setSorting: TableSlices["setSorting"]): LedgerSort
 }
 
 interface LedgerParts<TData extends RowData> {
+  activeRow: LedgerMeta<TData>["activeRow"];
   columns: LedgerMeta<TData>["columns"];
   sorting: LedgerSortingController;
   editing: LedgerEditingController;
   selection: LedgerSelectionController;
   expansion: LedgerExpansionController;
   rowOrdering: LedgerMeta<TData>["rowOrdering"];
+  releasedColumns: LedgerMeta<TData>["releasedColumns"];
+}
+
+/**
+ * The keyboard-reachable current row (docs/rows.md#active-row), as the render layer reads it.
+ */
+function useActiveRow<TData extends RowData>(
+  { enableActiveRow }: DataTableSettings<TData>,
+  { activeRowId, setActiveRowId }: TableSlices
+): LedgerMeta<TData>["activeRow"] {
+  return useMemo(
+    () => {
+      return {
+        enabled: enableActiveRow !== false,
+        id: activeRowId,
+        set: setActiveRowId,
+        canActivate: typeof enableActiveRow === "function" ? enableActiveRow : everyRow
+      };
+    },
+    [enableActiveRow, activeRowId, setActiveRowId]
+  );
 }
 
 /**
@@ -444,14 +467,16 @@ interface LedgerParts<TData extends RowData> {
  */
 function useLedgerMeta<TData extends RowData>(
   settings: DataTableSettings<TData>,
-  slices: TableSlices,
+  { filtering }: TableSlices,
   {
+    activeRow,
     columns,
     sorting,
     editing,
     selection,
     expansion,
-    rowOrdering
+    rowOrdering,
+    releasedColumns
   }: LedgerParts<TData>
 ): LedgerInternalMeta<TData> {
   const {
@@ -465,16 +490,10 @@ function useLedgerMeta<TData extends RowData>(
     getRowLoading,
     getRowTreeMeta,
     getRowLabel,
-    enableActiveRow,
     enableColumnOrdering,
     enableColumnResizing,
     enablePagination
   } = settings;
-  const {
-    filtering,
-    activeRowId,
-    setActiveRowId
-  } = slices;
   const selectAllScope: "page" | "all"
     = enablePagination || settings.paginationMode === "server" ? "page" : "all";
 
@@ -487,6 +506,7 @@ function useLedgerMeta<TData extends RowData>(
         expansion,
         editing,
         filtering,
+        releasedColumns,
         editTrigger,
         enableEditing,
         onEditCommit,
@@ -500,12 +520,7 @@ function useLedgerMeta<TData extends RowData>(
         },
         selectAllScope,
         getRowLabel,
-        activeRow: {
-          enabled: enableActiveRow !== false,
-          id: activeRowId,
-          set: setActiveRowId,
-          canActivate: typeof enableActiveRow === "function" ? enableActiveRow : everyRow
-        },
+        activeRow,
         enableColumnOrdering,
         enableColumnResizing,
         enablePagination,
@@ -519,6 +534,7 @@ function useLedgerMeta<TData extends RowData>(
       expansion,
       editing,
       filtering,
+      releasedColumns,
       editTrigger,
       enableEditing,
       onEditCommit,
@@ -530,9 +546,7 @@ function useLedgerMeta<TData extends RowData>(
       getRowTreeMeta,
       selectAllScope,
       getRowLabel,
-      enableActiveRow,
-      activeRowId,
-      setActiveRowId,
+      activeRow,
       enableColumnOrdering,
       enableColumnResizing,
       enablePagination,
@@ -723,13 +737,17 @@ export function useDataTable<TData extends RowData>(options: UseDataTableOptions
   const sorting = useSortingController(slices.setSorting);
   const rowOrdering = useRowOrdering(settings, slices);
   const injected = useInjectedColumns(settings, rowOrdering.enabled, slices);
+  const [releasedColumns] = useState(createReleasedColumns);
+  const activeRow = useActiveRow(settings, slices);
   const ledger = useLedgerMeta(settings, slices, {
+    activeRow,
     columns: injected.columns,
     sorting,
     editing,
     selection,
     expansion,
-    rowOrdering
+    rowOrdering,
+    releasedColumns
   });
 
   warnMissingRowId(settings);

@@ -83,6 +83,12 @@ export interface DataTableLabels {
    */
   pinnedStart: string;
   pinnedEnd: string;
+  /**
+   * Said beneath a pinned zone's columns of those the table has no room to hold now, each as its row
+   * names it (docs/pinning.md#room-for-what-scrolls): that they scroll with the rest, and are held again by
+   * themselves.
+   */
+  releasedColumns: (columns: string[]) => string;
   groupByColumn: string;
   ungroupColumn: string;
   columnWidth: string;
@@ -243,6 +249,7 @@ export const defaultLabels: Required<DataTableLabels> = {
   unpin: "Unpin",
   pinnedStart: "Pinned start",
   pinnedEnd: "Pinned end",
+  releasedColumns: columns => `${columns.join(", ")} ${columns.length === 1 ? "scrolls" : "scroll"} until the table is wide enough`,
   groupByColumn: "Group by this column",
   ungroupColumn: "Ungroup",
   columnWidth: "Width",

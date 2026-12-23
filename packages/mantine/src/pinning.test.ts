@@ -1,12 +1,12 @@
 /**
- * Which pinned columns are held at their edge in the room there is, and where their cells stick
- * (docs/pinning.md#room-for-what-scrolls).
+ * Which pinned columns are held at their edge in the room there is, what they come to there, and where
+ * their cells stick (docs/pinning.md#room-for-what-scrolls).
  */
 import type { PinnedRoom } from "./pinning";
 
 import { describe, expect, it } from "vitest";
 
-import { heldColumns, heldPlace } from "./pinning";
+import { heldColumns, heldPlace, heldRuns, heldWidths, releasedColumns } from "./pinning";
 
 const WIDTHS: Record<string, number> = {
   "ledger:select": 44,
@@ -16,83 +16,174 @@ const WIDTHS: Record<string, number> = {
   state: 90,
   acts: 56,
   title: 300,
-  place: 240
+  place: 240,
+  mark: 40,
+  day: 60,
+  note: 360,
+  ordinary: 150
 };
 
-function heldIn(viewportWidth: number, pinned: Pick<PinnedRoom, "start" | "end">, scrollingWidth = 900) {
-  return heldColumns({
-    ...pinned,
-    viewportWidth,
-    scrollingWidth,
-    widthOf: id => WIDTHS[id] ?? 0
-  });
-}
-
 const OWN = ["ledger:select", "ledger:expander"];
+
+const ORDINARY = Array.from({ length: 6 }, () => "ordinary");
+
+/**
+ * A table `viewportWidth` wide whose columns beside `zones`' are six of an ordinary width.
+ */
+function room(viewportWidth: number, zones: Partial<PinnedRoom>): PinnedRoom {
+  return {
+    start: [],
+    center: ORDINARY,
+    end: [],
+    scrollingMinWidth: 120,
+    ...zones,
+    viewportWidth,
+    widthOf: id => WIDTHS[id] ?? 0
+  };
+}
 
 describe("heldColumns", () => {
   it.each([
     {
       what: "all of them where there is room",
       width: 1200,
-      pinned: { start: [...OWN, "name"], end: ["acts"] },
+      zones: { start: [...OWN, "name"], end: ["acts"] },
       held: { start: [...OWN, "name"], end: ["acts"] }
     },
     {
       what: "all of them before the table is measured",
       width: 0,
-      pinned: { start: [...OWN, "name"], end: ["acts"] },
+      zones: { start: [...OWN, "name"], end: ["acts"] },
       held: { start: [...OWN, "name"], end: ["acts"] }
     },
     {
-      what: "what names the row before ledger's own, which let go together",
+      what: "what names the row before ledger's own, which are released together",
       width: 366,
-      pinned: { start: [...OWN, "name"], end: ["acts"] },
+      zones: { start: [...OWN, "name"], end: ["acts"] },
       held: { start: ["name"], end: ["acts"] }
     },
     {
-      what: "a first column that leaves less than any other may, and nothing beside it",
+      what: "a wide first column alone, with room for a date beside it",
       width: 366,
-      pinned: { start: [...OWN, "place"], end: ["acts"] },
+      zones: { start: [...OWN, "place"], end: ["acts"] },
       held: { start: ["place"], end: [] }
     },
     {
       what: "ledger's own where nothing else is pinned beside them",
       width: 366,
-      pinned: { start: OWN, end: ["acts"] },
+      zones: { start: OWN, end: ["acts"] },
       held: { start: OWN, end: ["acts"] }
     },
     {
       what: "each side from its edge inward, the start before the end",
       width: 420,
-      pinned: { start: ["name", "code"], end: ["state", "acts"] },
+      zones: { start: ["name", "code"], end: ["state", "acts"] },
       held: { start: ["name", "code"], end: [] }
     },
     {
       what: "what still fits past one that does not",
       width: 366,
-      pinned: { start: [...OWN, "title"], end: ["acts"] },
+      zones: { start: [...OWN, "title"], end: ["acts"] },
       held: { start: OWN, end: ["acts"] }
     },
     {
       what: "nothing where the table is narrower than that",
       width: 150,
-      pinned: { start: [...OWN, "name"], end: ["acts"] },
+      zones: { start: [...OWN, "name"], end: ["acts"] },
       held: { start: [], end: [] }
+    },
+    {
+      what: "both edges where narrow columns scroll whole between them",
+      width: 256,
+      zones: {
+        start: ["name"],
+        center: ["mark"],
+        end: ["acts"]
+      },
+      held: { start: ["name"], end: ["acts"] }
+    },
+    {
+      what: "one edge where they would not",
+      width: 255,
+      zones: {
+        start: ["name"],
+        center: ["mark"],
+        end: ["acts"]
+      },
+      held: { start: ["name"], end: [] }
+    },
+    {
+      what: "a column that leaves less than is asked, and as much as the widest of many narrow ones",
+      width: 300,
+      zones: { start: ["place"], center: Array.from({ length: 40 }, () => "day") },
+      held: { start: ["place"], end: [] }
+    },
+    {
+      what: "none that leaves a pinned one released beside it too little to be read through",
+      width: 250,
+      zones: { start: ["name", "place"], center: ["mark"] },
+      held: { start: [], end: [] }
+    },
+    {
+      what: "no more than one of two where every column is pinned",
+      width: 366,
+      zones: { start: ["note", "name"], center: [] },
+      held: { start: ["name"], end: [] }
     }
   ])("holds $what", ({
     width,
-    pinned,
+    zones,
     held
   }) => {
-    expect(heldIn(width, pinned)).toEqual(held);
+    expect(heldColumns(room(width, zones))).toEqual(held);
   });
 
-  it("leaves what scrolls no more than it takes", () => {
-    const pinned = { start: ["name"], end: ["acts"] };
+  it.each([
+    { scrollingMinWidth: 0, held: ["place", "code"] },
+    { scrollingMinWidth: 60, held: ["place"] },
+    { scrollingMinWidth: 200, held: ["code"] },
+    { scrollingMinWidth: Infinity, held: ["code"] }
+  ])("leaves the $scrollingMinWidth px the host asks, and no more than the widest column takes", ({ scrollingMinWidth, held }) => {
+    expect(heldColumns(room(341, { start: ["place", "code"], scrollingMinWidth })).start).toEqual(held);
+  });
+});
 
-    expect(heldIn(256, pinned, 40)).toEqual({ start: ["name"], end: ["acts"] });
-    expect(heldIn(255, pinned, 40)).toEqual({ start: ["name"], end: [] });
+describe("heldWidths", () => {
+  it("measures what is held and what scrolls past it before it stands at its edge", () => {
+    const narrow = room(366, { start: [...OWN, "name"], end: ["state", "acts"] });
+
+    expect(heldWidths(narrow, { start: ["name"], end: ["state"] })).toEqual({
+      start: 160,
+      end: 90,
+      releasedStart: 98,
+      reach: { start: 98, end: 56 },
+      spare: 0
+    });
+  });
+
+  it("gives a held column what the scrolling ones can spare, so that one made so much wider stays held", () => {
+    const zones = { start: ["name"], end: ["acts"] };
+    const { spare } = heldWidths(room(500, zones), zones);
+
+    const widened = (by: number): PinnedRoom => {
+      return { ...room(500, zones), widthOf: id => (WIDTHS[id] ?? 0) + (id === "name" ? by : 0) };
+    };
+
+    expect(spare).toBe(500 - 160 - 56 - 120);
+    expect(heldColumns(widened(spare))).toEqual(zones);
+    expect(heldColumns(widened(spare + 1))).not.toEqual(zones);
+  });
+
+  it("holds no column to the room of a table that has not been measured", () => {
+    expect(heldWidths(room(0, { start: ["name"] }), { start: ["name"], end: [] }).spare).toBe(Infinity);
+  });
+});
+
+describe("releasedColumns", () => {
+  it("names what a host pinned and the table does not hold, never ledger's own", () => {
+    const zones = room(366, { start: [...OWN, "name", "code"], end: ["state", "acts"] });
+
+    expect(releasedColumns(zones, { start: ["name"], end: ["acts"] })).toEqual(["code", "state"]);
   });
 });
 
@@ -110,12 +201,34 @@ describe("heldPlace", () => {
     });
   });
 
-  it("sticks a header over several by the outermost of them, and one over any let go nowhere", () => {
+  it("sticks a header over several by the outermost of them, and one over any released nowhere", () => {
     expect(heldPlace(["name", "code"], held)).toEqual({
       attributes: { "data-pinned": "start", "data-pinned-edge": "start" },
       style: { insetInlineStart: "var(--ledger-col-start-name)" }
     });
     expect(heldPlace(["code", "amount"], held)).toBeUndefined();
     expect(heldPlace(["amount"], held)).toBeUndefined();
+  });
+});
+
+describe("heldRuns", () => {
+  it.each([
+    {
+      what: "one run of columns held alike",
+      leaves: ["name", "code"],
+      runs: [["name", "code"]]
+    },
+    {
+      what: "one of columns that scroll",
+      leaves: ["amount", "day"],
+      runs: [["amount", "day"]]
+    },
+    {
+      what: "a run on each side of what is held",
+      leaves: ["mark", "name", "code", "day", "note"],
+      runs: [["mark"], ["name", "code"], ["day", "note"]]
+    }
+  ])("makes $what", ({ leaves, runs }) => {
+    expect(heldRuns(leaves, { start: ["name", "code"], end: [] })).toEqual(runs);
   });
 });

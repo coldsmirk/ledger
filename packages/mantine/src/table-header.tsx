@@ -1,10 +1,11 @@
 import type { ColumnSizingState, RowData, SortDirection } from "@tanstack/react-table";
 import type { MouseEvent, ReactNode, RefObject } from "react";
 
+import type { HeaderCellPlace } from "./header-cells";
 import type { SortToggleSpec } from "./toggle-fns";
 import type { Column, Header, TableInstance } from "./types";
-import type { ResizerSpec } from "./use-column-resize";
-import type { ColumnWindowView } from "./use-column-window";
+import type { ColumnGeometry } from "./use-column-geometry";
+import type { ColumnResize, ResizerSpec } from "./use-column-resize";
 
 /**
  * The header: sortable labels (full-area button, shift for multi-sort, order badges), the
@@ -21,38 +22,28 @@ import { autosizeColumn } from "./column-autosize";
 import { useDataTableContext } from "./context";
 import { mergeElementProps, resolveElementProps } from "./element-props";
 import { FilterPopover } from "./filter-popover";
+import { headerRowCells } from "./header-cells";
 import { ledgerCommands } from "./ledger-commands";
-import { heldHeaderPlace } from "./pinning";
 import { SIZES } from "./size";
 import { syncTruncationTitle } from "./truncate";
 import { useColumnReorder } from "./use-column-reorder";
-import { useColumnResize } from "./use-column-resize";
-import { headerInEndZone, windowHeaderCells, withFillerCell } from "./use-column-window";
 
 /**
- * `columnWidths` and `columnSizing` arrive as props, not through the context or the table: a drag
- * departs from the edge the user grabbed and restores what that render had, and both belong to
- * the render that drew the handle. Reaching for either at event time reaches the shared core,
- * which carries whatever render pass ran last — a discarded one included
+ * `geometry` and `columnSizing` arrive as props, not through the context or the table: a drag departs
+ * from the edge the user grabbed, stops where that render had room for it and restores what that render
+ * had, and all of it belongs to the render that drew the handle. Reaching for any of it at event time
+ * reaches the shared core, which carries whatever render pass ran last — a discarded one included
  * (docs/architecture.md).
  */
 export function TableHeader<TData extends RowData>({
   table,
-  columnWidths,
+  geometry,
   columnSizing,
-  columnWindow,
-  filler,
   scrollViewportRef
 }: {
   table: TableInstance<TData>;
-  columnWidths: Record<string, number>;
+  geometry: ColumnGeometry<TData>;
   columnSizing: ColumnSizingState;
-  columnWindow: ColumnWindowView | null;
-  /**
-   * The columns stop short of the viewport, and each row carries the filler's cell
-   * (docs/sizing.md#the-filler).
-   */
-  filler: boolean;
   /**
    * The body's scroll viewport, which a column drag along the center zone scrolls near its edges.
    */
@@ -70,22 +61,15 @@ export function TableHeader<TData extends RowData>({
     announce: announceReorder,
     scrollViewportRef
   });
-  const resize = useColumnResize(table.setColumnSizing);
 
-  const renderCell = (
-    header: Header<TData, unknown>,
-    colSpan: number | undefined,
-    ariaColIndex: number | undefined
-  ) => (
+  const renderCell = (header: Header<TData, unknown>, { key, ...place }: HeaderCellPlace) => (
     <HeaderCell
-      key={header.id}
-      ariaColIndex={ariaColIndex}
-      colSpan={colSpan}
+      key={key}
       columnSizing={columnSizing}
-      columnWidths={columnWidths}
+      geometry={geometry}
       header={header}
+      place={place}
       reorder={reorder}
-      resize={resize}
       table={table}
     />
   );
@@ -101,14 +85,7 @@ export function TableHeader<TData extends RowData>({
             ...getStyles("headerRow")
           })}
         >
-          {withFillerCell(
-            columnWindow === null
-              ? headerGroup.headers.map(header => { return { node: renderCell(header, undefined, undefined), endZone: headerInEndZone(header) }; })
-              : windowHeaderCells(headerGroup.headers, columnWindow).map(cell => cell.kind === "spacer"
-                  ? { node: <th key={`ledger:spacer-${cell.edge}`} aria-hidden data-ledger-spacer />, endZone: false }
-                  : { node: renderCell(cell.header, cell.colSpan, cell.ariaColIndex), endZone: headerInEndZone(cell.header) }),
-            filler ? "th" : null
-          )}
+          {headerRowCells("th", headerGroup.headers, geometry, renderCell)}
         </MantineTable.Tr>
       ))}
     </MantineTable.Thead>
@@ -119,15 +96,9 @@ interface HeaderCellProps<TData extends RowData> {
   header: Header<TData, unknown>;
   table: TableInstance<TData>;
   reorder: ReturnType<typeof useColumnReorder>;
-  resize: ReturnType<typeof useColumnResize>;
-  columnWidths: Record<string, number>;
+  geometry: ColumnGeometry<TData>;
   columnSizing: ColumnSizingState;
-  /**
-   * Both set only under a column window: the clamp rule's colSpan (use-column-window.ts)
-   * replaces `header.colSpan`, and the 1-based position covers windowed-out columns too.
-   */
-  colSpan: number | undefined;
-  ariaColIndex: number | undefined;
+  place: Omit<HeaderCellPlace, "key">;
 }
 
 /**
@@ -142,20 +113,42 @@ function canResizeColumn<TData extends RowData>(table: TableInstance<TData>, col
     && column.columns.length === 0;
 }
 
+/**
+ * What a drag of a column's edge, or a fit of it, decides with, as this render has it. A held column is
+ * made no wider than leaves what scrolls its room: past that it would be released, and slip from under the
+ * pointer that drags it.
+ */
+function resizerSpec<TData extends RowData>(
+  column: Column<TData, unknown>,
+  isHeld: boolean,
+  { widths, heldWidths }: ColumnGeometry<TData>,
+  columnSizing: ColumnSizingState
+): ResizerSpec {
+  const { id, columnDef } = column;
+  const width = widths.byId[id] ?? column.getSize();
+
+  return {
+    columnId: id,
+    width,
+    minSize: columnDef.minSize ?? 20,
+    maxSize: Math.min(columnDef.maxSize ?? Number.MAX_SAFE_INTEGER, isHeld ? width + heldWidths.spare : Infinity),
+    sizingEntry: columnSizing[id]
+  };
+}
+
 function HeaderCell<TData extends RowData>({
   header,
   table,
   reorder,
-  resize,
-  columnWidths,
+  geometry,
   columnSizing,
-  colSpan,
-  ariaColIndex
+  place
 }: HeaderCellProps<TData>) {
-  const { getStyles, held } = useDataTableContext();
+  const { getStyles } = useDataTableContext();
   const { column } = header;
   const { meta } = column.columnDef;
-  const heldAt = heldHeaderPlace(header, held);
+  const { resize } = geometry;
+  const { heldAt } = place;
   const internal = isInternalColumn(column.id);
 
   const canSort = column.getCanSort();
@@ -172,9 +165,9 @@ function HeaderCell<TData extends RowData>({
   return (
     <MantineTable.Th
       {...mergeElementProps(resolveElementProps(meta?.headerCellProps, header), {
-        "aria-colindex": ariaColIndex,
+        "aria-colindex": place.ariaColIndex,
         "aria-sort": canSort ? ariaSort : undefined,
-        colSpan: colSpan ?? header.colSpan,
+        colSpan: place.colSpan,
         "data-align": internal ? "center" : meta?.align,
         "data-dragging": dragged || undefined,
         "data-drop-side": dropSide ?? undefined,
@@ -216,14 +209,8 @@ function HeaderCell<TData extends RowData>({
                     column={column}
                     resize={resize}
                     resizing={resizing}
+                    spec={resizerSpec(column, heldAt !== undefined, geometry, columnSizing)}
                     table={table}
-                    spec={{
-                      columnId: column.id,
-                      width: columnWidths[column.id] ?? column.getSize(),
-                      minSize: column.columnDef.minSize ?? 20,
-                      maxSize: column.columnDef.maxSize ?? Number.MAX_SAFE_INTEGER,
-                      sizingEntry: columnSizing[column.id]
-                    }}
                   />
                 )}
               </>
@@ -303,7 +290,7 @@ function SortButton<TData extends RowData>({
 interface ColumnResizerProps<TData extends RowData> {
   column: Column<TData, unknown>;
   table: TableInstance<TData>;
-  resize: ReturnType<typeof useColumnResize>;
+  resize: ColumnResize;
   resizing: boolean;
   /**
    * Everything a drag or a fit decides with, read in the render that draws the handle — the

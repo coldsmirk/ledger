@@ -109,8 +109,8 @@ describe("measureColumnWindow", () => {
     })).toEqual({ end: 6, start: 4 });
   });
 
-  it("counts from the center's start where columns pinned ahead of it have let go", () => {
-    // 98px let go scroll by first: at 100 the center has moved by 2 alone, and shows its first two.
+  it("counts from the center's start where columns pinned ahead of it are released", () => {
+    // 98px released scroll by first: at 100 the center has moved by 2 alone, and shows its first two.
     expect(measureColumnWindow({
       clientWidth: 250,
       offsets: OFFSETS,

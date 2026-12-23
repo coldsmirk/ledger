@@ -18,8 +18,8 @@ import type { Column, TableInstance } from "./types";
  * (`.Search` / `.Pagination` / `.SelectionBar`) is bare content the page places, too.
  *
  * Presentation contract (docs/columns.md): at rest a row is identity — checkbox and name — plus
- * dimmed marks only where the layout deviates from default (captions over pinned zones, an
- * overridden width, a grouped column, a dimmed hidden name). The machinery — drag handle, width
+ * dimmed marks only where the layout deviates from default (captions over pinned zones and what one of
+ * them has no room to hold, an overridden width, a grouped column, a dimmed hidden name). The machinery — drag handle, width
  * field, pin segment, group toggle — surfaces on the hovered or keyboard-focused row and stays
  * inline where hover does not exist. The reveal is stylesheet-only: every control is always in
  * the DOM and the accessibility tree.
@@ -50,6 +50,7 @@ import { DragInstructions, DragLiveRegion } from "./drag-announcer";
 import { SORTABLE_TRANSITION } from "./drag-preset";
 import { resolveIcons } from "./icons";
 import { resolveLabels } from "./labels";
+import { useReleasedColumns } from "./released-columns";
 import { DEFAULT_SIZE, MIN_TARGET_SIZE, SIZES } from "./size";
 
 export interface DataTableColumnsPanelProps<TData extends RowData> {
@@ -225,6 +226,27 @@ export function DataTableColumnsPanel<TData extends RowData>(props: DataTableCol
   );
 }
 
+interface ReleasedNoteProps<TData extends RowData> {
+  columns: Array<Column<TData, unknown>>;
+  table: TableInstance<TData>;
+  labels: Required<DataTableLabels>;
+}
+
+/**
+ * What a pinned zone says of the columns in it that the table has no room to hold: they stand among the
+ * pinned ones, and scroll all the same.
+ */
+function ReleasedNote<TData extends RowData>({
+  columns,
+  table,
+  labels
+}: ReleasedNoteProps<TData>) {
+  const released = useReleasedColumns(table);
+  const names = columns.filter(({ id }) => released.includes(id)).map(column => columnHeaderText(column));
+
+  return names.length > 0 && <div className="ledger-columns-panel-zone-note">{labels.releasedColumns(names)}</div>;
+}
+
 interface ColumnsPanelContentProps<TData extends RowData> {
   table: TableInstance<TData>;
   labels: Required<DataTableLabels>;
@@ -345,6 +367,7 @@ function ColumnsPanelContent<TData extends RowData>({
               <div key={zone.id} className="ledger-columns-panel-zone" data-pinned={zone.id !== "center" || undefined}>
                 {zone.id !== "center" && <ZoneCaption icons={icons} labels={labels} zone={zone.id} />}
                 {renderZoneItems(zone, orderable ? drag.instructionsId : null, table, labels, icons)}
+                {zone.id !== "center" && <ReleasedNote columns={zone.columns} labels={labels} table={table} />}
               </div>
             ))}
 

@@ -132,6 +132,13 @@ export interface DataTableBaseProps<TData extends RowData>
   /* Layout */
   tableMinWidth?: number | string;
   /**
+   * The least width, in pixels, that what scrolls keeps beside the pinned columns
+   * (docs/pinning.md#room-for-what-scrolls), `120` by default: enough for the widest of the scrolling
+   * columns, or for this much of one wider. The pinned columns that would leave less are released, and
+   * scroll with the rest until the table is wide enough. `0` holds as many as fit.
+   */
+  scrollingMinWidth?: number;
+  /**
    * The axes the body scrolls on, by its one `ScrollArea`
    * ([sizing.md](../docs/sizing.md#horizontal-only-scrolling)): `"xy"` (default) fills the container, under
    * a fixed header; `"x"` grows the table to its rows' full height and scrolls sideways alone,
@@ -207,6 +214,14 @@ export interface DataTableBaseProps<TData extends RowData>
   withColumnHeaders?: boolean;
   withPaginationBar?: boolean;
   pageSizeOptions?: number[];
+
+  /* Column interaction */
+  /**
+   * The pinned columns the table has no room to hold are others: `columnIds` names them, in display
+   * order, none once all are held again ([pinning.md](../docs/pinning.md#room-for-what-scrolls)).
+   * `columnPinning` is as it was, so `onColumnPinningChange` says nothing of it.
+   */
+  onReleasedColumnsChange?: (columnIds: string[]) => void;
 
   /* Row interaction */
   /**

@@ -2,22 +2,24 @@ import type { MantineSize, MantineSpacing } from "@mantine/core";
 import type { RowData } from "@tanstack/react-table";
 import type { ReactNode } from "react";
 
-import type { HeldColumns } from "./pinning";
+import type { ColumnZones, HeldColumns, HeldWidths, PinnedRoom } from "./pinning";
 import type { Column, TableInstance } from "./types";
+import type { ColumnResize } from "./use-column-resize";
 import type { MeasuredColumnWidths } from "./use-column-widths";
-import type { ColumnWindowView } from "./use-column-window";
+import type { ColumnWindowInput, ColumnWindowView } from "./use-column-window";
 
 /**
  * The column geometry of one render (docs/sizing.md): the columns in display order, the width
- * engine's exact pixels for them, the window of them a virtualized center draws, and the CSS
- * variables and cols those pixels are written as — a resize updates variables, never re-renders
- * rows.
+ * engine's exact pixels for them and the drag that changes one, the window of them a virtualized
+ * center draws, and the CSS variables and cols those pixels are written as — a resize updates
+ * variables, never re-renders rows.
  */
-import { useLayoutEffect, useMemo } from "react";
+import { useLayoutEffect, useMemo, useState } from "react";
 
-import { heldColumns } from "./pinning";
+import { heldColumns, heldWidths, releasedColumns } from "./pinning";
 import { SIZES } from "./size";
 import { useAutosizeWidths } from "./use-autosize-widths";
+import { useColumnResize } from "./use-column-resize";
 import { useColumnWidths } from "./use-column-widths";
 import { DEFAULT_COLUMN_OVERSCAN, useColumnWindow } from "./use-column-window";
 import { columnAfterVar, columnStartVar, columnWidthVar } from "./utils";
@@ -30,6 +32,7 @@ export interface ColumnGeometryInput {
   main: HTMLDivElement | null;
   viewport: HTMLDivElement | null;
   tableMinWidth: number | string | undefined;
+  scrollingMinWidth: number;
   minSizeFromHeader: boolean | number;
   columnGrow: boolean | undefined;
   horizontalSpacing: MantineSpacing | undefined;
@@ -52,7 +55,15 @@ export interface ColumnGeometry<TData extends RowData> {
    */
   held: HeldColumns;
   heldWidths: HeldWidths;
+  /**
+   * The pinned columns there is no room to hold, of one identity until others are.
+   */
+  released: readonly string[];
   widths: MeasuredColumnWidths;
+  /**
+   * The drag of a column's edge.
+   */
+  resize: ColumnResize;
   /**
    * The center's column window, while columns are virtualized.
    */
@@ -116,77 +127,61 @@ function useDisplayColumns<TData extends RowData>(table: TableInstance<TData>): 
 }
 
 /**
- * What the pinned columns come to in a table of this width.
+ * The columns by their zones, in the room the table has for them.
  */
-export interface HeldWidths {
-  /**
-   * What the held columns cover at each edge of the viewport.
-   */
-  start: number;
-  end: number;
-  /**
-   * The columns pinned at the start and let go, which scroll by ahead of the center.
-   */
-  releasedStart: number;
-  /**
-   * How far from each end of its content the table is scrolled before the held block there stands at
-   * its edge, any column let go beside it gone by.
-   */
-  reach: { start: number; end: number };
-}
+function usePinnedRoom<TData extends RowData>(
+  {
+    columns,
+    pinnedStartCount,
+    pinnedEndCount
+  }: DisplayColumns<TData>,
+  { byId, viewportWidth }: MeasuredColumnWidths,
+  scrollingMinWidth: number
+): PinnedRoom {
+  const zones = useMemo<ColumnZones>(
+    () => {
+      const ids = columns.map(column => column.id);
+      const centerEnd = ids.length - pinnedEndCount;
 
-function totalWidth<TData extends RowData>(columns: Array<Column<TData, unknown>>, byId: Record<string, number>): number {
-  return columns.reduce((sum, { id }) => sum + (byId[id] ?? 0), 0);
+      return {
+        start: ids.slice(0, pinnedStartCount),
+        center: ids.slice(pinnedStartCount, centerEnd),
+        end: ids.slice(centerEnd)
+      };
+    },
+    [columns, pinnedStartCount, pinnedEndCount]
+  );
+
+  return useMemo(
+    () => {
+      return {
+        ...zones,
+        viewportWidth,
+        scrollingMinWidth,
+        widthOf: columnId => byId[columnId] ?? 0
+      };
+    },
+    [zones, byId, viewportWidth, scrollingMinWidth]
+  );
 }
 
 /**
- * The pinned columns held in the width there is (`pinning.ts`), stabilized by their ids so that the
- * rows hear of it only as others are.
+ * The pinned columns held in the room there is, of one identity until others are, so that the rows hear
+ * of it only then. While an edge is dragged they stay as they are: the edge goes where the pointer does,
+ * and a column that came back to its edge or left it would carry the one under the pointer away.
  */
-function useHeldColumns<TData extends RowData>(
-  {
-    columns,
-    pinnedStartCount,
-    pinnedEndCount
-  }: DisplayColumns<TData>,
-  { byId, viewportWidth }: MeasuredColumnWidths
-): HeldColumns {
-  const held = heldColumns({
-    start: columns.slice(0, pinnedStartCount).map(column => column.id),
-    end: columns.slice(columns.length - pinnedEndCount).map(column => column.id),
-    viewportWidth,
-    scrollingWidth: totalWidth(columns.slice(pinnedStartCount, columns.length - pinnedEndCount), byId),
-    widthOf: columnId => byId[columnId] ?? 0
-  });
+function useHeldColumns(room: PinnedRoom, isResizing: boolean): HeldColumns {
+  const [held, setHeld] = useState(() => heldColumns(room));
+  const next = isResizing ? held : heldColumns(room);
 
-  // eslint-disable-next-line @eslint-react/exhaustive-deps -- the signature encodes which columns are held
-  return useMemo(() => held, [JSON.stringify([held.start, held.end])]);
-}
+  if (JSON.stringify(next) === JSON.stringify(held)) {
+    return held;
+  }
 
-function heldWidths<TData extends RowData>(
-  {
-    columns,
-    pinnedStartCount,
-    pinnedEndCount
-  }: DisplayColumns<TData>,
-  byId: Record<string, number>,
-  held: HeldColumns
-): HeldWidths {
-  const atStart = columns.slice(0, pinnedStartCount);
-  const atEnd = columns.slice(columns.length - pinnedEndCount);
-  const startEdge = atStart.findIndex(({ id }) => id === held.start.at(-1));
-  const endEdge = atEnd.findIndex(({ id }) => id === held.end[0]);
-  const isReleased = ({ id }: { id: string }) => !held.start.includes(id) && !held.end.includes(id);
+  // Set as it renders, so that the next render works from this one, and no frame shows another.
+  setHeld(next);
 
-  return {
-    start: totalWidth(atStart.filter(column => !isReleased(column)), byId),
-    end: totalWidth(atEnd.filter(column => !isReleased(column)), byId),
-    releasedStart: totalWidth(atStart.filter(column => isReleased(column)), byId),
-    reach: {
-      start: totalWidth(atStart.slice(0, Math.max(0, startEdge)).filter(column => isReleased(column)), byId),
-      end: endEdge === -1 ? 0 : totalWidth(atEnd.slice(endEdge).filter(column => isReleased(column)), byId)
-    }
-  };
+  return next;
 }
 
 interface CenterWindow {
@@ -199,23 +194,15 @@ interface CenterWindow {
  * a virtualized table draws, and where every column stands in display order.
  */
 function useCenterWindow<TData extends RowData>(
-  display: DisplayColumns<TData>,
-  widths: Record<string, number>,
-  held: HeldWidths,
-  input: ColumnGeometryInput
-): CenterWindow {
-  const {
+  {
     columns,
     pinnedStartCount,
     pinnedEndCount
-  } = display;
-  const { virtualizedColumns } = input;
-  const centerColumnIds = useMemo(
-    () => columns
-      .slice(pinnedStartCount, columns.length - pinnedEndCount)
-      .map(column => column.id),
-    [columns, pinnedStartCount, pinnedEndCount]
-  );
+  }: DisplayColumns<TData>,
+  centerColumnIds: readonly string[],
+  { widths, held }: Pick<ColumnWindowInput, "widths" | "held">,
+  { virtualizedColumns, viewport }: ColumnGeometryInput
+): CenterWindow {
   const range = useColumnWindow({
     centerColumnIds,
     enabled: virtualizedColumns === true || typeof virtualizedColumns === "object",
@@ -223,7 +210,7 @@ function useCenterWindow<TData extends RowData>(
       ? virtualizedColumns.overscan
       : DEFAULT_COLUMN_OVERSCAN,
     held,
-    viewport: input.viewport,
+    viewport,
     widths
   });
   const displayIndexById = useMemo(
@@ -353,9 +340,12 @@ export function useColumnGeometry<TData extends RowData>(
     tableMinWidth: input.tableMinWidth,
     viewport: input.viewport
   });
-  const held = useHeldColumns(display, widths);
-  const covered = heldWidths(display, widths.byId, held);
-  const { columnWindow, displayIndexById } = useCenterWindow(display, widths.byId, covered, input);
+  const resize = useColumnResize(table.setColumnSizing);
+  const room = usePinnedRoom(display, widths, input.scrollingMinWidth);
+  const held = useHeldColumns(room, resize.resizingId !== null);
+  const covered = useMemo(() => heldWidths(room, held), [room, held]);
+  const released = useMemo(() => releasedColumns(room, held), [room, held]);
+  const { columnWindow, displayIndexById } = useCenterWindow(display, room.center, { widths: widths.byId, held: covered }, input);
   const firstDrawn = columnWindow?.start;
   const lastDrawn = columnWindow?.end;
 
@@ -371,7 +361,9 @@ export function useColumnGeometry<TData extends RowData>(
     ...display,
     held,
     heldWidths: covered,
+    released,
     widths,
+    resize,
     columnWindow,
     displayIndexById,
     variables,

@@ -42,6 +42,7 @@ export const zhCN: Required<DataTableLabels> = {
   unpin: "取消固定",
   pinnedStart: "左侧固定",
   pinnedEnd: "右侧固定",
+  releasedColumns: columns => `现在放不下“${columns.join("”“")}”，表格变宽后恢复固定`,
   groupByColumn: "按此列分组",
   ungroupColumn: "取消分组",
   columnWidth: "宽度",

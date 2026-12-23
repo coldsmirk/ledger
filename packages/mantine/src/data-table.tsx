@@ -43,7 +43,9 @@ import { resolveIcons } from "./icons";
 import { resolveLabels } from "./labels";
 import { ledgerCommands } from "./ledger-commands";
 import { DataTablePagination, DEFAULT_PAGE_SIZE_OPTIONS, PaginationBar } from "./pagination-bar";
+import { DEFAULT_SCROLLING_MIN_WIDTH } from "./pinning";
 import { partitionProps, rootElementProps, warnOfIdleOptions } from "./prop-partition";
+import { useReleasedReport } from "./released-columns";
 import { RowReorderScope } from "./row-reorder";
 import { DataTableSearch } from "./search";
 import { DataTableSelectionBar } from "./selection-bar";
@@ -71,6 +73,7 @@ const defaultProps = {
   size: DEFAULT_SIZE,
   tabularNums: false,
   scrollbars: "xy" as DataTableScrollbars,
+  scrollingMinWidth: DEFAULT_SCROLLING_MIN_WIDTH,
   columnMinSizeFromHeader: false,
   virtualizedRows: false,
   virtualizedColumns: false,
@@ -547,6 +550,7 @@ function DataTableCore<TData extends RowData>({
     main: body.main,
     viewport: body.viewport,
     tableMinWidth: presentation.tableMinWidth,
+    scrollingMinWidth: presentation.scrollingMinWidth ?? DEFAULT_SCROLLING_MIN_WIDTH,
     minSizeFromHeader: presentation.columnMinSizeFromHeader ?? false,
     columnGrow: presentation.columnGrow,
     horizontalSpacing: presentation.horizontalSpacing,
@@ -556,6 +560,9 @@ function DataTableCore<TData extends RowData>({
   const instanceId = useId();
   const ledger = table.options.meta?.ledger;
   const display = useDisplaySnapshot(table);
+
+  useReleasedReport(ledger?.releasedColumns, geometry.released, presentation.onReleasedColumnsChange);
+
   const rowNaming = useRowNaming(geometry.columns, ledger?.getRowLabel, labels);
   const scrolling = useBodyScrolling(table, presentation, body, geometry, display);
   const { displayRowCount } = display;
