@@ -134,7 +134,10 @@ function drawing(): Record<string, string> {
   for (const [index, element] of [root, ...root.querySelectorAll("*")].entries()) {
     for (const pseudoElement of PSEUDO_ELEMENTS) {
       const style = getComputedStyle(element, pseudoElement);
-      const painted = [...style].filter(property => !NOT_PAINTED.test(property));
+      // One with nothing in it is not drawn, and says as much by its `content`.
+      const painted = pseudoElement !== undefined && style.content === "none"
+        ? ["content"]
+        : [...style].filter(property => !NOT_PAINTED.test(property));
 
       for (const property of painted) {
         drawn[`${index} ${element.tagName}.${element.classList[0] ?? ""}${pseudoElement ?? ""} ${property}`] = style.getPropertyValue(property);
@@ -151,8 +154,19 @@ function differences(one: Record<string, string>, other: Record<string, string>)
     .map(key => `${key}: ${String(one[key])} → ${String(other[key])}`);
 }
 
+/**
+ * How long Mantine draws the thumb of a scrollbar it has not measured, and the least it draws of one it has.
+ */
+const SHORTEST_THUMB = 18;
+
+/**
+ * The pointer over the second row, once the bar that comes with it has been measured.
+ */
 async function hoverRow(): Promise<void> {
   await userEvent.hover(screen.getByText("article inner article 1"));
+  await expect
+    .poll(() => screen.getByTestId("inner").querySelector<HTMLElement>(":scope [data-orientation=\"horizontal\"] .mantine-ScrollArea-thumb")?.offsetWidth)
+    .toBeGreaterThan(SHORTEST_THUMB);
   await frames(3);
 }
 

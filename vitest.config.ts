@@ -38,6 +38,9 @@ export default defineConfig({
         test: {
           name: "browser",
           include: ["packages/*/src/**/*.browser.test.tsx"],
+          // Three engines at once share the machine, and what a test waits for comes when it gets to it.
+          testTimeout: 30_000,
+          expect: { poll: { timeout: 5000 } },
           browser: {
             enabled: true,
             headless: true,

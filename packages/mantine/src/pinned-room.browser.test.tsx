@@ -215,7 +215,7 @@ describe("a table too narrow for all that is pinned", () => {
     expect(root.dataset.scrolledStart).toBeUndefined();
 
     await scrolledTo(start + 20);
-    expect(root.dataset.scrolledStart).toBe("true");
+    await expect.poll(() => root.dataset.scrolledStart).toBe("true");
     expect(cell("number").dataset.pinnedEdge).toBe("start");
   });
 
