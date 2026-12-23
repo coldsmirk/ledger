@@ -57,7 +57,7 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `row-drag-ghost.ts` | The pointer drag's row ghost: the lifted row's DOM snapshot, moved by transform writes alone |
 | `search.tsx` / `pagination-bar.tsx` / `selection-bar.tsx` | Compound components |
 | `selection.tsx` / `expander.tsx` | Injected column cells (cell-level propagation fence, shift ranges, expand-all) |
-| `use-column-widths.ts` | The width engine: raw sizing specs → exact integer pixel widths (floors from the header and the typical content, content first where a grow column asks, then weighted grow and proportional fill, or equal parts under `columnStretch="equal"`) |
+| `use-column-widths.ts` | The width engine: raw sizing specs → exact integer pixel widths (floors from the header and the widest cell, content first where a grow column asks, then weighted grow and proportional fill, or equal parts under `columnStretch="equal"`) |
 | `use-column-window.ts` | Column virtualization: the center-zone window (binary search over the engine's prefix sums) and the tiling helpers every renderer shares |
 | `scroll-snapshot.ts` | Opaque plain-data scroll snapshots (`DataTableScrollSnapshot`), versioned shape guard (`isDataTableScrollSnapshot`), capture from viewport + virtualizer `takeSnapshot()`, and clamped mount-only restore resolution |
 | `use-column-resize.ts` | Pointer-based column resizing (1:1 from resolved widths, Escape restore, RTL-aware) |

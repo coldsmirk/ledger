@@ -14,7 +14,7 @@ import type { Column, Row } from "./types";
  * - **header widths** — `meta.minSizeFromHeader`, or the table's `columnMinSizeFromHeader`: each
  * such column's header measured whole, a floor under the column's width
  * (docs/sizing.md#a-header-held-whole). A column fitted by `autosize` holds its header already.
- * - **content floors** — `meta.minSizeFromContent`: what each such column's typical content needs,
+ * - **content floors** — `meta.minSizeFromContent`: what each such column's widest cell needs,
  * its cap at most, a floor under the column's width (docs/sizing.md#a-floor-from-the-content). A
  * column fitted by `autosize` holds its content already.
  * - **control widths** — the injected columns: the widest control each holds between its cells' own
@@ -72,8 +72,8 @@ export interface AutosizeWidths {
    */
   headerWidths: Readonly<Record<string, number>>;
   /**
-   * The floor each `meta.minSizeFromContent` column that has been measured takes from its typical
-   * content.
+   * The floor each `meta.minSizeFromContent` column that has been measured takes from its widest
+   * cell.
    */
   contentFloors: Readonly<Record<string, number>>;
   /**
@@ -140,7 +140,7 @@ interface WidthTarget extends AutosizeTarget {
    */
   holdsHeader: boolean;
   /**
-   * Its typical content is a floor under its width, this many pixels at most:
+   * Its widest cell is a floor under its width, this many pixels at most:
    * `meta.minSizeFromContent`. A fitted column holds its content already.
    */
   contentFloorCap: number | undefined;
@@ -243,7 +243,7 @@ function byUse(widths: MeasuredWidths, targets: readonly WidthTarget[]): Autosiz
     }
 
     if (content !== undefined && contentFloorCap !== undefined) {
-      contentFloors[columnId] = Math.min(content.typical, contentFloorCap);
+      contentFloors[columnId] = Math.min(content.widest, contentFloorCap);
     }
   }
 

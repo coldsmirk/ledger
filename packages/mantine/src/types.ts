@@ -666,13 +666,12 @@ declare module "@tanstack/react-table" {
      */
     minSizeFromHeader?: boolean;
     /**
-     * Never narrower than the column's typical content, up to this many pixels: what a
-     * [`truncate`](docs/columns.md#the-meta-extension) column's cells need but for the outliers, what
-     * any other column's widest needs, header and footer among them, measured as `autosize` measures
-     * and kept measured (docs/sizing.md#a-floor-from-the-content). The measured floor raises the
-     * column's `minSize`, and stands for the default basis of a grow column, so that one of short
-     * values stands as narrow as they are; a user's resize still wins over it, and `maxSize` still
-     * caps it.
+     * Never narrower than the column's widest cell, up to this many pixels, so that nothing under
+     * them is ever cut: header and footer among the cells, whether the column truncates or not,
+     * measured as `autosize` measures and kept measured (docs/sizing.md#a-floor-from-the-content).
+     * The measured floor raises the column's `minSize`, and stands for the default basis of a grow
+     * column, so that one of short values stands as narrow as they are; a user's resize still wins
+     * over it, and `maxSize` still caps it.
      */
     minSizeFromContent?: number;
     /**

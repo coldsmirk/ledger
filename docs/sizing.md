@@ -66,7 +66,7 @@ Widths are resolved by ledger's **width engine**: every visible leaf column beco
 
 Resolution rules, in order:
 
-- A column's **minimum** is its declared `minSize`, raised to its measured header where it asks never to be narrower than it ([A header held whole](#a-header-held-whole)), and to its measured typical content, up to a cap, where it asks never to be narrower than that ([A floor from the content](#a-floor-from-the-content)) — except under a user's resize, which only the declared bounds clamp.
+- A column's **minimum** is its declared `minSize`, raised to its measured header where it asks never to be narrower than it ([A header held whole](#a-header-held-whole)), and to its measured widest cell, up to a cap, where it asks never to be narrower than that ([A floor from the content](#a-floor-from-the-content)) — except under a user's resize, which only the declared bounds clamp.
 - A column with an **explicit width** — a user resize, else its fitted content width under [`meta.autosize`](#autosize), else its `size`, else `defaultColumn.size` — is fixed at that width, clamped to its minimum and its declared `maxSize`.
 - A column **without one is a grow column** with basis `minSize ?? 80`, raised to its minimum; where its content's floor is measured, that floor stands for the 80. Container surplus distributes **proportionally to the bases** (a `minSize: 200` text column grows over twice as fast as a `minSize: 80` tag column), floored to integer pixels with the remainder assigned in display order. Columns leave the active distribution set when they reach `maxSize`, and the remaining space is redistributed over columns that can still grow. When the container is too small, every grow column falls back to its basis and the table overflows into horizontal scroll — grow columns are never crushed below their basis. **Give each table's main text column no `size` (and a `minSize` matching its content) and width adaptivity falls out.** A grow column under [`meta.growToContentFirst`](#growing-to-the-content-first) goes before the others: the surplus is its content's first.
 - Under the table's `columnStretch="equal"`, what the content leaves goes to every column in equal parts instead ([Sharing what is left](#sharing-what-is-left)).
@@ -140,7 +140,7 @@ In the first two it is shared equally, each column leaving once it holds that mu
 | --- | --- | --- |
 | What must not be cut: a code, a figure, a badge | `meta.autosize` | Its content's, the table scrolling where they add up to more than there is |
 | Words, which an ellipsis may end | `minSize`, `meta.growToContentFirst` | From its `minSize` to its content as the room allows, and its share of the rest |
-| Words whose start names the row | `meta.minSizeFromContent`, `meta.growToContentFirst` | From what its typical cells need, the cap at most, to its content as the room allows, and its share of the rest |
+| Words whose start names the row | `meta.minSizeFromContent`, `meta.growToContentFirst` | From what its widest cell needs, the cap at most, to its content as the room allows, and its share of the rest |
 
 ### A header held whole
 
@@ -170,7 +170,7 @@ A grow column yields down to its `minSize` where the table runs out of room, wha
 helper.accessor("customer", { header: "Customer", meta: { truncate: true, growToContentFirst: true, minSizeFromContent: 160 } });
 ```
 
-**What it holds.** What [Autosize](#autosize) would fit the column to — its header, its footer and its typical cells for a `truncate` column, every cell for another, plus the slack — and at most the number given. So a column of short names stands as narrow as they are, one of long names scrolls the table rather than be cut below the cap, and the name that stands out past the fence is still left to the ellipsis. The floor raises the declared `minSize`, `maxSize` still caps it, and it stands for a grow column's default basis of 80. A header held whole raises past it.
+**What it holds.** What the column's widest cell needs — its header, its footer and every body cell, a `truncate` column's too, plus the slack — and at most the number given. So nothing under the cap is ever cut: a column of short names stands as narrow as they are, the one longer name among them is whole, and a column of long names scrolls the table rather than be cut below the cap, past which the ellipsis takes over. It is what CSS's `fit-content(<length>)` track measures, the content's own width bounded by the argument, and it only grows as rows are loaded. The floor raises the declared `minSize`, `maxSize` still caps it, and it stands for a grow column's default basis of 80. A header held whole raises past it.
 
 **Until it is measured**, or where nothing can be (jsdom, a table with no layout), the column stands at `minSize ?? 80`, as without the key. A user's resize goes below it, as below a header. It is measured by autosize's own pass and on its triggers; a column under `meta.autosize` holds its content already.
 

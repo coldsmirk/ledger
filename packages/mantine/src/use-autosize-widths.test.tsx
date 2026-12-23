@@ -368,15 +368,22 @@ function floored(meta: ColumnDef<Account, any>["meta"]): Array<ColumnDef<Account
 }
 
 describe("meta.minSizeFromContent", () => {
-  it("holds a column at its typical content, its cap at most and as narrow as short values", () => {
+  it("holds a column at its widest cell, its cap at most and as narrow as short values", () => {
     // "Northern Harbour Shipping" needs 258 and "Branch" 68, which is past the room.
     expect(drawnWidths(100, floored({}))).toEqual(["160px", "68px"]);
   });
 
-  it("leaves the name that stands out to the ellipsis of a column that truncates", () => {
+  it("holds whole the one name in five that stands out under the cap, on a table with no room to spare", () => {
+    const data = accounts("Harbour A", "Harbour B", "Harbour C", "Harbour D", "Harbour East E");
+
+    // Four names need 98 and one 148: past the fence of a column that truncates, under the cap.
+    expect(drawnWidths(100, floored({ truncate: true }), data)).toEqual(["148px", "68px"]);
+  });
+
+  it("leaves what stands past the cap to the ellipsis of a column that truncates", () => {
     const data = [...accounts("Harbour A", "Harbour B", "Harbour C", "Harbour D"), ...SHIPPING];
 
-    expect(drawnWidths(100, floored({ truncate: true }), data)).toEqual(["98px", "68px"]);
+    expect(drawnWidths(100, floored({ truncate: true }), data)).toEqual(["160px", "68px"]);
   });
 
   it("is bounded by a user's resize", () => {

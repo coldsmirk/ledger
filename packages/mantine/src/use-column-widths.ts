@@ -11,7 +11,7 @@ import type { AutosizeWidths } from "./use-autosize-widths";
  *
  * Rules, in order:
  * - a column's minimum is its declared `minSize`, raised to its measured header where it asks
- * never to be narrower than it (`meta.minSizeFromHeader`), and to its measured typical content
+ * never to be narrower than it (`meta.minSizeFromHeader`), and to its measured widest cell
  * where it asks never to be narrower than that, up to a cap (`meta.minSizeFromContent`) — except
  * under a user's resize, which the declared bounds alone clamp;
  * - a column with an explicit width (user-resized `columnSizing` entry, else its fitted content
@@ -60,7 +60,7 @@ export interface ColumnWidthSpec {
    */
   headerWidth: number | undefined;
   /**
-   * The column's measured typical content, its cap at most, for a column that asks never to be
+   * The column's widest cell as measured, its cap at most, for a column that asks never to be
    * narrower than it (`meta.minSizeFromContent`): a floor under every width but a user's resize,
    * and a grow column's basis where it declares none.
    */
@@ -325,7 +325,7 @@ export interface ColumnWidthsInput<TData extends RowData> {
   injectedWidth: number;
   /**
    * The measured widths (`use-autosize-widths.ts`): the `meta.autosize` columns' fits, the content
-   * the `meta.growToContentFirst` columns grow to, and the headers and typical content of the columns
+   * the `meta.growToContentFirst` columns grow to, and the headers and widest cells of the columns
    * that ask never to be narrower than them.
    */
   autosizeWidths: AutosizeWidths;
