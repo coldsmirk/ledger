@@ -17,6 +17,7 @@ import type { ColumnWindowInput, ColumnWindowView } from "./use-column-window";
 import { useLayoutEffect, useMemo, useState } from "react";
 
 import { widthsGiven } from "./column-layout";
+import { displayedColumns } from "./column-order";
 import { heldColumns, heldWidths, releasedColumns, widestHeld } from "./pinning";
 import { SIZES } from "./size";
 import { useAutosizeWidths } from "./use-autosize-widths";
@@ -104,19 +105,12 @@ interface DisplayColumns<TData extends RowData> {
 }
 
 /**
- * Display order is pinned-aware (start + center + end) — header groups and row cells already
- * render in it, so the colgroup and every width/offset must follow the same order
- * (`getVisibleLeafColumns` alone ignores pinning). Stabilized by id signature so downstream memos
- * only recompute when the composition or order actually changes.
+ * The columns in display order, which header groups and row cells already render in, so that the colgroup
+ * and every width and offset follow the same. Stabilized by id signature so downstream memos only
+ * recompute when the composition or order actually changes.
  */
 function useDisplayColumns<TData extends RowData>(table: TableInstance<TData>): DisplayColumns<TData> {
-  const startLeafColumns = table.getStartVisibleLeafColumns();
-  const endLeafColumns = table.getEndVisibleLeafColumns();
-  const displayColumns = [
-    ...startLeafColumns,
-    ...table.getCenterVisibleLeafColumns(),
-    ...endLeafColumns
-  ];
+  const displayColumns = displayedColumns(table);
   const displayOrderSignature = JSON.stringify(displayColumns.map(column => column.id));
   const ledgerColumns = table.options.meta?.ledger?.columns;
   // eslint-disable-next-line @eslint-react/exhaustive-deps -- the signature encodes order/composition; meta.ledger.columns identity covers definition swaps (options.columns re-resolves per v9 state tick)
@@ -126,8 +120,8 @@ function useDisplayColumns<TData extends RowData>(table: TableInstance<TData>): 
   // neither order nor composition, yet moves the zone boundary.
   return {
     columns,
-    pinnedStartCount: startLeafColumns.length,
-    pinnedEndCount: endLeafColumns.length
+    pinnedStartCount: table.getStartVisibleLeafColumns().length,
+    pinnedEndCount: table.getEndVisibleLeafColumns().length
   };
 }
 

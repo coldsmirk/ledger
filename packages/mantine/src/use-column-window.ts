@@ -352,35 +352,46 @@ export function useColumnWindow({
 // ------------------------------------------------------------------------------------------------
 
 /**
- * What each rendered col holds, in colgroup order: a column, a spacer standing for the columns a
- * window left out, or the filler (docs/sizing.md#the-filler). Its length is what a full-width
- * cell (detail panel, loader row) spans; a row with no cells of its own (the skeleton) draws one
- * cell per entry.
+ * What a rendered col holds: a column, a spacer standing for the columns a window left out, or the filler
+ * (docs/sizing.md#the-filler).
+ */
+export type RenderedCol
+  = | { readonly kind: "column"; readonly columnId: string }
+    | { readonly kind: "spacer" | "filler" };
+
+/**
+ * What each rendered col holds, in colgroup order, of the visible columns `columnIds`, which stand in the
+ * order they are displayed in. Its length is what a full-width cell (detail panel, loader row) spans; a
+ * row with no cells of its own (the skeleton) draws one cell per entry.
  */
 export function renderedCols(
   view: ColumnWindowView | null,
-  leafColumnCount: number,
+  columnIds: readonly string[],
   pinnedEndCount: number,
   filler: boolean
 ): RenderedCol[] {
-  const columns = (count: number): RenderedCol[] => Array.from({ length: count }, () => "column");
-  const fillerCol: RenderedCol[] = filler ? ["filler"] : [];
+  const columns = (ids: readonly string[]): RenderedCol[] => ids.map(columnId => {
+    return { kind: "column", columnId };
+  });
+  const spacer: RenderedCol = { kind: "spacer" };
+  const fillerCol: RenderedCol[] = filler ? [{ kind: "filler" }] : [];
+  const endStart = columnIds.length - pinnedEndCount;
 
   if (view === null) {
-    return [...columns(leafColumnCount - pinnedEndCount), ...fillerCol, ...columns(pinnedEndCount)];
+    return [...columns(columnIds.slice(0, endStart)), ...fillerCol, ...columns(columnIds.slice(endStart))];
   }
 
+  const { pinnedStartCount } = view;
+
   return [
-    ...columns(view.pinnedStartCount),
-    ...view.start > 0 ? ["spacer" as const] : [],
-    ...columns(view.end - view.start),
-    ...view.end < view.centerCount ? ["spacer" as const] : [],
+    ...columns(columnIds.slice(0, pinnedStartCount)),
+    ...view.start > 0 ? [spacer] : [],
+    ...columns(columnIds.slice(pinnedStartCount + view.start, pinnedStartCount + view.end)),
+    ...view.end < view.centerCount ? [spacer] : [],
     ...fillerCol,
-    ...columns(view.pinnedEndCount)
+    ...columns(columnIds.slice(endStart))
   ];
 }
-
-export type RenderedCol = "column" | "spacer" | "filler";
 
 /**
  * Where the filler's cell stands in a row (docs/sizing.md#the-filler): before the first cell of

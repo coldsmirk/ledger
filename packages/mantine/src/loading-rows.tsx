@@ -9,7 +9,29 @@ import { Button, Loader, Table as MantineTable, Skeleton } from "@mantine/core";
 import { useLayoutEffect, useRef } from "react";
 
 import { useDataTableContext } from "./context";
+import { heldPlace } from "./pinning";
 import { MIN_TARGET_SIZE } from "./size";
+
+/**
+ * A bar over the column `columnId`, held where the cells it stands for will be.
+ */
+function SkeletonCell({ columnId, leading }: { columnId: string; leading: boolean }) {
+  const {
+    getStyles,
+    cellRole,
+    held
+  } = useDataTableContext();
+  const heldAt = heldPlace([columnId], held);
+
+  return (
+    <MantineTable.Td data-leading={leading || undefined} role={cellRole} {...getStyles("cell", { style: heldAt?.style })} {...heldAt?.attributes}>
+      {/* One line tall, like the text the row will hold: a bare 10px bar made every
+          skeleton row a line shorter than a data row, and the table jumped when the data
+          arrived. */}
+      <Skeleton data-skeleton-bar height={10} my="calc((1lh - 10px) / 2)" radius="sm" />
+    </MantineTable.Td>
+  );
+}
 
 export function SkeletonRows({
   rowCount,
@@ -18,13 +40,13 @@ export function SkeletonRows({
 }: {
   rowCount: number;
   /**
-   * The rendered cols: a bar over each column, and the spacers and the filler as every row
+   * The rendered cols: a bar over each column, held where it is, and the spacers and the filler as every row
    * draws them — empty, out of the accessibility tree.
    */
   cols: readonly RenderedCol[];
   ariaRowIndexStart?: number;
 }) {
-  const { getStyles, cellRole } = useDataTableContext();
+  const { getStyles } = useDataTableContext();
 
   return (
     <>
@@ -37,16 +59,9 @@ export function SkeletonRows({
           role="row"
           {...getStyles("row")}
         >
-          {cols.map((col, colIndex) => col === "column"
-            ? (
-                <MantineTable.Td key={colIndex} data-leading={colIndex === 0 || undefined} role={cellRole} {...getStyles("cell")}>
-                  {/* One line tall, like the text the row will hold: a bare 10px bar made every
-                      skeleton row a line shorter than a data row, and the table jumped when the data
-                      arrived. */}
-                  <Skeleton data-skeleton-bar height={10} my="calc((1lh - 10px) / 2)" radius="sm" />
-                </MantineTable.Td>
-              )
-            : col === "spacer"
+          {cols.map((col, colIndex) => col.kind === "column"
+            ? <SkeletonCell key={colIndex} columnId={col.columnId} leading={colIndex === 0} />
+            : col.kind === "spacer"
               ? <td key={colIndex} aria-hidden data-ledger-spacer />
               : <td key={colIndex} aria-hidden data-ledger-filler />)}
         </MantineTable.Tr>

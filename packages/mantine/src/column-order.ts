@@ -36,6 +36,18 @@ export function resolveColumnOrder<TData extends RowData>(table: TableInstance<T
   ];
 }
 
+/**
+ * The visible leaf columns in the order they are displayed in, those pinned to the start first and those
+ * pinned to the end last: TanStack's `getVisibleLeafColumns` alone knows nothing of pinning.
+ */
+export function displayedColumns<TData extends RowData>(table: TableInstance<TData>): Array<Column<TData, unknown>> {
+  return [
+    ...table.getStartVisibleLeafColumns(),
+    ...table.getCenterVisibleLeafColumns(),
+    ...table.getEndVisibleLeafColumns()
+  ];
+}
+
 export interface ColumnDropTarget {
   id: string;
   side: "before" | "after";

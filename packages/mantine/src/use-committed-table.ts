@@ -24,6 +24,7 @@ import type { Column, Row, TableInstance } from "./types";
  */
 import { useCallback, useMemo, useRef } from "react";
 
+import { displayedColumns } from "./column-order";
 import { canEditWith, normalizeEdit } from "./edit-meta";
 
 export type CaptureCommitted<TData extends RowData> = (table: TableInstance<TData>, gate: EditGate) => void;
@@ -135,11 +136,7 @@ export function useCommittedTable<TData extends RowData>(): readonly [CommittedT
 
     snapshot.current = {
       displayRowIds: new Set(displayRows.map(row => row.id)),
-      visibleColumnIds: [
-        ...table.getStartVisibleLeafColumns(),
-        ...table.getCenterVisibleLeafColumns(),
-        ...table.getEndVisibleLeafColumns()
-      ].map(column => column.id),
+      visibleColumnIds: displayedColumns(table).map(column => column.id),
       columnIds,
       columns,
       // The same two models `table_getRow(id, true)` consults, in the same order, read here where

@@ -57,6 +57,21 @@ function rowsIn(room: number): number {
   return rows.filter(row => row.getBoundingClientRect().top - top < room).length;
 }
 
+/**
+ * Where the held cells of the first row matching `rowSelector` stand.
+ */
+function heldAt(rowSelector: string): ReadonlyArray<{ left: number; width: number; edge: string | undefined }> {
+  return [...document.querySelector(rowSelector)!.querySelectorAll<HTMLElement>("[data-pinned]")].map(cell => {
+    const { left, width } = cell.getBoundingClientRect();
+
+    return {
+      left: Math.round(left),
+      width: Math.round(width),
+      edge: cell.dataset.pinnedEdge
+    };
+  });
+}
+
 async function settled(): Promise<void> {
   for (let frame = 0; frame < 5; frame += 1) {
     await new Promise(resolve => {
@@ -158,6 +173,30 @@ it("fills a body first shown after a while out of sight", async () => {
   rerender(<div>{table({ h: 900 })}</div>);
   await expect.poll(() => skeletons() * document.querySelector<HTMLElement>("tr[data-skeleton]")!.offsetHeight)
     .toBeGreaterThanOrEqual(viewport().clientHeight);
+});
+
+it("holds at its edges the columns its rows will hold there, however far it is scrolled", async () => {
+  const wide = ["number", "supplier", "ordered", "acts"].map((id): ColumnDef<Order> => {
+    return {
+      id,
+      accessorKey: "number",
+      header: id,
+      size: id === "acts" ? 60 : 160
+    };
+  });
+
+  render(table({
+    h: 300,
+    columnGrow: false,
+    columns: wide,
+    defaultColumnPinning: { start: ["number"], end: ["acts"] }
+  }), { wrapper });
+  await settled();
+  viewport().scrollLeft = 70;
+  await settled();
+
+  expect(heldAt("tr[data-skeleton]")).toHaveLength(2);
+  expect(heldAt("tr[data-skeleton]")).toEqual(heldAt(".ledger-thead tr"));
 });
 
 it("draws no more than a page brings", () => {

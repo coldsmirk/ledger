@@ -9,6 +9,7 @@ import type { Column, Row, TableInstance } from "./types";
  * server-paginated table can therefore only export the rows it has.
  */
 import { columnHeaderText, isInternalColumn } from "./build-columns";
+import { displayedColumns } from "./column-order";
 
 export interface ToCsvOptions {
   /**
@@ -43,11 +44,7 @@ export function toCsv<TData extends RowData>(table: TableInstance<TData>, option
 
   const rows = rowsForScope(table, scope);
 
-  const columns = [
-    ...table.getStartVisibleLeafColumns(),
-    ...table.getCenterVisibleLeafColumns(),
-    ...table.getEndVisibleLeafColumns()
-  ].filter(column => !isInternalColumn(column.id)
+  const columns = displayedColumns(table).filter(column => !isInternalColumn(column.id)
     && column.accessorFn !== undefined
     && column.columnDef.meta?.export !== false);
 

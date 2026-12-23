@@ -21,6 +21,7 @@ import type { ColumnWindowView } from "./use-column-window";
 import { Table as MantineTable } from "@mantine/core";
 import { useMemo, useState } from "react";
 
+import { displayedColumns } from "./column-order";
 import { useDataTableContext } from "./context";
 import { DataRow } from "./data-row";
 import { DetailRow } from "./detail-row";
@@ -482,7 +483,7 @@ export function TableBody(props: TableBodyProps) {
 
   // What each rendered col holds; a full-width cell (detail panel, loader) spans them all, spacer
   // cols and the filler col included.
-  const cols = renderedCols(columnWindow, table.getVisibleLeafColumns().length, table.getEndVisibleLeafColumns().length, props.filler);
+  const cols = renderedCols(columnWindow, displayedColumns(table).map(column => column.id), table.getEndVisibleLeafColumns().length, props.filler);
   const frame = useRowFrame(props, zones, cols.length);
   // Mount-only guard: if the table mounted with no center rows, rows arriving later must never
   // retroactively jump to `initialScroll` even if `VirtualCenterRows` waits a commit for the probe.

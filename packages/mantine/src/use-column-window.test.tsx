@@ -257,6 +257,15 @@ function zones(...endZone: boolean[]) {
   });
 }
 
+const COLUMN_IDS = Array.from({ length: 12 }, (_, index) => `c${index}`);
+
+/**
+ * What each rendered col holds: a column by its id, anything else by what it is.
+ */
+function heldByCols(...asked: Parameters<typeof renderedCols>): string[] {
+  return renderedCols(...asked).map(col => col.kind === "column" ? col.columnId : col.kind);
+}
+
 describe("windowRowCells / renderedCols / the filler's place", () => {
   it("slices the display-ordered cells into the three rendered segments", () => {
     const cells = Array.from({ length: 12 }, (_, index) => `c${index}`);
@@ -278,9 +287,9 @@ describe("windowRowCells / renderedCols / the filler's place", () => {
     });
   });
 
-  it("lists the rendered cols, spacers included, for full-width cells and the skeleton", () => {
-    expect(renderedCols(null, 12, 0, false)).toHaveLength(12);
-    expect(renderedCols(
+  it("lists the rendered cols, each column by its id and spacers included, for full-width cells and the skeleton", () => {
+    expect(heldByCols(null, COLUMN_IDS.slice(0, 3), 0, false)).toEqual(["c0", "c1", "c2"]);
+    expect(heldByCols(
       view({
         centerCount: 10,
         end: 5,
@@ -288,17 +297,17 @@ describe("windowRowCells / renderedCols / the filler's place", () => {
         pinnedStartCount: 1,
         start: 3
       }),
-      12,
+      COLUMN_IDS,
       1,
       false
-    )).toEqual(["column", "spacer", "column", "column", "spacer", "column"]);
-    expect(renderedCols(view({ end: 4, start: 0 }), 10, 0, false)).toHaveLength(5);
+    )).toEqual(["c0", "spacer", "c4", "c5", "spacer", "c11"]);
+    expect(heldByCols(view({ end: 4, start: 0 }), COLUMN_IDS.slice(0, 10), 0, false)).toEqual(["c0", "c1", "c2", "c3", "spacer"]);
   });
 
   it("puts the filler col after the scrolling columns and a trailing spacer, before the end-pinned", () => {
-    expect(renderedCols(null, 4, 1, true)).toEqual(["column", "column", "column", "filler", "column"]);
-    expect(renderedCols(null, 2, 0, true)).toEqual(["column", "column", "filler"]);
-    expect(renderedCols(
+    expect(heldByCols(null, COLUMN_IDS.slice(0, 4), 1, true)).toEqual(["c0", "c1", "c2", "filler", "c3"]);
+    expect(heldByCols(null, COLUMN_IDS.slice(0, 2), 0, true)).toEqual(["c0", "c1", "filler"]);
+    expect(heldByCols(
       view({
         centerCount: 10,
         end: 5,
@@ -306,10 +315,10 @@ describe("windowRowCells / renderedCols / the filler's place", () => {
         pinnedStartCount: 1,
         start: 3
       }),
-      12,
+      COLUMN_IDS,
       1,
       true
-    )).toEqual(["column", "spacer", "column", "column", "spacer", "filler", "column"]);
+    )).toEqual(["c0", "spacer", "c4", "c5", "spacer", "filler", "c11"]);
   });
 
   it("places the filler's cell before a row's first end-zone cell, or last", () => {
