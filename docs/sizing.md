@@ -185,12 +185,13 @@ Either raises the declared `minSize` and nothing else: `maxSize` still caps it, 
 
 **What is measured.** The header (its label, the sort mark, and room for the filter button's hover overlay), every rendered body cell and the footer cell, each at its content's own width out of the table's layout, plus 8px of slack. Cells that span columns and cells holding an editor are not: they say nothing about the column's own content. Under virtualization only rendered content is measured, as for the double-click. All of a table's columns are measured in one reflow, before the browser paints, so new widths are never seen to arrive; a column the user resized is not measured, and a table that asks for nothing measured pays for nothing.
 
-**When, and which way the widths may move.**
+**When, and which way the widths may move.** Rows are told apart by their ids ([`getRowId`](api.md#data)), so what counts is what the reader is still reading:
 
 | Change | The measured widths |
 | --- | --- |
-| Other rows — a page, a filter, a sort, a new order: the ids held are no longer the first of them | Taken anew, wider or narrower |
-| The same rows again (a refetch, a poll, an edit), or rows that go on from them (more loaded as the table is scrolled: the ids held are the first of the new ones, in order) | Only wider, so a value alternating between short and long does not shake the columns, and what earlier rows needed is kept though a window no longer renders them |
+| **Another view**: a page, a search that leaves few of the rows — half or more of those last measured are gone | Taken anew, wider or narrower |
+| **The same view, gone on with**: most of those rows are still there, in whatever order and among whichever others — a refetch or a poll, more loaded at the end, new ones at the head, a branch unfolded, one finished and gone, a ranking in a new order | Only wider, so that no column narrows under its reader and a value alternating between short and long does not shake the table |
+| **No rows**: the next page is on its way, a search found nothing | Kept; the rows that come next are compared with the last there were |
 | New column definitions (a renderer, a translated header) or another set of visible columns, another `size`, a web font finished loading | Taken anew |
 | A row or column window scrolled into view (virtualization) | Only wider, once the scroll has rested for 150ms |
 | The table has no layout yet (a hidden tab, a collapsed panel) | Taken when it is first laid out |

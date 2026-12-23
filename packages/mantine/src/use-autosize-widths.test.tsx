@@ -135,19 +135,48 @@ describe("meta.autosize", () => {
     expect(statusWidth(container)).toBe("58px");
   });
 
-  it("only widens when rows go on from those held, though what is typical of them all is narrower", () => {
+  it("only widens while most of the rows it was fitted to are still there, wherever the others come", () => {
     const cut = [{ ...columns[0]!, meta: { autosize: true, truncate: true } }];
     const held = payments("Partially refunded", "Partially refunded", "Partially refunded");
     const more = Array.from({ length: 12 }, (_, index) => {
       return { id: `more-${String(index)}`, status: "Paid" };
     });
-    const { container, rerender } = render(<DataTable columns={cut} data={held} getRowId={row => row.id} />, { wrapper });
-
-    expect(statusWidth(container)).toBe("188px");
+    const shown = (data: Payment[]) => <DataTable columns={cut} data={data} getRowId={row => row.id} />;
 
     // Fitted afresh, the three long values would be outliers past the fence and the column 58px.
-    rerender(<DataTable columns={cut} data={[...held, ...more]} getRowId={row => row.id} />);
-    expect(statusWidth(container)).toBe("188px");
+    for (const joined of [[...held, ...more], [...more, ...held], [...more, held[2]!, held[0]!]]) {
+      const {
+        container,
+        rerender,
+        unmount
+      } = render(shown(held), { wrapper });
+
+      expect(statusWidth(container)).toBe("188px");
+      rerender(shown(joined));
+      expect(statusWidth(container)).toBe("188px");
+      unmount();
+    }
+
+    // One of the three is another view: a page further, a search that kept one.
+    const { container, rerender } = render(shown(held), { wrapper });
+
+    rerender(shown([held[0]!, ...more]));
+    expect(statusWidth(container)).toBe("58px");
+  });
+
+  it("keeps its width while the table has no rows, and compares the next with the last there were", () => {
+    const { container, rerender } = render(table(payments("Paid", "Refunded")), { wrapper });
+
+    // The page is asked for again, and the host shows nothing meanwhile.
+    rerender(table([]));
+    expect(statusWidth(container)).toBe("88px");
+    rerender(table(payments("Paid", "Paid")));
+    expect(statusWidth(container)).toBe("88px");
+
+    // Another page comes after the gap.
+    rerender(table([]));
+    rerender(table([{ id: "9", status: "Paid" }]));
+    expect(statusWidth(container)).toBe("58px");
   });
 
   it("refits when the column definitions change under the same rows", () => {

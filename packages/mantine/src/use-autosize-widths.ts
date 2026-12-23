@@ -15,16 +15,16 @@ import type { Column, Row } from "./types";
  * inline padding (docs/sizing.md#injected-columns).
  *
  * When a fit is taken, and what it may do:
- * - **A new view refits.** Different rows (a new page, a filter, a sort — anything that changes the
- * row ids or their order), new column definitions (a renderer, a translated header) or another
- * set of visible columns, another density, or a web font that finished loading: the content is
- * new, so the widths follow it in both directions.
- * - **The same rows again, or rows that go on from them, only widen.** A refetch that hands back
- * the same rows (a poll, an edit) may make a cell wider, never a column narrower — otherwise a value
- * that alternates between short and long would shake the columns on every refresh. Rows loaded after
- * those held (the ids held are the first of the new ones, in order) are the same view continued: the
- * columns do not narrow under the reader, and what earlier rows needed is kept though a window no
- * longer renders them.
+ * - **Another view refits.** Other rows (a page, a filter that leaves few), new column definitions (a
+ * renderer, a translated header) or another set of visible columns, another density, or a web font
+ * that finished loading: the content is new, so the widths follow it in both directions.
+ * - **A view gone on with only widens.** While most of the rows a fit was taken of are still drawn, in
+ * whatever order and among whichever others, their reader is reading on: rows loaded after them, new
+ * ones at their head, a branch unfolded, some gone, the same ones again from a poll or in another
+ * order. What joins them may need more room, but no column narrows under the reader, and a value that
+ * alternates between short and long does not shake the table.
+ * - **A table left with no rows waits for some.** Rows on their way say nothing of what they will
+ * hold: the widths stand, and the next rows are compared with the last there were.
  * - **Content that arrives with a window only widens, once the scrolling settles.** Under
  * virtualization the rows and columns scrolled into view were never measured; fitting them on
  * every window shift would reflow the table each step of a scroll, and narrowing would move the
@@ -242,11 +242,13 @@ function byUse(widths: MeasuredWidths, targets: readonly WidthTarget[]): Autosiz
 }
 
 /**
- * Whether the rows drawn are those a fit was taken of, or go on from them: the ids held are the
- * first of the drawn ones, in order. Rows drawn where none was held go on from nothing.
+ * Whether the rows `drawn` are the view the rows `held` were, gone on with: most of these are still
+ * there, in whatever order and among whichever others.
  */
-function goesOnFrom(held: readonly string[], drawn: readonly string[]): boolean {
-  return (held.length > 0 || drawn.length === 0) && held.every((id, index) => id === drawn[index]);
+function goesOn(held: readonly string[], drawn: readonly string[]): boolean {
+  const ids = new Set(drawn);
+
+  return held.filter(id => ids.has(id)).length * 2 > held.length;
 }
 
 function mergeWidth(held: number | undefined, fresh: number | undefined, mode: FitMode): number | undefined {
@@ -449,18 +451,18 @@ export function useAutosizeWidths<TData extends RowData>({
       return;
     }
 
-    const rowIds = rows.map(row => row.id);
-    const sameView = view.current !== null
-      && view.current.columns === columns
-      && view.current.signature === signature
-      && goesOnFrom(view.current.rowIds, rowIds);
+    const drawn = rows.map(row => row.id);
+    const held = view.current?.columns === columns && view.current.signature === signature
+      ? view.current.rowIds
+      : undefined;
+    const waits = held !== undefined && drawn.length === 0;
 
     view.current = {
       columns,
       signature,
-      rowIds
+      rowIds: waits ? held : drawn
     };
-    fit(sameView ? "widen" : "refit");
+    fit(waits || (held !== undefined && goesOn(held, drawn)) ? "widen" : "refit");
   }, [enabled, main, columns, rows, signature, fit]);
 
   useFitsBetweenRenders({
