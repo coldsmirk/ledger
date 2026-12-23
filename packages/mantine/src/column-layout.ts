@@ -9,8 +9,9 @@ import type { ColumnWidths, ColumnWidthSpec } from "./column-widths";
  * at each move, those before it would take their part, and the edge would fall behind.
  *
  * What stays does so while its reader goes on with what is on screen, long past the drag, since nothing
- * may jump as the pointer lets go: until there is another room, another set of columns or another view
- * of the rows, or a second column's width changes. The room is given out anew then.
+ * may jump as the pointer lets go. The room is given out anew once there is another room, another set
+ * of columns or another view of the rows, or several widths change at once, as a layout is restored or
+ * reset.
  */
 import { resolveColumnWidths } from "./column-widths";
 

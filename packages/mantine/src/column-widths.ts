@@ -69,8 +69,8 @@ export interface ColumnWidths {
    */
   total: number;
   /**
-   * What the columns leave of the width they are laid out in — nonzero only where every column
-   * that could take a share of the surplus reached its `maxSize`. The table's exact width is
+   * What the columns leave of the width they are laid out in, where none of them may take it: none
+   * grows, or each that does is at its `maxSize` or stays where it stands. The table's exact width is
    * `total + filler`.
    */
   filler: number;

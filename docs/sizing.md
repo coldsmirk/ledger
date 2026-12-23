@@ -200,7 +200,7 @@ A viewport that changes its width gives its new room out with nothing measured a
 
 ### The filler
 
-Where the columns stop short of the viewport — none of them grows, or every one that does stands at its `maxSize` — what they leave is the **filler**: an empty `<col>` of exactly that many pixels in every region's colgroup, and one empty cell of it in every row, so the table still spans its viewport. Every column keeps its exact width; the tables are `total + filler` wide.
+Where the columns stop short of the viewport — none of them grows, or every one that does stands at its `maxSize` or before an edge just moved ([Resizing interplay](#resizing-interplay)) — what they leave is the **filler**: an empty `<col>` of exactly that many pixels in every region's colgroup, and one empty cell of it in every row, so the table still spans its viewport. Every column keeps its exact width; the tables are `total + filler` wide.
 
 - **Where it stands**: after the scrolling columns (and a column window's trailing spacer), before the end-pinned columns, so those stand at the viewport's end as they do when the table scrolls. With nothing pinned to the end it is the last col.
 - **What it carries**: whatever any cell of its row carries — the row background through the one pipeline (stripes, hover, selection, the active and the editing row), the row rule, the editing frame and the drop edge — and in the header the band and its bottom border, in the footer the footer's surface. With column borders, its leading border is the line that closes the last scrolling column. A full-width row (a detail panel, the loader, the load-more error) spans it; the skeleton leaves it empty.
