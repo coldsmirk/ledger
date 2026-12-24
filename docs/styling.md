@@ -179,7 +179,20 @@ Style states by attribute selector (the Mantine convention). The inventory:
 
 The column-variable `<id>` suffix is a collision-free CSS-safe encoding, not necessarily the raw
 column id: ASCII letters, digits, and hyphens stay readable, while punctuation and Unicode code
-points are escaped.
+points are escaped. A host never writes a suffix itself: `columnVariables(id)` answers the three names of a
+column's variables.
+
+**A full-width row drawn in line with a column.** What a [full-width row](rows.md#tree-data) draws stands at the
+body's start, and a column held at the start stands where the columns before it leave it, however far the table is
+scrolled sideways. Stick the line where the column does, its start and the cell's own room inside it:
+
+```tsx
+const { start } = columnVariables("unit_price");
+
+<div style={{ position: "sticky", insetInlineStart: `calc(var(${start}, 0px) + var(--table-horizontal-spacing, 0px))` }}>…</div>
+```
+
+A column that is not held at the start has no start variable, so the fallback keeps the line at the cell's room.
 
 The `vars` resolver accepts the six variables a prop also writes — `--ledger-striped-color`,
 `--ledger-hover-color`, `--ledger-border-color`, `--ledger-radius`, `--ledger-font-size`,

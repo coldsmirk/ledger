@@ -34,6 +34,28 @@ export function columnAfterVar(columnId: string): string {
   return `--ledger-col-after-${cssSafeColumnId(columnId)}`;
 }
 
+/**
+ * The CSS custom properties column geometry writes for one column on the table's root: its width, and
+ * where it is held, its offset from the start and from the end (docs/styling.md#css-custom-properties).
+ */
+export interface DataTableColumnVariables {
+  width: string;
+  start: string;
+  after: string;
+}
+
+/**
+ * The names of a column's variables, for a host that draws in line with the column what stands outside
+ * its cells. The names encode the column's id, so a host takes them from here and never writes them.
+ */
+export function columnVariables(columnId: string): DataTableColumnVariables {
+  return {
+    width: columnWidthVar(columnId),
+    start: columnStartVar(columnId),
+    after: columnAfterVar(columnId)
+  };
+}
+
 export function toPx(value: number | string | undefined): string | undefined {
   if (value === undefined) {
     return undefined;

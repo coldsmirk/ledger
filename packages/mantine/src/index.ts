@@ -81,6 +81,8 @@ export type {
 } from "./types";
 export type { Cell, Column, ColumnDef, Header, HeaderGroup, Row } from "./types";
 export { useDataTable } from "./use-data-table";
+export { columnVariables } from "./utils";
+export type { DataTableColumnVariables } from "./utils";
 
 export { flexRender } from "@tanstack/react-table";
 export type {

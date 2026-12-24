@@ -11,6 +11,7 @@ The complete public surface of `@coldsmirk/ledger-mantine`, as implemented. Feat
 - [Persistence types](#persistence-types)
 - [Imperative handle](#imperative-handle)
 - [Compound components](#compound-components)
+- [Columns outside their cells](#columns-outside-their-cells)
 - [`toCsv`](#tocsv)
 - [Labels](#labels)
 - [Icons](#icons)
@@ -24,6 +25,8 @@ import {
   useDataTable,         // options → bare TanStack Table instance
   toCsv,                // CSV export over a table instance
   isDataTableScrollSnapshot, // type guard for serialized scroll snapshots
+  isInjectedColumn,     // whether a column id is ledger's own control column
+  columnVariables,      // the CSS variable names of a column's width and held offsets
   defaultLabels,        // English label set
   defaultIcons,         // vendored Lucide glyph set
   createColumnHelper,   // TanStack, re-exported
@@ -36,7 +39,7 @@ import "@coldsmirk/ledger-mantine/styles.css";
 
 Re-exported TanStack types (consumers never import `@tanstack/*`): `ColumnDef`, `Column`, `Row`, `Cell`, `Header`, `HeaderGroup` (each pre-bound to the canonical v9 feature set, keeping their v8 arity — `LedgerFeatures` is exported for advanced typing), `RowData`, `SortingState`, `ColumnFiltersState`, `PaginationState`, `RowSelectionState`, `ExpandedState`, `ColumnVisibilityState`, `ColumnPinningState` (`{ start, end }`), `ColumnOrderState`, `ColumnSizingState`, `GroupingState`, `RowPinningState`, and the table instance as **`TableInstance`** (v9's enriched React shape — `state`, `Subscribe`, `FlexRender` included; renamed to avoid the collision with Mantine's `Table`). `createColumnHelper` is ledger's feature-bound wrapper: `createColumnHelper<Person>()`, exactly the v8 calling shape. Its methods are v9's — `accessor` / `display` / `group` / **`columns`**, the last being the variadic-tuple wrapper a `group`'s children need so each keeps its own `TValue` ([columns.md](columns.md#header-groups-and-footers)).
 
-ledger-owned types: `DataTableProps`, `DataTableBaseProps`, `DataTableSearchProps`, `DataTableColumnsPanelProps`, `DataTablePaginationProps`, `DataTableSelectionBarProps`, `DataTableSelectionBarClearPlacement`, `UseDataTableOptions`, `DataTableHandle`, `DataTableScrollbars`, `DataTableScrollOptions`, `DataTableScrollSnapshot`, `DataTableLabels`, `DataTableIcons`, `DataTableIconProps`, `DataTableIconComponent`, `DataTableFilterVariant`, `DataTableFilterConfig`, `DataTableEditRenderer`, `DataTableEditConfig`, `DataTableEditContext`, `DataTableInstantEditRenderer`, `DataTableInstantEditConfig`, `DataTableInstantEditContext`, `DataTableEditCommit`, `DataTableEditingCell`, `DataTableEditTrigger`, `DataTableEditMode`, `DataTableRowEditCommit`, `DataTableRowReorder`, `DataTableTreeDropPosition`, `DataTableTreeRowDrop`, `DataTableTreeRowMeta`, `DataTableExpanderPlacement`, `DataTableExportMeta`, `DataTablePersistState`, `DataTablePersistableSlice`, `DataTableElementProps`, `LedgerMeta`, `LedgerEditingController`, `LedgerInstantEditingController`, `LedgerRowEditingController`, `LedgerRowEditor`, `LedgerCellEditor`, `ToCsvOptions`, plus the Styles API types `DataTableFactory`, `DataTableStylesNames`, `DataTableCssVariables`. Value exports beyond the components: `toCsv`, `isDataTableScrollSnapshot`, `createColumnHelper`, `flexRender`, `defaultLabels`, `defaultIcons`, and the editor factories `textEditor` / `numberEditor` / `selectEditor` / `checkboxEditor`.
+ledger-owned types: `DataTableProps`, `DataTableBaseProps`, `DataTableSearchProps`, `DataTableColumnsPanelProps`, `DataTablePaginationProps`, `DataTableSelectionBarProps`, `DataTableSelectionBarClearPlacement`, `UseDataTableOptions`, `DataTableHandle`, `DataTableScrollbars`, `DataTableScrollOptions`, `DataTableScrollSnapshot`, `DataTableLabels`, `DataTableIcons`, `DataTableIconProps`, `DataTableIconComponent`, `DataTableFilterVariant`, `DataTableFilterConfig`, `DataTableEditRenderer`, `DataTableEditConfig`, `DataTableEditContext`, `DataTableInstantEditRenderer`, `DataTableInstantEditConfig`, `DataTableInstantEditContext`, `DataTableEditCommit`, `DataTableEditingCell`, `DataTableEditTrigger`, `DataTableEditMode`, `DataTableRowEditCommit`, `DataTableRowReorder`, `DataTableTreeDropPosition`, `DataTableTreeRowDrop`, `DataTableTreeRowMeta`, `DataTableExpanderPlacement`, `DataTableExportMeta`, `DataTablePersistState`, `DataTablePersistableSlice`, `DataTableElementProps`, `LedgerMeta`, `LedgerEditingController`, `LedgerInstantEditingController`, `LedgerRowEditingController`, `LedgerRowEditor`, `LedgerCellEditor`, `ToCsvOptions`, `DataTableColumnVariables`, plus the Styles API types `DataTableFactory`, `DataTableStylesNames`, `DataTableCssVariables`. Value exports beyond the components: `toCsv`, `isDataTableScrollSnapshot`, `isInjectedColumn`, `columnVariables`, `createColumnHelper`, `flexRender`, `defaultLabels`, `defaultIcons`, and the editor factories `textEditor` / `numberEditor` / `selectEditor` / `checkboxEditor`.
 
 Package exports: `.` (dual ESM+CJS with types), `./locales`, `./styles.css`, `./package.json`. Peers: `@mantine/core` ^9, `@mantine/dates` ^9, `@mantine/hooks` ^9, `react`/`react-dom` ^19.2 (`dayjs` arrives transitively as `@mantine/dates`' own peer). Direct dependencies: `@tanstack/react-table` ^9.2 (ESM-only upstream; the CJS build relies on Node ≥ 24 `require(esm)`), `@tanstack/react-virtual` ^3.14, `@dnd-kit/react` / `@dnd-kit/dom` / `@dnd-kit/helpers` ^0.5, `clsx`.
 
@@ -376,6 +379,21 @@ All take the `table` instance, compose anywhere, and are individually themeable 
 | `DataTable.SelectionBar` | `{ table, labels?, icons?, clearPlacement?: "before-actions" \| "after-actions" /* "before-actions" */, withClearIcon?: boolean /* true */, clearButtonProps?, gap?: MantineSpacing /* "sm" */, children?, className?, style? }` | Renders only while rows are selected; `children` = bulk actions ([selection.md](selection.md)) |
 
 Each is also exported standalone (`DataTableSearch`, …) for tree-shaken imports.
+
+## Columns outside their cells
+
+```ts
+function isInjectedColumn(columnId: string): boolean;
+function columnVariables(columnId: string): DataTableColumnVariables;
+
+interface DataTableColumnVariables {
+  width: string;  // the column's width
+  start: string;  // where it is held at the start: its offset from the start edge
+  after: string;  // where it is held at the end: its offset from the end edge
+}
+```
+
+`isInjectedColumn` tells ledger's own control columns — the drag handle, the selection box, the expander — from yours, among the cells of a row ([columns.md](columns.md#injected-columns)); a host that reads `row.getVisibleCells()` leaves them out. `columnVariables` names the CSS custom properties column geometry writes on the root for one column ([styling.md](styling.md#css-custom-properties)); its suffix encodes the id, so take the names from here rather than writing them.
 
 ## `toCsv`
 
