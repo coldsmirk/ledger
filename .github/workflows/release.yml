@@ -14,12 +14,44 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write # create the GitHub Release
-  id-token: write # OIDC token that signs the npm provenance attestation
+  contents: read
 
 jobs:
-  release:
+  # A tag that names another version than the packages have is told at once, before all that takes longer.
+  version:
     runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Verify tag matches every published package version
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          FAIL=0
+          for manifest in packages/*/package.json; do
+            if [ "$(node -p "require('./$manifest').private === true")" = "true" ]; then
+              continue
+            fi
+            VERSION="$(node -p "require('./$manifest').version")"
+            if [ "$VERSION" != "$TAG_VERSION" ]; then
+              echo "::error::$manifest version $VERSION does not match tag $GITHUB_REF_NAME"
+              FAIL=1
+            fi
+          done
+          [ "$FAIL" = "0" ]
+
+  # The whole of CI, called and not said again: a tag can point at a commit main's CI never ran on,
+  # and nothing may publish without passing everything CI would have required.
+  gates:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: gates
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # create the GitHub Release
+      id-token: write # OIDC token that signs the npm provenance attestation
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -41,33 +73,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Verify tag matches every published package version
-        run: |
-          TAG_VERSION="${GITHUB_REF_NAME#v}"
-          FAIL=0
-          for manifest in packages/*/package.json; do
-            if [ "$(node -p "require('./$manifest').private === true")" = "true" ]; then
-              continue
-            fi
-            VERSION="$(node -p "require('./$manifest').version")"
-            if [ "$VERSION" != "$TAG_VERSION" ]; then
-              echo "::error::$manifest version $VERSION does not match tag $GITHUB_REF_NAME"
-              FAIL=1
-            fi
-          done
-          [ "$FAIL" = "0" ]
-
-      # The full CI gate set (see ci.yml): a tag can point at a commit main's CI never ran on, and
-      # nothing may publish without passing everything CI would have required.
-      - name: Typecheck
-        run: pnpm typecheck
-
-      - name: Lint
-        run: pnpm lint:check && pnpm lint:css:check
-
-      - name: Test
-        run: pnpm test
-
+      # What is published is built, and its shape validated, in the job that publishes it.
       - name: Build
         run: pnpm build
 

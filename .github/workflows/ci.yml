@@ -1,13 +1,16 @@
 name: CI
 
 # Quality gate for pushes to main and every pull request to main: typecheck, lint, test, build,
-# and published-package validation across all packages. (PR branches are covered by the
-# pull_request trigger alone, so a branch push does not double-run.)
+# and published-package validation across all packages, and what only a laid-out table shows, tested
+# in each browser engine. (PR branches are covered by the pull_request trigger alone, so a branch
+# push does not double-run.) The Release workflow calls this one, so that what is published has
+# passed all of it.
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_call:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -49,3 +52,31 @@ jobs:
 
       - name: Validate published package shape
         run: pnpm check:package
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # The browsers with all they need of the system, as Playwright publishes them: installed on the runner, they
+    # hung on its package mirror once in fifteen runs. The tag is the version of `playwright` in the lockfile,
+    # and a run says so where they differ.
+    container:
+      image: mcr.microsoft.com/playwright:v1.65.2-noble
+      options: --user 1001
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test in Chromium, Firefox and WebKit
+        run: pnpm test:browser

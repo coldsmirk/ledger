@@ -1,6 +1,6 @@
 # Releasing
 
-Releases are **tag-driven**. Pushing a `v*` tag runs the [`Release`](.github/workflows/release.yml) workflow, which gates (typecheck / lint / test), builds, publishes all packages to npm, and cuts a GitHub Release whose notes git-cliff generates from the Conventional Commit history since the previous tag (see [`cliff.toml`](cliff.toml)). The tag also runs the [`Pages`](.github/workflows/pages.yml) workflow, deploying the playground to [GitHub Pages](https://coldsmirk.github.io/ledger/) so the live demo tracks the released version (it can also be redeployed on demand from the Actions tab).
+Releases are **tag-driven**. Pushing a `v*` tag runs the [`Release`](.github/workflows/release.yml) workflow, which passes the whole of [CI](#ci) first, then builds, publishes all packages to npm, and cuts a GitHub Release whose notes git-cliff generates from the Conventional Commit history since the previous tag (see [`cliff.toml`](cliff.toml)). The tag also runs the [`Pages`](.github/workflows/pages.yml) workflow, deploying the playground to [GitHub Pages](https://coldsmirk.github.io/ledger/) so the live demo tracks the released version (it can also be redeployed on demand from the Actions tab).
 
 ## One-time setup
 
@@ -36,4 +36,4 @@ To re-run a failed release, fix the cause and re-run the workflow from the **Act
 
 ## CI
 
-Every push to `main` and every pull request to `main` runs the [`CI`](.github/workflows/ci.yml) workflow: typecheck, lint, test, build, and published-package validation (publint + arethetypeswrong).
+Every push to `main` and every pull request to `main` runs the [`CI`](.github/workflows/ci.yml) workflow: typecheck, lint, test, build, and published-package validation (publint + arethetypeswrong), and beside them, in a job of its own, the specs that need a layout (`pnpm test:browser`) in Chromium, Firefox and WebKit. That job runs in Playwright's own image, which has the browsers: raise its tag in `ci.yml` together with the `playwright` dependency. The `Release` workflow calls this one, so whatever gates `main` gates a release too.
