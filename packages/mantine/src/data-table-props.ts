@@ -232,9 +232,10 @@ export interface DataTableBaseProps<TData extends RowData>
    */
   listView?: boolean;
   /**
-   * What a row's one cell draws in list view. `row.getVisibleCells()` holds the columns in the order
-   * and visibility a person arranged, among them ledger's own (`ledger:` ids). Keep its identity
-   * stable, as `columns`: a new function redraws every row.
+   * What a data row's one cell draws in list view; a group's row draws the group's head, as its column
+   * does, and is never given here. `row.getVisibleCells()` holds the columns in the order and visibility
+   * a person arranged, among them ledger's own (`isInjectedColumn`). Keep its identity stable, as
+   * `columns`: a new function redraws every row.
    */
   renderListRow?: (row: Row<TData>) => ReactNode;
 

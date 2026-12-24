@@ -6,63 +6,21 @@ import type { Cell, DataTableInstantEditRenderer } from "./types";
  * A data row's cell: the column's value, or what stands in its place — a group's head, an
  * aggregate, an instant control or an open editor — with the row's tree indent before the first.
  */
-import { ActionIcon, Loader, Table as MantineTable } from "@mantine/core";
+import { Loader, Table as MantineTable } from "@mantine/core";
 import { flexRender } from "@tanstack/react-table";
-import { use, useLayoutEffect, useReducer } from "react";
+import { useLayoutEffect, useReducer } from "react";
 
 import { columnHeaderText, EXPANDER_COLUMN_ID, isInjectedColumn, ROW_DRAG_COLUMN_ID, SELECTION_COLUMN_ID } from "./build-columns";
 import { canEditCell, CellEditor, RowCellEditor } from "./cell-editor";
 import { useDataTableContext } from "./context";
 import { cellValue, normalizeEdit } from "./edit-meta";
 import { mergeElementProps, resolveElementProps } from "./element-props";
+import { GroupCell } from "./group-cell";
 import { heldPlace } from "./pinning";
-import { RowNameContext } from "./row-name";
 import { SIZES } from "./size";
 import { inTree } from "./tree-place";
 import { syncTruncationTitle } from "./truncate";
 import { useEventCallback } from "./utils";
-
-/**
- * Grouped cell: expander, the grouped value, and the group size.
- */
-function GroupCell({ cell }: { cell: Cell<any, unknown> }) {
-  const {
-    labels,
-    icons,
-    expansion,
-    size
-  } = useDataTableContext();
-  const name = use(RowNameContext);
-  const { row } = cell;
-  const expandedGroup = row.getIsExpanded();
-  const canExpandGroup = row.getCanExpand();
-
-  return (
-    <span data-group-cell>
-      <ActionIcon
-        aria-expanded={expandedGroup}
-        aria-label={expandedGroup ? labels.collapseRow(name) : labels.expandRow(name)}
-        data-expanded={expandedGroup || undefined}
-        size={SIZES[size].action}
-        variant="subtle"
-        onClick={event => {
-          event.stopPropagation();
-          expansion?.toggle(row.id, expandedGroup, canExpandGroup);
-        }}
-      >
-        <icons.expandRow size={SIZES[size].glyph} />
-      </ActionIcon>
-
-      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-
-      <span data-group-count>
-        (
-        {row.subRows.length}
-        )
-      </span>
-    </span>
-  );
-}
 
 /**
  * The instant-apply host (docs/editing.md#instant-editing): a change in the cell *is* the

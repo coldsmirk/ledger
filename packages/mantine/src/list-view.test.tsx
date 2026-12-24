@@ -179,6 +179,40 @@ it("draws the skeleton as a bar over each row's one cell, dressed as that cell i
   expect(cells.every(cell => cell.matches(".ledger-list-cell.host-line[data-list-cell]"))).toBe(true);
 });
 
+const grouped: Person[] = [
+  ...people,
+  {
+    id: "3",
+    name: "Eve",
+    role: "Editor",
+    city: "York"
+  }
+];
+
+it("draws a group's head in the one cell of its row, and never hands the group to the host", () => {
+  const renderListRow = vi.fn(listRow);
+  shown(<Listed enableGrouping data={grouped} defaultGrouping={["city"]} renderListRow={renderListRow} />);
+
+  expect(bodyRows().map(row => cellsOf(row))).toEqual([["Leeds(1)"], ["York(2)"]]);
+  expect(renderListRow).not.toHaveBeenCalled();
+
+  fireEvent.click(within(bodyRows()[1]!).getByRole("button", { name: "Expand York" }));
+
+  // The grouped column stands first while grouped (docs/grouping.md).
+  expect(bodyRows().map(row => cellsOf(row))).toEqual([
+    ["Leeds(1)"],
+    ["York(2)"],
+    ["DanaCity: YorkRole: Editor"],
+    ["EveCity: YorkRole: Editor"]
+  ]);
+});
+
+it("heads a group by a grouping column the person has put away", () => {
+  shown(<Listed enableGrouping columnVisibility={{ city: false }} data={grouped} defaultGrouping={["city"]} />);
+
+  expect(bodyRows().map(row => cellsOf(row))).toEqual([["Leeds(1)"], ["York(2)"]]);
+});
+
 it("leaves a row that spans the table as it is", () => {
   shown(<Listed renderFullWidthRow={row => row.id === "2" ? "Loading more" : null} />);
 

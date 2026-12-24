@@ -5,11 +5,12 @@ import type { Row } from "./types";
 
 /**
  * The one cell a row draws in list view beside ledger's control cells (docs/list-view.md): what the
- * host's `renderListRow` draws, set in the row's tree.
+ * host's `renderListRow` draws of a data row, a group's head of a group's row, set in the row's tree.
  */
 import { Table as MantineTable } from "@mantine/core";
 
 import { useDataTableContext } from "./context";
+import { GroupCell } from "./group-cell";
 import { inTree } from "./tree-place";
 
 export function ListCell({
@@ -31,6 +32,10 @@ export function ListCell({
   last: boolean;
 }) {
   const { getStyles, cellRole } = useDataTableContext();
+  // A group's row stands for its rows and has nothing of its own for the host to draw: its `original`
+  // is its first leaf's. Its head is found among all its cells, so that a grouping column put away
+  // still says which group this is.
+  const group = row.getIsGrouped() ? row.getAllCells().find(cell => cell.getIsGrouped()) : undefined;
 
   return (
     <MantineTable.Td
@@ -40,7 +45,7 @@ export function ListCell({
       role={cellRole}
       {...getStyles("listCell")}
     >
-      {inTree(render(row), row, place)}
+      {inTree(group === undefined ? render(row) : <GroupCell cell={group} />, row, place)}
     </MantineTable.Td>
   );
 }

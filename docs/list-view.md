@@ -53,6 +53,7 @@ Each row draws ledger's own control cells — the [drag handle](rows.md#row-orde
   }}
   ```
 
+- A **group's row** ([grouping.md](grouping.md)) is not given to `renderListRow`: it stands for its rows and has no value of its own, so its one cell holds the group's head — its expander, value and count — as its grouping column draws it, whether that column is in view or not.
 - A row's handlers answer the row itself, so an action button or a link in the cell works as it does in a cell of a column ([rows.md](rows.md#row-interaction)).
 - Say what each value is: there is no column head to hear it under. Put the column's name before a value that does not say it by itself, and give it to a screen reader for every one.
 - The cell is as wide as the control cells leave, and cuts nothing itself: truncate what is long.

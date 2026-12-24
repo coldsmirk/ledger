@@ -33,6 +33,7 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `display-rows.ts` | The body's display rows: each data row, and an expanded row's detail panel as a row of its own |
 | `data-row.tsx` / `detail-row.tsx` | A data row (its cells against the column window, or one full-width cell; its pointer handlers) and a detail panel's row |
 | `data-cell.tsx` | A data row's cell: the value or what stands in its place — group head, aggregate, instant control, open editor |
+| `group-cell.tsx` | A group's head: its expander, value and count, in the grouping column's cell or a list row's one cell |
 | `tree-place.tsx` | A row's place in its tree, drawn around the content of the cell that opens it: a table's first data cell, a list view's one cell |
 | `list-view.ts` / `list-cell.tsx` | What of the presentation a [list view](list-view.md) is drawn with, and its one cell |
 | `kept-top-row.tsx` | The row at the top of the viewport kept there as the table turns into a list and back |
