@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { DataTable } from "./data-table";
+import { afterEachFrame, frames } from "./frames.testing";
 
 import "@mantine/core/styles.css";
 import "./styles.css";
@@ -57,17 +58,6 @@ const place = (selector: string) => part(selector).getBoundingClientRect();
  * The control of this name in a row.
  */
 const control = (row: string, name: string) => part(`[data-row-id="${row}"] [aria-label="${name}"]`);
-
-/**
- * The next `count` frames, each drawn and past.
- */
-async function frames(count: number): Promise<void> {
-  for (let frame = 0; frame < count; frame += 1) {
-    await new Promise(resolve => {
-      requestAnimationFrame(resolve);
-    });
-  }
-}
 
 type Side = "left" | "right" | "top" | "bottom";
 
@@ -414,7 +404,7 @@ describe("a row scrolled to", () => {
     );
     await frames(3);
     handle.current?.scrollToRow("row-150", { align });
-    await expect.poll(() => document.querySelector("[data-row-id=\"row-150\"]")).not.toBeNull();
+    await expect.poll(afterEachFrame(() => document.querySelector("[data-row-id=\"row-150\"]"))).not.toBeNull();
     await frames(12);
 
     const row = place("[data-row-id=\"row-150\"]");
@@ -660,6 +650,6 @@ describe("the heads of a table whose rows are on their way", () => {
     const bar = part("[data-skeleton-bar]");
 
     expect(getComputedStyle(bar).opacity).toBe("0");
-    await expect.poll(() => getComputedStyle(bar).opacity).toBe("1");
+    await expect.poll(afterEachFrame(() => getComputedStyle(bar).opacity)).toBe("1");
   });
 });

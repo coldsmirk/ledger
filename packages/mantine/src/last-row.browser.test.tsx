@@ -12,6 +12,7 @@ import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { DataTable } from "./data-table";
+import { frames } from "./frames.testing";
 
 import "@mantine/core/styles.css";
 import "./styles.css";
@@ -78,14 +79,6 @@ function table(props: Partial<DataTableProps<Order>>) {
 const root = () => document.querySelector<HTMLElement>(".ledger-root")!;
 
 const rows = () => [...document.querySelectorAll<HTMLElement>(".ledger-row")];
-
-async function frames(count: number): Promise<void> {
-  for (let frame = 0; frame < count; frame += 1) {
-    await new Promise(resolve => {
-      requestAnimationFrame(resolve);
-    });
-  }
-}
 
 function cellOf(row: HTMLElement, columnId: string): HTMLElement {
   return row.querySelector<HTMLElement>(`[data-ledger-column-id="${CSS.escape(columnId)}"]`)!;

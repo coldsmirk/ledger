@@ -12,6 +12,7 @@ import { render } from "@testing-library/react";
 import { expect, it } from "vitest";
 
 import { DataTable } from "./data-table";
+import { afterEachFrame, frames } from "./frames.testing";
 
 import "@mantine/core/styles.css";
 import "./styles.css";
@@ -72,13 +73,7 @@ function heldAt(rowSelector: string): ReadonlyArray<{ left: number; width: numbe
   });
 }
 
-async function settled(): Promise<void> {
-  for (let frame = 0; frame < 5; frame += 1) {
-    await new Promise(resolve => {
-      requestAnimationFrame(resolve);
-    });
-  }
-}
+const settled = () => frames(5);
 
 it.each([
   { height: 300, rowHeight: undefined },
@@ -116,7 +111,7 @@ it("lets nothing be scrolled down to while the last row is cut", async () => {
     loading: false,
     data: orders
   }));
-  await expect.poll(() => getComputedStyle(viewport()).overflowY).toBe("scroll");
+  await expect.poll(afterEachFrame(() => getComputedStyle(viewport()).overflowY)).toBe("scroll");
   expect(viewport().tabIndex).toBe(0);
 });
 
@@ -163,7 +158,7 @@ it("follows the body as it grows", async () => {
   const before = skeletons();
 
   rerender(table({ h: 900 }));
-  await expect.poll(skeletons).toBeGreaterThan(before + 8);
+  await expect.poll(afterEachFrame(skeletons)).toBeGreaterThan(before + 8);
 });
 
 it("fills a body first shown after a while out of sight", async () => {
@@ -171,7 +166,7 @@ it("fills a body first shown after a while out of sight", async () => {
   await settled();
 
   rerender(<div>{table({ h: 900 })}</div>);
-  await expect.poll(() => skeletons() * document.querySelector<HTMLElement>("tr[data-skeleton]")!.offsetHeight)
+  await expect.poll(afterEachFrame(() => skeletons() * document.querySelector<HTMLElement>("tr[data-skeleton]")!.offsetHeight))
     .toBeGreaterThanOrEqual(viewport().clientHeight);
 });
 

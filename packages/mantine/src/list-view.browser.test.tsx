@@ -11,6 +11,7 @@ import { render } from "@testing-library/react";
 import { expect, it } from "vitest";
 
 import { DataTable } from "./data-table";
+import { afterEachFrame, frames } from "./frames.testing";
 
 import "@mantine/core/styles.css";
 import "./styles.css";
@@ -80,13 +81,7 @@ function topRow(): string | undefined {
   return rows.find(row => row.getBoundingClientRect().bottom > top + 1)?.dataset.rowId;
 }
 
-async function settled(): Promise<void> {
-  for (let frame = 0; frame < 8; frame += 1) {
-    await new Promise(resolve => {
-      requestAnimationFrame(resolve);
-    });
-  }
-}
+const settled = () => frames(8);
 
 it("takes the room it has, with nothing to scroll sideways, and gives the columns back", async () => {
   const { rerender } = render(table(true), { wrapper });
@@ -112,15 +107,15 @@ it.each([{ virtualizedRows: false }, { virtualizedRows: true }])(
     await settled();
 
     viewport().scrollTop = 1800;
-    await expect.poll(topRow).not.toBe("order-0");
+    await expect.poll(afterEachFrame(topRow)).not.toBe("order-0");
     await settled();
     const read = topRow();
 
     rerender(table(true, { virtualizedRows }));
-    await expect.poll(topRow).toBe(read);
+    await expect.poll(afterEachFrame(topRow)).toBe(read);
 
     rerender(table(false, { virtualizedRows }));
-    await expect.poll(topRow).toBe(read);
+    await expect.poll(afterEachFrame(topRow)).toBe(read);
   }
 );
 

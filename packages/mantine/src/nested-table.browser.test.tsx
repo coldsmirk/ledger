@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { DataTable } from "./data-table";
+import { frames } from "./frames.testing";
 
 import "@mantine/core/styles.css";
 import "./styles.css";
@@ -106,14 +107,6 @@ function host(props: Partial<DataTableProps<Line>>, own: Partial<DataTableProps<
       {...props as object}
     />
   );
-}
-
-async function frames(count: number): Promise<void> {
-  for (let frame = 0; frame < count; frame += 1) {
-    await new Promise(resolve => {
-      requestAnimationFrame(resolve);
-    });
-  }
 }
 
 const PSEUDO_ELEMENTS = [undefined, "::before", "::after"];

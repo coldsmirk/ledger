@@ -14,6 +14,7 @@ import { describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { DataTable } from "./data-table";
+import { afterEachFrame, frames } from "./frames.testing";
 
 import "@mantine/core/styles.css";
 import "./styles.css";
@@ -80,14 +81,6 @@ function above(drawn: HTMLElement): number {
   return Math.round(viewport().getBoundingClientRect().bottom - drawn.getBoundingClientRect().bottom);
 }
 
-async function frames(count: number): Promise<void> {
-  for (let frame = 0; frame < count; frame += 1) {
-    await new Promise(resolve => {
-      requestAnimationFrame(resolve);
-    });
-  }
-}
-
 /**
  * How far past the end of a row, a length less than none, the edge of the column it holds is drawn.
  */
@@ -139,7 +132,7 @@ describe("the sideways bar", () => {
     expect(above(row(39))).toBe(BAR);
 
     rerender(table(700));
-    await expect.poll(() => above(row(39))).toBe(0);
+    await expect.poll(afterEachFrame(() => above(row(39)))).toBe(0);
   });
 
   it.each([

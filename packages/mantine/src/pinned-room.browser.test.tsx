@@ -13,6 +13,7 @@ import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 import { DataTable } from "./data-table";
+import { afterEachFrame, frames } from "./frames.testing";
 import { defaultLabels } from "./labels";
 import { useDataTable } from "./use-data-table";
 
@@ -124,14 +125,6 @@ function saidReleased(): string[] {
   return [...document.querySelectorAll(".ledger-columns-panel [role=status]")].map(note => note.textContent).filter(Boolean);
 }
 
-async function frames(count: number): Promise<void> {
-  for (let frame = 0; frame < count; frame += 1) {
-    await new Promise(resolve => {
-      requestAnimationFrame(resolve);
-    });
-  }
-}
-
 async function scrolledTo(left: number): Promise<void> {
   viewport().scrollTo({ left });
   await frames(3);
@@ -160,9 +153,14 @@ async function happen(target: EventTarget, event: Event): Promise<void> {
 }
 
 /**
- * Presses a column's edge, and answers what carries it sideways from there and what lets it go.
+ * A column's edge in hand: what carries it sideways, and what lets it go.
  */
-function pressEdge(columnId: string): { carry: (by: number) => Promise<void>; release: () => Promise<void> } {
+interface HeldEdge {
+  carry: (by: number) => Promise<void>;
+  release: () => Promise<void>;
+}
+
+async function pressEdge(columnId: string): Promise<HeldEdge> {
   const handle = head(columnId).querySelector<HTMLElement>("[data-ledger-resizer]")!;
   const box = handle.getBoundingClientRect();
   let clientX = box.left + box.width / 2;
@@ -177,7 +175,7 @@ function pressEdge(columnId: string): { carry: (by: number) => Promise<void>; re
     pointerId: 1
   }));
 
-  void send(handle, "pointerdown");
+  await send(handle, "pointerdown");
 
   return {
     carry: async by => {
@@ -227,7 +225,7 @@ describe("a table too narrow for all that is pinned", () => {
     expect(root.dataset.scrolledStart).toBeUndefined();
 
     await scrolledTo(start + 20);
-    await expect.poll(() => root.dataset.scrolledStart).toBe("true");
+    await expect.poll(afterEachFrame(() => root.dataset.scrolledStart)).toBe("true");
     expect(cell("number").dataset.pinnedEdge).toBe("start");
   });
 
@@ -237,7 +235,7 @@ describe("a table too narrow for all that is pinned", () => {
     await frames(3);
 
     rerender(table(900, { onColumnPinningChange }));
-    await expect.poll(held).toEqual(["ledger:select", "ledger:expander", "number", "acts"]);
+    await expect.poll(afterEachFrame(held)).toEqual(["ledger:select", "ledger:expander", "number", "acts"]);
 
     await scrolledTo(200);
     expect(from("start", cell("ledger:select"))).toBe(0);
@@ -287,10 +285,10 @@ describe("a table too narrow for all that is pinned", () => {
   it("leaves what scrolls as much as the host asks", async () => {
     const notes = [column("number", 160), column("note", 300), column("acts", 56)];
     const { rerender } = render(table(PHONE, { columns: notes, scrollingMinWidth: 200 }), { wrapper });
-    await expect.poll(held).toEqual(["number"]);
+    await expect.poll(afterEachFrame(held)).toEqual(["number"]);
 
     rerender(table(PHONE, { columns: notes, scrollingMinWidth: 0 }));
-    await expect.poll(held).toEqual(["ledger:select", "ledger:expander", "number", "acts"]);
+    await expect.poll(afterEachFrame(held)).toEqual(["ledger:select", "ledger:expander", "number", "acts"]);
   });
 
   it("tells the host which columns are released, and that none is any more", async () => {
@@ -302,7 +300,7 @@ describe("a table too narrow for all that is pinned", () => {
     expect(onReleasedColumnsChange.mock.calls).toEqual([[["supplier"]]]);
 
     rerender(table(900, pinned));
-    await expect.poll(() => onReleasedColumnsChange.mock.calls).toEqual([[["supplier"]], [[]]]);
+    await expect.poll(afterEachFrame(() => onReleasedColumnsChange.mock.calls)).toEqual([[["supplier"]], [[]]]);
   });
 
   it("leaves the host with none as it leaves the page, whatever width it comes back at", async () => {
@@ -315,16 +313,16 @@ describe("a table too narrow for all that is pinned", () => {
     expect(onReleasedColumnsChange.mock.calls).toEqual([[["supplier"]], [[]]]);
 
     rerender(table(900, pinned));
-    await expect.poll(held).toEqual(["ledger:select", "ledger:expander", "number", "supplier", "acts"]);
+    await expect.poll(afterEachFrame(held)).toEqual(["ledger:select", "ledger:expander", "number", "supplier", "acts"]);
     expect(onReleasedColumnsChange).toHaveBeenCalledTimes(2);
   });
 
   it("says in the columns panel which of them there is no room for", async () => {
     const { rerender } = render(<TableAndPanel width={PHONE} />, { wrapper });
-    await expect.poll(saidReleased).toEqual([defaultLabels.releasedColumns(["supplier"])]);
+    await expect.poll(afterEachFrame(saidReleased)).toEqual([defaultLabels.releasedColumns(["supplier"])]);
 
     rerender(<TableAndPanel width={900} />);
-    await expect.poll(saidReleased).toEqual([]);
+    await expect.poll(afterEachFrame(saidReleased)).toEqual([]);
   });
 
   it("draws the columns in view where only those are drawn", async () => {
@@ -363,7 +361,7 @@ describe("the edge of a held column", () => {
     render(table(600, wide), { wrapper });
     await scrolledTo(300);
 
-    const edge = pressEdge("number");
+    const edge = await pressEdge("number");
 
     await edge.carry(270);
     expect(edgeOf("number")).toBe(470);
@@ -389,7 +387,7 @@ describe("the edge of a held column", () => {
     await scrolledTo(300);
     expect(held()).toEqual(["number"]);
 
-    const edge = pressEdge("number");
+    const edge = await pressEdge("number");
 
     await edge.carry(-100);
     expect(held()).toEqual(["number"]);
@@ -426,7 +424,7 @@ describe("the edge of a held column", () => {
       await frames(3);
       expect(edgeOf("supplier")).toBe(450);
 
-      const edge = pressEdge("number");
+      const edge = await pressEdge("number");
 
       await edge.carry(100);
       expect(edgeOf("number")).toBe(300);
@@ -482,7 +480,7 @@ describe("the edge of a held column", () => {
       render(table(390, given), { wrapper });
       await frames(3);
 
-      const edge = pressEdge("number");
+      const edge = await pressEdge("number");
 
       await edge.carry(0);
       expect(edgeOf("number")).toBe(270);
@@ -499,7 +497,7 @@ describe("the edge of a held column", () => {
       const { rerender } = render(table(390, given), { wrapper });
       await frames(3);
 
-      const edge = pressEdge("number");
+      const edge = await pressEdge("number");
 
       await edge.carry(0);
       await edge.carry(30);
@@ -556,7 +554,7 @@ describe("the edge of a held column", () => {
       await frames(3);
 
       const [number, code] = widthsOf("number", "code");
-      const edge = pressEdge(narrowed);
+      const edge = await pressEdge(narrowed);
 
       await edge.carry(-30);
       expect(widthsOf("number", "code")).toEqual([number, code! - 30]);
@@ -569,7 +567,7 @@ describe("the edge of a held column", () => {
       expect(widthsOf("number", "code"), "in a wider table").toEqual([number! + 40, code! - 30]);
     });
 
-    it.each<{ what: string; comeBack: (edge: ReturnType<typeof pressEdge>) => Promise<void> }>([
+    it.each<{ what: string; comeBack: (edge: HeldEdge) => Promise<void> }>([
       { what: "brought back by hand", comeBack: edge => edge.carry(50) },
       {
         what: "given up by Escape",
@@ -587,13 +585,13 @@ describe("the edge of a held column", () => {
       }), { wrapper });
       await frames(3);
 
-      const other = pressEdge("code");
+      const other = await pressEdge("code");
 
       await other.carry(-40);
       await other.release();
 
       const pressed = widthsOf("number", "code");
-      const edge = pressEdge("number");
+      const edge = await pressEdge("number");
 
       await edge.carry(-50);
       expect(widthsOf("number", "code")).toEqual([pressed[0]! - 50, pressed[1]]);
