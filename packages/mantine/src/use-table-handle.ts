@@ -17,6 +17,7 @@ import { resolveVirtualDisplayIndex } from "./display-snapshot";
 import { warnOnce } from "./env";
 import { ownElements } from "./own-elements";
 import { captureScrollSnapshot } from "./scroll-snapshot";
+import { scrollDrawnRowToTop } from "./top-row";
 import { useEventCallback } from "./utils";
 
 type BodyVirtualizer = Virtualizer<HTMLDivElement, Element>;
@@ -123,17 +124,6 @@ function scrollColumn<TData extends RowData>(
   // RTL viewports scroll into negative territory; the math above is direction-agnostic.
   const rtl = getComputedStyle(element).direction === "rtl";
   element.scrollTo({ behavior: options?.behavior, left: rtl ? -left : left });
-}
-
-/**
- * Scrolls `viewport`, and nothing around it, until the row `rowId` it draws stands at its top.
- */
-function scrollDrawnRowToTop(viewport: HTMLDivElement, rowId: string): void {
-  const row = ownElements(viewport, ":scope tr[data-row-id]").find(element => element.dataset.rowId === rowId);
-
-  if (row) {
-    viewport.scrollTop += row.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
-  }
 }
 
 function startEditing(editing: LedgerEditingController | undefined, rowId: string, columnId: string | undefined): void {

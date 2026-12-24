@@ -6,26 +6,7 @@ import type { ReactNode, RefObject } from "react";
  */
 import { Component } from "react";
 
-import { ownElements } from "./own-elements";
-
-/**
- * The row standing at the top of `viewport`, clear of the rows pinned over it; none where the table
- * stands at its beginning, which it keeps of itself.
- */
-function topRowId(viewport: HTMLDivElement | null): string | null {
-  if (viewport === null || viewport.scrollTop === 0) {
-    return null;
-  }
-
-  const rows = ownElements(viewport, ":scope tr[data-row-id]");
-  const covered = rows
-    .filter(row => row.dataset.pinnedRow === "top")
-    .reduce((height, row) => height + row.getBoundingClientRect().height, 0);
-  const top = viewport.getBoundingClientRect().top + covered;
-  const standing = rows.find(row => row.dataset.pinnedRow === undefined && row.getBoundingClientRect().bottom > top + 1);
-
-  return standing?.dataset.rowId ?? null;
-}
+import { topRowId } from "./top-row";
 
 interface KeptTopRowProps {
   listView: boolean;

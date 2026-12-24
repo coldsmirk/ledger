@@ -36,7 +36,7 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `group-cell.tsx` | A group's head: its expander, value and count, in the grouping column's cell or a list row's one cell |
 | `tree-place.tsx` | A row's place in its tree, drawn around the content of the cell that opens it: a table's first data cell, a list view's one cell |
 | `list-view.ts` / `list-cell.tsx` | What of the presentation a [list view](list-view.md) is drawn with, and its one cell |
-| `kept-top-row.tsx` | The row at the top of the viewport kept there as the table turns into a list and back |
+| `top-row.ts` / `kept-top-row.tsx` | The row at the top of the viewport, clear of the rows pinned over it: found, brought there, and kept there as the table turns into a list and back |
 | `virtual-center-rows.tsx` | The center zone under row virtualization: TanStack Virtual's window over the strip that the pinned rows and the sideways bar leave, and the spacer rows around it |
 | `use-skeleton-row-count.ts` | How many skeleton rows fill the body |
 | `loading-rows.tsx` | The skeleton rows, and the row under the rows while the next page loads or after it failed; the heads' bars before the first rows are the stylesheet's, by the root's `data-skeleton-header` |

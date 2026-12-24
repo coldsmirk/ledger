@@ -48,9 +48,10 @@ function listRow(row: Row<Order>): ReactNode {
   );
 }
 
-function table(listView: boolean, props: { virtualizedRows?: boolean; h?: number } = {}) {
+function table(listView: boolean, props: { virtualizedRows?: boolean; h?: number; pinned?: string[] } = {}) {
   return (
     <DataTable<Order>
+      enableRowPinning
       enableRowSelection
       columns={columns}
       data={orders}
@@ -58,6 +59,7 @@ function table(listView: boolean, props: { virtualizedRows?: boolean; h?: number
       h={props.h ?? 400}
       listView={listView}
       renderListRow={listRow}
+      rowPinning={{ top: props.pinned ?? [], bottom: [] }}
       virtualizedRows={props.virtualizedRows ?? false}
       w={390}
     />
@@ -71,14 +73,14 @@ function wrapper({ children }: { children: ReactNode }) {
 const viewport = () => document.querySelector<HTMLElement>(".ledger-scroller [data-scrollarea-viewport]")!;
 
 /**
- * The id of the row standing at the top of the body.
+ * The id of the row standing at the top of the body, clear of the rows pinned there.
  */
 function topRow(): string | undefined {
-  const { top } = viewport().getBoundingClientRect();
-
   const rows = [...document.querySelectorAll<HTMLElement>(".ledger-tbody tr[data-row-id]")];
+  const pinned = rows.filter(row => row.dataset.pinnedRow === "top");
+  const top = pinned.at(-1)?.getBoundingClientRect().bottom ?? viewport().getBoundingClientRect().top;
 
-  return rows.find(row => row.getBoundingClientRect().bottom > top + 1)?.dataset.rowId;
+  return rows.find(row => row.dataset.pinnedRow === undefined && row.getBoundingClientRect().bottom > top + 1)?.dataset.rowId;
 }
 
 const settled = () => frames(8);
@@ -100,10 +102,15 @@ it("takes the room it has, with nothing to scroll sideways, and gives the column
   expect(viewport().scrollWidth).toBeGreaterThan(viewport().clientWidth);
 });
 
-it.each([{ virtualizedRows: false }, { virtualizedRows: true }])(
-  "keeps the row at the top as the table turns into a list and back, virtualized: $virtualizedRows",
-  async ({ virtualizedRows }) => {
-    const { rerender } = render(table(false, { virtualizedRows }), { wrapper });
+it.each([
+  { virtualizedRows: false, pinned: [] },
+  { virtualizedRows: true, pinned: [] },
+  { virtualizedRows: false, pinned: ["order-3", "order-4"] },
+  { virtualizedRows: true, pinned: ["order-3", "order-4"] }
+])(
+  "keeps the row at the top as the table turns into a list and back, virtualized: $virtualizedRows, pinned: $pinned",
+  async ({ virtualizedRows, pinned }) => {
+    const { rerender } = render(table(false, { virtualizedRows, pinned }), { wrapper });
     await settled();
 
     viewport().scrollTop = 1800;
@@ -111,10 +118,10 @@ it.each([{ virtualizedRows: false }, { virtualizedRows: true }])(
     await settled();
     const read = topRow();
 
-    rerender(table(true, { virtualizedRows }));
+    rerender(table(true, { virtualizedRows, pinned }));
     await expect.poll(afterEachFrame(topRow)).toBe(read);
 
-    rerender(table(false, { virtualizedRows }));
+    rerender(table(false, { virtualizedRows, pinned }));
     await expect.poll(afterEachFrame(topRow)).toBe(read);
 
     // The window of rows is drawn anew once no scroll has come for a while.
