@@ -1,10 +1,10 @@
-import type { Row, SortingState, TableInstance } from "@coldsmirk/ledger-mantine";
+import type { Cell, Row, SortingState, TableInstance } from "@coldsmirk/ledger-mantine";
 import type { ComboboxItem } from "@mantine/core";
 
 import type { Person } from "../data";
 
-import { DataTable, flexRender, useDataTable } from "@coldsmirk/ledger-mantine";
-import { Box, Button, Group, SegmentedControl, Select, Slider, Stack, Text } from "@mantine/core";
+import { DataTable, flexRender, isInjectedColumn, useDataTable } from "@coldsmirk/ledger-mantine";
+import { Box, Button, Group, SegmentedControl, Select, Slider, Stack, Text, VisuallyHidden } from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
 import { useCallback, useMemo, useState } from "react";
 
@@ -51,11 +51,43 @@ const TABLE_MIN_ROOM = 560;
 type ViewChoice = "room" | "table" | "list";
 
 /**
+ * The columns whose values do not say what they are by themselves: their column's name stands before them,
+ * and they are never cut.
+ */
+const FIGURES = new Set(["age", "balance", "joinedAt"]);
+
+/**
+ * A value of the second line, whole where it stands, or cut where it is words that begin the line. Its
+ * column's name is always heard.
+ */
+function Value({ cell, leading }: { cell: Cell<Person, unknown>; leading: boolean }) {
+  const figure = FIGURES.has(cell.column.id);
+  const name = `${String(cell.column.columnDef.header)} `;
+
+  return (
+    <Box
+      component="span"
+      style={leading && !figure
+        ? {
+            minWidth: 0,
+            overflow: "hidden",
+            textOverflow: "ellipsis"
+          }
+        : { flex: "none" }}
+    >
+      {figure ? name : <VisuallyHidden>{name}</VisuallyHidden>}
+      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+    </Box>
+  );
+}
+
+/**
  * One person in two lines: who, and their state at the end of the first; what tells them from the next
- * on the second, each as its column draws it, in the order and visibility the reader arranged.
+ * on the second, each as its column draws it, in the order and visibility the reader arranged. The second
+ * line wraps and is one line high, so what does not fit is not drawn, and nothing is measured.
  */
 function PersonLines({ row }: { row: Row<Person> }) {
-  const cells = row.getVisibleCells().filter(cell => !cell.column.id.startsWith("ledger:"));
+  const cells = row.getVisibleCells().filter(cell => !isInjectedColumn(cell.column.id));
   const status = cells.find(cell => cell.column.id === "status");
   const [first, ...rest] = cells.filter(cell => cell !== status);
 
@@ -69,13 +101,15 @@ function PersonLines({ row }: { row: Row<Person> }) {
         {status && flexRender(status.column.columnDef.cell, status.getContext())}
       </Group>
 
-      <Text truncate c="dimmed" size="xs">
-        {rest.map(cell => (
-          <Box key={cell.id} component="span" me="xs">
-            {flexRender(cell.column.columnDef.cell, cell.getContext())}
-          </Box>
-        ))}
-      </Text>
+      <Group
+        c="dimmed"
+        fz="xs"
+        gap="xs"
+        h="1lh"
+        style={{ overflow: "hidden", whiteSpace: "nowrap" }}
+      >
+        {rest.map((cell, index) => <Value key={cell.id} cell={cell} leading={index === 0} />)}
+      </Group>
     </Stack>
   );
 }
