@@ -13,10 +13,9 @@ import { tableOf } from "./own-elements";
 import { leadingNumber } from "./utils";
 
 /**
- * A control whose focus is to be seen, as the browser judges it, and that no pointer is pressing: one
- * moved between the press and its release loses the click.
+ * A control whose focus is to be seen, as the browser judges it.
  */
-const SHOWS_ITS_FOCUS = ":focus-visible:not(:active)";
+const SHOWS_ITS_FOCUS = ":focus-visible";
 
 /**
  * How many frames the browser's own scroll to a control is waited for. Chromium and Firefox have scrolled as
@@ -72,9 +71,25 @@ export function useFocusReveal(
 
     const { ownerDocument } = main;
     let frame = 0;
+    // Set while the focus that comes is a press's: a browser moves it as it says that a press begins, which of a
+    // finger's it does once that is lifted.
+    let pressing: ReturnType<typeof setTimeout> | undefined;
     // As its window is left, the focused control hears `focusout` though the document goes on holding it, and
     // `focusin` again as the window is returned to: the focus has come from nowhere.
     let heldByWindow: EventTarget | null = null;
+
+    const release = () => {
+      clearTimeout(pressing);
+      pressing = undefined;
+    };
+
+    // What a pointer presses stays under it: moved before the release, it would lose the click. The focus has come
+    // by whatever runs next, and a release outside the table is not heard in it.
+    const press = () => {
+      cancelAnimationFrame(frame);
+      release();
+      pressing = setTimeout(release, 0);
+    };
 
     const leave = ({ target }: FocusEvent) => {
       heldByWindow = target === ownerDocument.activeElement ? target : null;
@@ -89,7 +104,7 @@ export function useFocusReveal(
 
       heldByWindow = null;
 
-      if (returned || !region || tableOf(control) !== main) {
+      if (returned || pressing !== undefined || !region || tableOf(control) !== main) {
         return;
       }
 
@@ -113,11 +128,19 @@ export function useFocusReveal(
       look(FRAMES_TO_COME);
     };
 
+    // Captured, so that they are heard before what is pressed hears them, and may take the focus by itself.
+    main.addEventListener("pointerdown", press, { capture: true });
+    main.addEventListener("mousedown", press, { capture: true });
+    main.addEventListener("mouseup", release, { capture: true });
     main.addEventListener("focusout", leave);
     main.addEventListener("focusin", arrive);
 
     return () => {
       cancelAnimationFrame(frame);
+      clearTimeout(pressing);
+      main.removeEventListener("pointerdown", press, true);
+      main.removeEventListener("mousedown", press, true);
+      main.removeEventListener("mouseup", release, true);
       main.removeEventListener("focusout", leave);
       main.removeEventListener("focusin", arrive);
     };

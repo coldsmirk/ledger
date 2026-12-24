@@ -9,7 +9,7 @@ import type { ColumnDef, DataTableHandle } from "./types";
 import { DirectionProvider, MantineProvider } from "@mantine/core";
 import { render, screen } from "@testing-library/react";
 import { createRef } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
 import { DataTable } from "./data-table";
@@ -98,6 +98,14 @@ async function slipBeneath(box: Element, cover: Element, side: Side): Promise<vo
 }
 
 /**
+ * A cell that draws a text of this name that is edited where it stands. Firefox never says of one that it is
+ * pressed (`:active`).
+ */
+function editable(name: string) {
+  return () => <div contentEditable suppressContentEditableWarning aria-label={name} role="textbox" style={{ width: 120 }}>{name}</div>;
+}
+
+/**
  * A cell that draws a button of this name, which a browser scrolls for by other rules than a text box.
  */
 function button(name: string) {
@@ -115,15 +123,19 @@ function button(name: string) {
 }
 
 describe("a control in what is pinned, or beneath it", () => {
+  // What is drawn in a column but a text box.
+  const DRAWN: Partial<Record<string, ReturnType<typeof button>>> = {
+    three: button("three"),
+    four: editable("four"),
+    five: button("five")
+  };
   const boxes = ["one", "two", "three", "four", "five", "six"].map<ColumnDef<Shipment, any>>(name => {
     return {
       id: name,
       header: name,
       size: 160,
       accessorFn: () => name,
-      cell: name === "three" || name === "five"
-        ? button(name)
-        : () => <input aria-label={name} style={{ width: 120 }} />
+      cell: DRAWN[name] ?? (() => <input aria-label={name} style={{ width: 120 }} />)
     };
   });
   const columns: Array<ColumnDef<Shipment, any>> = [
@@ -342,23 +354,87 @@ describe("a control in what is pinned, or beneath it", () => {
     expect(clearance(box, pinned, "left")).toBeCloseTo(-10, 0);
   });
 
-  it.each(["two", "three"])("stays under a pointer that presses it, a text box (two) or a button (three): %s", async name => {
+  it.each([
+    {
+      what: "a text box",
+      name: "two",
+      late: false
+    },
+    {
+      what: "a text box",
+      name: "two",
+      late: true
+    },
+    {
+      what: "a button",
+      name: "three",
+      late: false
+    },
+    {
+      what: "a button",
+      name: "three",
+      late: true
+    },
+    {
+      what: "a text edited where it stands",
+      name: "four",
+      late: false
+    },
+    {
+      what: "a text edited where it stands",
+      name: "four",
+      late: true
+    }
+  ])("stays under a pointer that presses it: $what, the next frame past the press: $late", async ({ name, late }) => {
     await draw();
 
     const box = control("row-4", name);
     const pinned = part("[data-row-id=\"row-4\"] [data-pinned=\"start\"]");
+    const pressed = 80;
     let clicks = 0;
 
     box.addEventListener("click", () => {
       clicks += 1;
     });
     await slipBeneath(box, pinned, "left");
-    await userEvent.click(box, { delay: 80, position: { x: 18, y: 10 } });
+
+    const next = vi.spyOn(globalThis, "requestAnimationFrame");
+
+    if (late) {
+      next.mockImplementation(callback => Number(setTimeout(() => callback(performance.now()), 2 * pressed)));
+    }
+
+    await userEvent.click(box, { delay: pressed, position: { x: 18, y: 10 } });
+    await new Promise(resolve => {
+      setTimeout(resolve, 2 * pressed);
+    });
+    next.mockRestore();
     await frames(AT_REST);
 
     expect(document.activeElement).toBe(box);
     expect(clicks).toBe(1);
     expect(clearance(box, pinned, "left")).toBeCloseTo(-10, 0);
+  });
+
+  it("comes out from beneath as a tap on another opens it, once the finger is lifted", async () => {
+    await draw();
+
+    const box = control("row-4", "two");
+    const opener = control("row-4", "three");
+    const pinned = part("[data-row-id=\"row-4\"] [data-pinned=\"start\"]");
+
+    await slipBeneath(box, pinned, "left");
+    opener.addEventListener("click", () => box.focus({ preventScroll: true }));
+
+    // A browser says a tap as a mouse's press, its release and its click, one upon the other.
+    for (const name of ["mousedown", "mouseup", "click"]) {
+      opener.dispatchEvent(new MouseEvent(name, { bubbles: true }));
+    }
+
+    await frames(AT_REST);
+
+    expect(document.activeElement).toBe(box);
+    expect(clearance(box, pinned, "left")).toBeGreaterThan(-1);
   });
 
   it("takes the body along as it is reached by Tab along the header", async () => {
