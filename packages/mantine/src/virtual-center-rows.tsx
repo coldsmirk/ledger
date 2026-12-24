@@ -8,7 +8,7 @@ import type { ScrollSnapshotData } from "./scroll-snapshot";
  * The center zone's rows under row virtualization: the window TanStack Virtual keeps, and the
  * spacer rows standing for the rows outside it.
  */
-import { measureElement, observeElementRect, useVirtualizer } from "@tanstack/react-virtual";
+import { elementScroll, measureElement, observeElementRect, useVirtualizer } from "@tanstack/react-virtual";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 import { resolveInitialVirtualRestore } from "./scroll-snapshot";
@@ -23,6 +23,28 @@ import { resolveInitialVirtualRestore } from "./scroll-snapshot";
  */
 const measureRow: typeof measureElement = (element, entry, instance) => entry?.borderBoxSize[0]?.blockSize
   ?? measureElement(element, entry, instance);
+
+/**
+ * Scrolls as far as TanStack Virtual asks, to the nearest pixel in a browser that scrolls by whole ones. Safari
+ * drops the fraction, so that a row above the viewport's top, a third of a pixel shorter than it was reckoned,
+ * was made up for by a whole pixel, and what is read moved by the rest: once for each such row, and all one way.
+ */
+const scrollToNearest: typeof elementScroll = (offset, options, instance) => {
+  elementScroll(offset, options, instance);
+
+  const { scrollElement } = instance;
+
+  if (scrollElement === null || options.behavior === "smooth") {
+    return;
+  }
+
+  const asked = offset + (options.adjustments ?? 0);
+  const dropped = asked - scrollElement.scrollTop;
+
+  if (dropped > 0.5 && dropped < 1) {
+    scrollElement.scrollTop = Math.round(asked);
+  }
+};
 
 interface VirtualCenterRowsProps {
   centerDisplayRows: ReadonlyArray<DisplayRow<any>>;
@@ -125,6 +147,7 @@ function useCenterVirtualizer({
     },
     measureElement: measureRow,
     observeElementRect: observeStrip,
+    scrollToFn: scrollToNearest,
     overscan,
     // The upstream React 19 compatibility setting: with it on, a row measured as its ref
     // attaches (a scrollToIndex landing in unmeasured territory) has the virtualizer calling

@@ -116,6 +116,10 @@ it.each([{ virtualizedRows: false }, { virtualizedRows: true }])(
 
     rerender(table(false, { virtualizedRows }));
     await expect.poll(afterEachFrame(topRow)).toBe(read);
+
+    // The window of rows is drawn anew once no scroll has come for a while.
+    await frames(20);
+    expect(topRow()).toBe(read);
   }
 );
 
