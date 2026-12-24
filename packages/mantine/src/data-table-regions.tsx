@@ -281,6 +281,7 @@ export function BodyContent<TData extends RowData>(props: BodyContentProps<TData
         error={status.errorActive ? presentation.error : undefined}
         filtersActive={status.filtersActive}
         isEmpty={status.isEmpty}
+        loading={presentation.loading === true}
         rowsLength={status.rowsLength}
         onRetry={presentation.onRetry}
       />

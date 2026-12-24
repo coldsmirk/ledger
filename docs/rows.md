@@ -135,7 +135,7 @@ Pair `getSubRows` with `enableRowOrdering` (boolean or per-row predicate) and `o
 | Prop | Presentation |
 | --- | --- |
 | `loading` with **no rows yet** | Skeleton rows, as many as fill the body ([below](#before-the-first-rows)), and bars for every head of a table with a column that takes its width from the rows ([below](#before-the-first-rows)) |
-| `loading` with rows present | A blurring `LoadingOverlay` above the current rows — the data stays visible during refetches |
+| `loading` with rows present | A blurring `LoadingOverlay` over the rows — the data stays visible during refetches, and takes no press. The heads, the footer and the pagination bar stay clear of it and take every press meanwhile, so a second press on a head is heard |
 | `loadingMore` | A trailing loader row under the last data row ([virtualization.md](virtualization.md)) |
 | `loadMoreError` | Replaces the trailing loader row with the message (`true` uses `labels.loadMoreError`; a node replaces it) plus a retry button that fires `onEndReached` again, held while the page is asked for again ([below](#asking-for-the-next-page-again)) |
 | Zero rows and not loading | The `emptyState` node — or the default Mantine `EmptyState` — overlaid and centered in the visible body region (`data-empty` on the root gives the region a 16rem floor under indefinite parents) |

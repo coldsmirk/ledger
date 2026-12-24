@@ -19,7 +19,7 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `use-column-geometry.tsx` | Column geometry: display order, the width engine's pixels and the drag that changes one, the pinned columns held in the room there is, the column window, and the CSS variables and cols they are written as |
 | `use-viewport-fit.ts` | How the body's content sits in its viewport: the axes it overflows on, whether there is body under the last row, the sideways bar's room |
 | `display-snapshot.ts` | The rows one committed render shows in display order — what the keyboard, the announcements and the handle answer from |
-| `body-status.ts` / `body-panels.tsx` | What the body shows — rows, skeletons, the empty or the error panel — with the ARIA row counts, and the two panels |
+| `body-status.ts` / `body-panels.tsx` | What the body shows — rows, skeletons, the empty or the error panel — with the ARIA row counts, and what lies over it: the two panels and the loading veil |
 | `use-infinite-loading.ts` / `use-scroll-regions.ts` | `onEndReached` once per data and on retry; the header and footer following the body's scroll and taking it along with their own, the pinned-edge shadows, the mount's scroll restoration |
 | `use-focus-reveal.ts` | A control whose focus is to be seen, brought out from beneath what is pinned |
 | `use-table-handle.ts` | The imperative handle: scrolling to a row, an index or a column, the scroll snapshot, starting and stopping an edit |

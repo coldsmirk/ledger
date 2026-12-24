@@ -1,13 +1,15 @@
 import type { ReactNode } from "react";
 
 /**
- * The body's state panels (docs/rows.md#loading-empty-and-error-states): nothing to show, and a
- * load that failed. Each overlays the body, yet sits inside the ARIA table, which owns only rows:
- * a panel is the one cell of a row spanning every column, the load-more error row's shape, with
- * its live region inside the cell (a live role on the cell would displace `cell`). The row takes
- * no box, since its only child is positioned, so the panel still overlays the scroller.
+ * What lies over the body (docs/rows.md#loading-empty-and-error-states): the panels saying there is
+ * nothing to show or a load failed, and the veil over rows being read again. Each overlays the scroller
+ * alone, leaving the heads, the footer and the pagination bar clear, yet sits inside the ARIA table,
+ * which owns only rows: a panel is the one cell of a row spanning every column, the load-more error
+ * row's shape, with its live region inside the cell (a live role on the cell would displace `cell`),
+ * and the veil, which says nothing, is kept out of the tree. Neither takes a box, since its only child
+ * is positioned.
  */
-import { Button, EmptyState } from "@mantine/core";
+import { Button, EmptyState, LoadingOverlay } from "@mantine/core";
 
 import { useDataTableContext } from "./context";
 
@@ -139,7 +141,23 @@ function ErrorPanel({
   );
 }
 
+/**
+ * The veil over rows that are being read again: what is beneath takes no press, and the table says it is
+ * busy by `aria-busy`.
+ */
+function LoadingVeil() {
+  return (
+    <div aria-hidden>
+      <LoadingOverlay visible overlayProps={{ blur: 1 }} zIndex={20} />
+    </div>
+  );
+}
+
 interface BodyPanelsProps extends PanelPlace {
+  /**
+   * The table's `loading` prop: rows that are here lie under a veil.
+   */
+  loading: boolean;
   /**
    * Nothing is loading, nothing failed, and there are no rows.
    */
@@ -155,9 +173,10 @@ interface BodyPanelsProps extends PanelPlace {
 }
 
 /**
- * The panel the body's state calls for, if any.
+ * What the body's state calls for over it, if anything.
  */
 export function BodyPanels({
+  loading,
   isEmpty,
   filtersActive,
   emptyState,
@@ -166,6 +185,10 @@ export function BodyPanels({
   rowsLength,
   ...place
 }: BodyPanelsProps) {
+  if (loading && rowsLength > 0) {
+    return <LoadingVeil />;
+  }
+
   if (isEmpty) {
     return <EmptyPanel {...place} emptyState={emptyState} filtersActive={filtersActive} />;
   }

@@ -25,12 +25,12 @@ import type { TableRowReorder } from "./use-table-row-reorder";
  * Sugar mode (`data`/`columns` inline) and hook mode (`table`) render through the same core;
  * the split components below keep the hook call unconditional.
  */
-import { Box, genericFactory, LoadingOverlay, useProps, useStyles, VisuallyHidden } from "@mantine/core";
+import { Box, genericFactory, useProps, useStyles, VisuallyHidden } from "@mantine/core";
 import { useEffect, useId, useMemo } from "react";
 
 import { useActiveRowKeyboard } from "./active-row-keyboard";
 import { awaitsFirstRows, bodyStatus } from "./body-status";
-import { isInternalColumn } from "./build-columns";
+import { isInjectedColumn } from "./build-columns";
 import { isColumnOrderingEnabled } from "./column-order";
 import { DataTableColumnsPanel } from "./columns-panel";
 import { DataTableProvider, useDataTableContext } from "./context";
@@ -186,7 +186,7 @@ function useRowNaming<TData extends RowData>(
   labels: Required<DataTableLabels>
 ): RowNaming<TData> {
   const leadingColumn = useMemo(
-    () => columns.find(column => !isInternalColumn(column.id) && column.accessorFn !== undefined) ?? null,
+    () => columns.find(column => !isInjectedColumn(column.id) && column.accessorFn !== undefined) ?? null,
     [columns]
   );
 
@@ -531,8 +531,6 @@ function DataTableFrame<TData extends RowData>({ frame }: { frame: TableFrame<TD
           onKeyDown: keyboard.onKeyDown
         })}
       />
-
-      {presentation.loading && status.rowsLength > 0 && <LoadingOverlay visible overlayProps={{ blur: 1 }} zIndex={20} />}
 
       {status.paginationEnabled && presentation.withPaginationBar
         && <PaginationBar pageSizeOptions={presentation.pageSizeOptions ?? DEFAULT_PAGE_SIZE_OPTIONS} table={table} />}
