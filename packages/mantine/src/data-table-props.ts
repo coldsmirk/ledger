@@ -194,6 +194,12 @@ export interface DataTableBaseProps<TData extends RowData>
 
   /* State presentation */
   loading?: boolean;
+  /**
+   * How many rows `loading` awaits, where that is known before they come — counted apart, or kept
+   * from an earlier read: the skeleton draws that many, and never more than fill the body
+   * ([rows.md](../docs/rows.md#before-the-first-rows)).
+   */
+  loadingRowCount?: number;
   emptyState?: ReactNode;
   /**
    * Loading the data failed — shows an error panel over the body (`true` uses `labels.error`;

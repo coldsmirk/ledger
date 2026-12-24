@@ -199,6 +199,37 @@ it("holds at its edges the columns its rows will hold there, however far it is s
   expect(heldAt("tr[data-skeleton]")).toEqual(heldAt(".ledger-thead tr"));
 });
 
+it.each([1, 7, 20])("stands a table as tall as its %i awaited rows will make it", async count => {
+  const { rerender } = render(table({ loadingRowCount: count }), { wrapper });
+  await settled();
+
+  expect(skeletons()).toBe(count);
+  const height = root().offsetHeight;
+
+  rerender(table({
+    loading: false,
+    loadingRowCount: count,
+    data: orders.slice(0, count)
+  }));
+  await settled();
+  expect(root().offsetHeight).toBe(height);
+});
+
+it("fills no more than its body with the rows awaited", async () => {
+  const { rerender } = render(table({ h: 300, loadingRowCount: 60 }), { wrapper });
+  await settled();
+
+  const drawn = skeletons();
+  const room = viewport().clientHeight;
+
+  rerender(table({
+    h: 300,
+    loading: false,
+    data: orders
+  }));
+  expect(drawn).toBe(rowsIn(room));
+});
+
 it("draws no more than a page brings", () => {
   render(table({
     h: 900,

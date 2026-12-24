@@ -169,6 +169,7 @@ The two do not go together: an instance holds its own options, and would read no
 | `loadingMore` | `boolean` | `false` | Trailing loader row |
 | `loadMoreError` | `boolean \| ReactNode` | — | Replaces the loader row with a message + retry, the retry held from its press until the page is answered ([rows.md](rows.md#asking-for-the-next-page-again)) |
 | `loading` | `boolean` | `false` | Skeletons (no rows) or overlay (rows present) |
+| `loadingRowCount` | `number` | — | The rows `loading` awaits, where known: the skeleton draws that many ([rows.md](rows.md#before-the-first-rows)) |
 | `emptyState` | `ReactNode` | Mantine `EmptyState`, `labels.empty` / `labels.noResults` | Overlaid and centered; no-results shows while filters are active |
 | `error` | `boolean \| ReactNode` | — | Error panel over the body; precedence over empty ([rows.md](rows.md#loading-empty-and-error-states)) |
 | `onRetry` | `() => void` | — | Adds the retry button to the error panel |

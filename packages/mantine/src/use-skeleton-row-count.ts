@@ -17,6 +17,10 @@ export interface SkeletonRowsAsked {
    */
   readonly isShown: boolean;
   /**
+   * The rows awaited, where the host knows how many they are: no more come.
+   */
+  readonly awaited: number | undefined;
+  /**
    * The rows of a page, where the table is paginated: no page brings more.
    */
   readonly pageSize: number | undefined;
@@ -45,6 +49,7 @@ function rowsToFill(viewport: HTMLElement): number | undefined {
 export function useSkeletonRowCount({
   viewport,
   isShown,
+  awaited,
   pageSize
 }: SkeletonRowsAsked): number {
   const [filling, setFilling] = useState<number>();
@@ -67,7 +72,13 @@ export function useSkeletonRowCount({
     return () => observer.disconnect();
   }, [isShown, viewport]);
 
-  const most = pageSize ?? Infinity;
+  const most = Math.min(awaited ?? Infinity, pageSize ?? Infinity);
 
-  return filling === undefined ? Math.min(Math.max(most, FEWEST), MOST_UNMEASURED) : Math.min(filling, most);
+  if (filling !== undefined) {
+    return Math.min(filling, most);
+  }
+
+  // Rows the host has counted are drawn as they are; else the page size counts them, between the
+  // fewest and the most drawn unmeasured.
+  return awaited === undefined ? Math.min(Math.max(most, FEWEST), MOST_UNMEASURED) : most;
 }

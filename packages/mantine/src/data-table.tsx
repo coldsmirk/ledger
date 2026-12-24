@@ -570,6 +570,7 @@ function DataTableCore<TData extends RowData>({
   const skeletonRowCount = useSkeletonRowCount({
     viewport: body.viewport,
     isShown: awaitsFirstRows(presentation, displayRowCount),
+    awaited: presentation.loadingRowCount,
     pageSize: ledger?.enablePagination === true ? table.state.pagination.pageSize : undefined
   });
   const status = bodyStatus(table, presentation, { displayRowCount, skeletonRowCount }, scrolling.loadMoreRetry);

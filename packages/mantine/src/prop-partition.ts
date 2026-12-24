@@ -188,6 +188,7 @@ const TABLE_PROP_KEYS = [
   "loadingMore",
   "loadMoreError",
   "loading",
+  "loadingRowCount",
   "emptyState",
   "error",
   "onRetry",
