@@ -170,13 +170,13 @@ it("keeps a tree's indent and expander on its one cell, and says its level and b
   expect(report.querySelector<HTMLElement>("[data-tree-cell]")!.style.paddingInlineStart).toBe("20px");
 });
 
-it("draws the skeleton as a bar over each row's one cell", () => {
-  shown(<Listed loading data={[]} loadingRowCount={2} />);
+it("draws the skeleton as a bar over each row's one cell, dressed as that cell is", () => {
+  shown(<Listed loading classNames={{ listCell: "host-line" }} data={[]} loadingRowCount={2} />);
 
-  const skeletons = [...document.querySelectorAll("tr[data-skeleton]")];
+  const cells = [...document.querySelectorAll("tr[data-skeleton] td")];
 
-  expect(skeletons.length).toBeGreaterThan(0);
-  expect(skeletons.every(row => row.querySelectorAll("td").length === 1)).toBe(true);
+  expect(cells).toHaveLength(document.querySelectorAll("tr[data-skeleton]").length);
+  expect(cells.every(cell => cell.matches(".ledger-list-cell.host-line[data-list-cell]"))).toBe(true);
 });
 
 it("leaves a row that spans the table as it is", () => {

@@ -14,7 +14,7 @@ import { MIN_TARGET_SIZE } from "./size";
 
 /**
  * A bar over the column `columnId`, held where the cells it stands for will be; over a list view's one
- * cell where there is none.
+ * cell, dressed as that cell is, where there is none.
  */
 function SkeletonCell({ columnId, leading }: { columnId: string | null; leading: boolean }) {
   const {
@@ -25,7 +25,13 @@ function SkeletonCell({ columnId, leading }: { columnId: string | null; leading:
   const heldAt = columnId === null ? undefined : heldPlace([columnId], held);
 
   return (
-    <MantineTable.Td data-leading={leading || undefined} role={cellRole} {...getStyles("cell", { style: heldAt?.style })} {...heldAt?.attributes}>
+    <MantineTable.Td
+      data-leading={leading || undefined}
+      data-list-cell={columnId === null || undefined}
+      role={cellRole}
+      {...getStyles(columnId === null ? "listCell" : "cell", { style: heldAt?.style })}
+      {...heldAt?.attributes}
+    >
       {/* One line tall, like the text the row will hold: a bare 10px bar made every
           skeleton row a line shorter than a data row, and the table jumped when the data
           arrived. */}
