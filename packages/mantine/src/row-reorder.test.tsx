@@ -534,12 +534,18 @@ describe("the handle", () => {
     }
   });
 
-  it("says on a handle that cannot be dragged why, as its tooltip", async () => {
+  it("says on a handle that cannot be dragged why, as its tooltip", () => {
     render(view({ defaultSorting: [{ desc: false, id: "name" }], onRowReorder: vi.fn() }));
+    vi.useFakeTimers();
 
-    fireEvent.mouseEnter(handle(0));
+    try {
+      fireEvent.mouseEnter(handle(0));
+      passTooltipOpening();
 
-    expect(await screen.findByText("Clear sorting, filters, and grouping to reorder rows")).toBeTruthy();
+      expect(screen.getByText("Clear sorting, filters, and grouping to reorder rows")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
