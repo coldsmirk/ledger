@@ -28,6 +28,10 @@ export interface ActiveRowKeyboardInput<TData extends RowData> {
   rowNaming: RowNaming<TData>;
   onRowActivate: ((row: Row<TData>, event: ReactKeyboardEvent) => void) | undefined;
   scrollRowIntoView: (rowId: string) => void;
+  /**
+   * Cells are drawn, which `F2` can open: not so in list view.
+   */
+  editsCells: boolean;
 }
 
 export interface ActiveRowKeyboard {
@@ -364,7 +368,7 @@ export function useActiveRowKeyboard<TData extends RowData>(input: ActiveRowKeyb
       return;
     }
 
-    if (event.key === "F2") {
+    if (event.key === "F2" && input.editsCells) {
       enterEditing(event, ledger);
 
       return;

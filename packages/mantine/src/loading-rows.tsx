@@ -13,15 +13,16 @@ import { heldPlace } from "./pinning";
 import { MIN_TARGET_SIZE } from "./size";
 
 /**
- * A bar over the column `columnId`, held where the cells it stands for will be.
+ * A bar over the column `columnId`, held where the cells it stands for will be; over a list view's one
+ * cell where there is none.
  */
-function SkeletonCell({ columnId, leading }: { columnId: string; leading: boolean }) {
+function SkeletonCell({ columnId, leading }: { columnId: string | null; leading: boolean }) {
   const {
     getStyles,
     cellRole,
     held
   } = useDataTableContext();
-  const heldAt = heldPlace([columnId], held);
+  const heldAt = columnId === null ? undefined : heldPlace([columnId], held);
 
   return (
     <MantineTable.Td data-leading={leading || undefined} role={cellRole} {...getStyles("cell", { style: heldAt?.style })} {...heldAt?.attributes}>
@@ -59,8 +60,8 @@ export function SkeletonRows({
           role="row"
           {...getStyles("row")}
         >
-          {cols.map((col, colIndex) => col.kind === "column"
-            ? <SkeletonCell key={colIndex} columnId={col.columnId} leading={colIndex === 0} />
+          {cols.map((col, colIndex) => col.kind === "column" || col.kind === "list"
+            ? <SkeletonCell key={colIndex} columnId={col.kind === "column" ? col.columnId : null} leading={colIndex === 0} />
             : col.kind === "spacer"
               ? <td key={colIndex} aria-hidden data-ledger-spacer />
               : <td key={colIndex} aria-hidden data-ledger-filler />)}

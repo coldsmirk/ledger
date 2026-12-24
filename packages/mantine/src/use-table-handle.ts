@@ -32,6 +32,10 @@ export interface TableHandleInput<TData extends RowData> {
 export interface TableHandle {
   scrollRowIntoView: (rowId: string, options?: DataTableScrollOptions) => void;
   /**
+   * Brings a row to the top of the body's viewport, moving nothing around the table.
+   */
+  scrollRowToTop: (rowId: string) => void;
+  /**
    * The body's row virtualizer reporting itself, so the handle can scroll through it.
    */
   onVirtualizerChange: (virtualizer: BodyVirtualizer | null) => void;
@@ -121,6 +125,17 @@ function scrollColumn<TData extends RowData>(
   element.scrollTo({ behavior: options?.behavior, left: rtl ? -left : left });
 }
 
+/**
+ * Scrolls `viewport`, and nothing around it, until the row `rowId` it draws stands at its top.
+ */
+function scrollDrawnRowToTop(viewport: HTMLDivElement, rowId: string): void {
+  const row = ownElements(viewport, ":scope tr[data-row-id]").find(element => element.dataset.rowId === rowId);
+
+  if (row) {
+    viewport.scrollTop += row.getBoundingClientRect().top - viewport.getBoundingClientRect().top;
+  }
+}
+
 function startEditing(editing: LedgerEditingController | undefined, rowId: string, columnId: string | undefined): void {
   if (!editing) {
     return;
@@ -180,6 +195,15 @@ export function useTableHandle<TData extends RowData>({
     });
   });
 
+  // A window of rows may not draw the row yet, so it is the virtualizer that finds its place.
+  const scrollRowToTop = useEventCallback((rowId: string) => {
+    if (virtualizerRef.current !== null) {
+      scrollRowIntoView(rowId, { align: "start" });
+    } else if (viewportRef.current) {
+      scrollDrawnRowToTop(viewportRef.current, rowId);
+    }
+  });
+
   /**
    * The index counts through the page's own row model — the rows the table holds, before the
    * display order interleaves pinned rows and detail panels around them.
@@ -224,5 +248,9 @@ export function useTableHandle<TData extends RowData>({
     [table, viewportRef, scrollRowIntoView, scrollIndexIntoView, scrollColumnIntoView, getScrollSnapshot]
   );
 
-  return { scrollRowIntoView, onVirtualizerChange };
+  return {
+    scrollRowIntoView,
+    scrollRowToTop,
+    onVirtualizerChange
+  };
 }

@@ -199,8 +199,10 @@ export function regionTables<TData extends RowData>(
   // beats the size the root hands down (docs/styling.md#size), and the root's is the one every
   // table has to inherit.
   const tableWidth = geometry.widths.total + geometry.widths.filler;
+  // A list view is as wide as its room, which its one cell takes.
+  const listWidth = presentation.listView ? "100%" : undefined;
   const tableStyle = {
-    width: tableWidth > 0 ? tableWidth : undefined,
+    width: listWidth ?? (tableWidth > 0 ? tableWidth : undefined),
     minWidth: toPx(presentation.tableMinWidth),
     borderCollapse: "separate" as const,
     borderSpacing: 0,
@@ -258,6 +260,7 @@ export function BodyContent<TData extends RowData>(props: BodyContentProps<TData
           linedFoot={presentation.withColumnBorders === true && body.fit.overflowsX && !body.fit.underfilled}
           loadMoreRow={props.loadMoreRow}
           renderFullWidthRow={presentation.renderFullWidthRow as TableBodyProps["renderFullWidthRow"]}
+          renderListRow={presentation.listView ? presentation.renderListRow as TableBodyProps["renderListRow"] : undefined}
           reorderSource={reorder.enabled ? reorder.session.source : null}
           reorderTarget={reorder.enabled ? reorder.session.target : null}
           rowNaming={props.rowNaming}
@@ -273,7 +276,7 @@ export function BodyContent<TData extends RowData>(props: BodyContentProps<TData
 
       <BodyPanels
         ariaRowIndex={virtualizedRows ? status.headerRowCount + status.bodyAriaRowCount : undefined}
-        colCount={geometry.columns.length}
+        colCount={geometry.colCount}
         emptyState={presentation.emptyState}
         error={status.errorActive ? presentation.error : undefined}
         filtersActive={status.filtersActive}

@@ -141,4 +141,5 @@ Warnings are development-only and fire once per session each, or once for each t
 | `filter-options` | A `select` or `multi-select` filter has no `options` in server `filterMode`, and is a text filter instead |
 | `row-mode-editing-cell`, `row-mode-on-edit-commit` | `editingCell` or `onEditCommit`, both of cell mode, is given under `editMode: "row"` |
 | `start-editing-column` | The handle's `startEditing` is called without a column in cell mode |
+| `list-view-without-rows` | `listView` is set without `renderListRow`, so the table stays a table ([list-view.md](list-view.md)) |
 | `persist-unserializable` | A persisted slice holds a value JSON cannot say, and is not written |

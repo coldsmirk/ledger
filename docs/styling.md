@@ -79,6 +79,7 @@ A detail panel may hold a table of its own. The two wear the same classes, and e
 | `resizer` | `.ledger-resizer` | The resize handle |
 | `filterPopover` | `.ledger-filter-popover` | The filter dropdown surface |
 | `row` / `cell` | `.ledger-row` / `.ledger-cell` | Data rows and `<td>`s |
+| `listCell` | `.ledger-list-cell` | The one cell a row draws in [list view](list-view.md), marked `data-list-cell` |
 | `selectionCell` / `expanderCell` | `.ledger-selection-cell` / `.ledger-expander-cell` | Injected column cells |
 | `detailPanel` | `.ledger-detail-panel` | Master–detail panel cell |
 | `cellEditor` | `.ledger-cell-editor` | Inline editor host |
@@ -143,7 +144,7 @@ Style states by attribute selector (the Mantine convention). The inventory:
 
 | Element | Attributes |
 | --- | --- |
-| root | `data-size="xs" \| "sm" \| "md" \| "lg" \| "xl"`, `data-striped="odd" \| "even"`, `data-highlight-on-hover`, `data-loading`, `data-skeleton-header` (the heads are bars until the first rows are read, [rows.md](rows.md#before-the-first-rows)), `data-empty`, `data-virtualized-rows`, `data-virtualized-columns`, `data-with-table-border`, `data-with-row-borders`, `data-with-column-borders`, `data-with-bottom-border`, `data-with-footer`, `data-underfilled` (there is empty body under the last row, past the [room of the sideways bar](sizing.md#room-for-the-sideways-bar)), `data-scrolled-start`, `data-scrolled-end` |
+| root | `data-size="xs" \| "sm" \| "md" \| "lg" \| "xl"`, `data-striped="odd" \| "even"`, `data-highlight-on-hover`, `data-loading`, `data-skeleton-header` (the heads are bars until the first rows are read, [rows.md](rows.md#before-the-first-rows)), `data-empty`, `data-list-view` (it is drawn as a [list](list-view.md)), `data-virtualized-rows`, `data-virtualized-columns`, `data-with-table-border`, `data-with-row-borders`, `data-with-column-borders`, `data-with-bottom-border`, `data-with-footer`, `data-underfilled` (there is empty body under the last row, past the [room of the sideways bar](sizing.md#room-for-the-sideways-bar)), `data-scrolled-start`, `data-scrolled-end` |
 | scroller | `data-overflows-x` (the body scrolls sideways, and keeps [room for its bar](sizing.md#room-for-the-sideways-bar)) |
 | body (`tbody`) | `data-lined-foot` (the lines between columns go on through that room, down to where the table ends) |
 | header cell | `data-align`, `data-sortable`, `data-sorted` (on the indicator), `data-pinned="start" \| "end"` (it stands over columns [held](pinning.md#room-for-what-scrolls) at that edge: a pinned column the table has no room for carries none), `data-pinned-edge` (the last of them, where the shade falls), `data-resizing`, `data-dragging`, `data-drop-side="before" \| "after"` |

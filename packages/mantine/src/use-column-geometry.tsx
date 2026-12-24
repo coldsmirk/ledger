@@ -21,10 +21,12 @@ import type { ColumnWindowInput, ColumnWindowView } from "./use-column-window";
  * The column geometry of one render (docs/sizing.md): the columns in display order, the width
  * engine's exact pixels for them and the drag that changes one, the window of them a virtualized
  * center draws, and the CSS variables and cols those pixels are written as — a resize updates
- * variables, never re-renders rows.
+ * variables, never re-renders rows. In list view ledger's control columns alone are columns, and one
+ * col takes the rest (docs/list-view.md).
  */
 import { useLayoutEffect, useMemo, useState } from "react";
 
+import { isInternalColumn } from "./build-columns";
 import { isLaidOutAnew, layOutGiven, layOutMeeting, widthOfItsOwn } from "./column-layout";
 import { displayedColumns } from "./column-order";
 import { heldColumns, heldWidths, isHeld, releasedColumns, widestHeld } from "./pinning";
@@ -52,13 +54,26 @@ export interface ColumnGeometryInput {
    */
   virtualizedRows: boolean;
   virtualizedColumns: boolean | { overscan?: number } | undefined;
+  /**
+   * The table is drawn as a list.
+   */
+  listView: boolean;
 }
 
 export interface ColumnGeometry<TData extends RowData> {
   /**
-   * The visible leaf columns in display order: start-pinned, center, end-pinned.
+   * The columns drawn, in display order: start-pinned, center, end-pinned; in list view ledger's
+   * control columns, none of them pinned.
    */
   columns: Array<Column<TData, unknown>>;
+  /**
+   * The visible leaf columns in display order, whether drawn or not: what a row is named by.
+   */
+  leafColumns: Array<Column<TData, unknown>>;
+  /**
+   * How many cells a row has, which a cell spanning the row spans.
+   */
+  colCount: number;
   pinnedStartCount: number;
   pinnedEndCount: number;
   /**
@@ -109,6 +124,7 @@ export interface ColumnGeometry<TData extends RowData> {
 
 interface DisplayColumns<TData extends RowData> {
   columns: Array<Column<TData, unknown>>;
+  leafColumns: Array<Column<TData, unknown>>;
   pinnedStartCount: number;
   pinnedEndCount: number;
 }
@@ -118,19 +134,25 @@ interface DisplayColumns<TData extends RowData> {
  * and every width and offset follow the same. Stabilized by id signature so downstream memos only
  * recompute when the composition or order actually changes.
  */
-function useDisplayColumns<TData extends RowData>(table: TableInstance<TData>): DisplayColumns<TData> {
+function useDisplayColumns<TData extends RowData>(table: TableInstance<TData>, listView: boolean): DisplayColumns<TData> {
   const displayColumns = displayedColumns(table);
   const displayOrderSignature = JSON.stringify(displayColumns.map(column => column.id));
   const ledgerColumns = table.options.meta?.ledger?.columns;
   // eslint-disable-next-line @eslint-react/exhaustive-deps -- the signature encodes order/composition; meta.ledger.columns identity covers definition swaps (options.columns re-resolves per v9 state tick)
-  const columns = useMemo(() => displayColumns, [displayOrderSignature, ledgerColumns]);
+  const leafColumns = useMemo(() => displayColumns, [displayOrderSignature, ledgerColumns]);
+  const columns = useMemo(
+    () => listView ? leafColumns.filter(column => isInternalColumn(column.id)) : leafColumns,
+    [leafColumns, listView]
+  );
 
   // Fresh numbers, never memoized off the signature: pinning the current first column changes
-  // neither order nor composition, yet moves the zone boundary.
+  // neither order nor composition, yet moves the zone boundary. A list has nothing to scroll sideways,
+  // so nothing in it is pinned.
   return {
     columns,
-    pinnedStartCount: table.getStartVisibleLeafColumns().length,
-    pinnedEndCount: table.getEndVisibleLeafColumns().length
+    leafColumns,
+    pinnedStartCount: listView ? 0 : table.getStartVisibleLeafColumns().length,
+    pinnedEndCount: listView ? 0 : table.getEndVisibleLeafColumns().length
   };
 }
 
@@ -388,8 +410,14 @@ function colElements<TData extends RowData>(
     pinnedEndCount
   }: DisplayColumns<TData>,
   columnWindow: ColumnWindowView | null,
-  filler: number
+  filler: number,
+  listView: boolean
 ): ReactNode[] {
+  // The list view's one cell takes what the control columns leave.
+  if (listView) {
+    return [...columns.map(column => leafCol(column)), <col key="ledger:list" data-ledger-list />];
+  }
+
   const fillerCol = filler > 0 && <col key="ledger:filler" data-ledger-filler style={{ width: filler }} />;
   const endCols = pinnedEndCount === 0 ? [] : columns.slice(-pinnedEndCount).map(column => leafCol(column));
 
@@ -419,7 +447,8 @@ export function useColumnGeometry<TData extends RowData>(
   table: TableInstance<TData>,
   input: ColumnGeometryInput
 ): ColumnGeometry<TData> {
-  const display = useDisplayColumns(table);
+  const { listView } = input;
+  const display = useDisplayColumns(table, listView);
   const { columns } = display;
   const { widths: autosizeWidths, onWindowDrawn } = useAutosizeWidths({
     appearance: `${input.size} ${String(input.horizontalSpacing)}`,
@@ -462,6 +491,7 @@ export function useColumnGeometry<TData extends RowData>(
 
   return {
     ...display,
+    colCount: columns.length + (listView ? 1 : 0),
     held,
     heldWidths: covered,
     released,
@@ -475,8 +505,8 @@ export function useColumnGeometry<TData extends RowData>(
     columnWindow,
     displayIndexById,
     variables,
-    cols: colElements(display, columnWindow, widths.filler),
-    filler: widths.filler > 0,
+    cols: colElements(display, columnWindow, widths.filler, listView),
+    filler: !listView && widths.filler > 0,
     awaitsRows: autosizeWidths.awaitsRows,
     onWindowDrawn
   };

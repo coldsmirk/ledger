@@ -27,6 +27,10 @@ const measureRow: typeof measureElement = (element, entry, instance) => entry?.b
 interface VirtualCenterRowsProps {
   centerDisplayRows: ReadonlyArray<DisplayRow<any>>;
   estimateHeight: number;
+  /**
+   * The rows are a list view's, of another height than a table's.
+   */
+  listView: boolean;
   overscan: number;
   /**
    * What lies over the center rows at the viewport's two edges: the rows pinned there, and the sideways bar.
@@ -76,11 +80,13 @@ function useStripObserver(coveredHeight: number): ObserveRect {
 
 /**
  * TanStack Virtual over the center zone's rows: started from `initialScroll`, handed to the
- * parent through `onVirtualizerChange`, and measured again when the estimate changes.
+ * parent through `onVirtualizerChange`, and measured again when the estimate changes or the rows
+ * turn into a list's, or back.
  */
 function useCenterVirtualizer({
   centerDisplayRows,
   estimateHeight,
+  listView,
   overscan,
   coveredHeight,
   initialScroll,
@@ -137,18 +143,20 @@ function useCenterVirtualizer({
   }, [virtualizer, onVirtualizerChange]);
 
   // When `estimateHeight` changes after mount (e.g. `rowHeight`, a CSS variable switched by an
-  // ancestor attribute such as `data-density`, or `size`), clear cached offscreen measurements so
-  // unmounted rows adopt the new estimate and mounted rows re-measure.
-  const previousEstimateRef = useRef(estimateHeight);
+  // ancestor attribute such as `data-density`, or `size`), or the rows are drawn as a list's, clear
+  // cached offscreen measurements so unmounted rows adopt the new estimate and mounted rows re-measure.
+  const measuredAsRef = useRef({ estimateHeight, listView });
 
   useLayoutEffect(() => {
-    if (previousEstimateRef.current === estimateHeight) {
+    const measuredAs = measuredAsRef.current;
+
+    if (measuredAs.estimateHeight === estimateHeight && measuredAs.listView === listView) {
       return;
     }
 
-    previousEstimateRef.current = estimateHeight;
+    measuredAsRef.current = { estimateHeight, listView };
     virtualizer.measure();
-  }, [estimateHeight, virtualizer]);
+  }, [estimateHeight, listView, virtualizer]);
 
   return virtualizer;
 }

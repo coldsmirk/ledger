@@ -206,3 +206,4 @@ rebuilt (`useMemo` on the copy object) or a locale switch leaves the old headers
 | `column-virtualization` | Sales matrix | 361 columns windowed on both axes, month groups clamping, `scrollToColumn` |
 | `server-side` | Server-backed table | `sortingMode` / `filterMode` / `paginationMode` on `"server"`, `rowCount`, a race-guarded fetch |
 | `hook-toolbar` | Custom toolbar | hook mode + compound components (`Search` / `ColumnsPanel` / `Pagination`) |
+| `list-view` | Directory in a pane | `listView` by the pane's room or the reader's choice, two lines a row from `getVisibleCells()`, order and select-all offered where there is no head |

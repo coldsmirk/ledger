@@ -177,6 +177,8 @@ The two do not go together: an instance holds its own options, and would read no
 | `withPaginationBar` | `boolean` | `true` | Renders only while pagination is enabled |
 | `pageSizeOptions` | `number[]` | `[10, 20, 50, 100]` | |
 | `renderFullWidthRow` | `(row: Row<TData>) => ReactNode \| null \| undefined` | — | Renders a row as a single indented full-width cell (`colSpan` across all columns) when non-nullish (e.g., inline branch loading, retry, or load-more rows) ([rows.md](rows.md#tree-data)) |
+| `listView` | `boolean` | `false` | Draws the table as a list: ledger's control cells and one cell per row drawn by `renderListRow`, no head, no column widths ([list-view.md](list-view.md)) |
+| `renderListRow` | `(row: Row<TData>) => ReactNode` | — | What a row's one cell draws in list view; its identity kept stable, as `columns` ([list-view.md](list-view.md#what-a-row-draws)) |
 | `onRowActivate` | `(row: Row<TData>, event: MouseEvent \| KeyboardEvent) => void` | — | Input-agnostic: click or `Enter` on the current row; never on a row `enableActiveRow`'s predicate rejects ([rows.md](rows.md)) |
 | `onRowClick` / `onRowDoubleClick` / `onRowContextMenu` | `(row: Row<TData>, event: MouseEvent) => void` | — | Literal pointer events on the row itself — not on an interactive element inside it, not from a portal opened in it, and (except the double-click) not ending a text selection made in it ([rows.md](rows.md#row-interaction)) |
 | `rowProps` | `TableTrProps \| (row) => TableTrProps \| undefined` | — | DOM props per data row ([styling.md](styling.md#dom-props)) |

@@ -17,6 +17,7 @@ Start with [getting-started.md](getting-started.md); the guides are grounded in 
 | [selection.md](selection.md) | Multi/single select, predicates, shift ranges, select-all scope, the selection bar |
 | [editing.md](editing.md) | Inline editing: variants, validation, async commits, keyboard map, custom editors |
 | [rows.md](rows.md) | Row interaction, master–detail panels, tree data, loading and empty states |
+| [list-view.md](list-view.md) | A table drawn as a list: one cell of the host's per row, who decides when, what goes with the head |
 | [grouping.md](grouping.md) | Grouping and aggregation |
 | [pinning.md](pinning.md) | Column pinning and row pinning |
 | [virtualization.md](virtualization.md) | Row and column virtualization, infinite loading, `scrollToRow` / `scrollToColumn` |

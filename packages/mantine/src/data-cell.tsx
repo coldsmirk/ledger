@@ -15,14 +15,12 @@ import { canEditCell, CellEditor, RowCellEditor } from "./cell-editor";
 import { useDataTableContext } from "./context";
 import { cellValue, normalizeEdit } from "./edit-meta";
 import { mergeElementProps, resolveElementProps } from "./element-props";
-import { ExpanderCell } from "./expander";
 import { heldPlace } from "./pinning";
 import { RowNameContext } from "./row-name";
 import { SIZES } from "./size";
+import { inTree } from "./tree-place";
 import { syncTruncationTitle } from "./truncate";
 import { useEventCallback } from "./utils";
-
-export const TREE_INDENT_PX = 20;
 
 /**
  * Grouped cell: expander, the grouped value, and the group size.
@@ -253,40 +251,6 @@ function cellContent(cell: Cell<any, unknown>, kind: CellKind, editMode: "cell" 
     : content;
 }
 
-/**
- * Where a row stands in its tree, as its first data cell draws it.
- */
-interface TreePlace {
-  depth: number;
-  canExpand: boolean;
-  rowLoading: boolean;
-}
-
-/**
- * The first data cell's content set in its row's tree: indented by depth, after the inline
- * expander — or the space one would take — where the expander stands inline.
- */
-function inTree(content: ReactNode, cell: Cell<any, unknown>, place: TreePlace): ReactNode {
-  const { table } = cell.getContext();
-  const ledger = table.options.meta?.ledger;
-  const inlineExpander = ledger?.expansionConfig.placement === "inline"
-    && Boolean(table.options.getSubRows || ledger.renderDetailPanel);
-
-  if (inlineExpander && !cell.row.getIsGrouped()) {
-    return (
-      <div data-tree-cell style={place.depth > 0 ? { paddingInlineStart: place.depth * TREE_INDENT_PX } : undefined}>
-        {place.canExpand
-          ? <ExpanderCell loading={place.rowLoading} row={cell.row} />
-          : <span aria-hidden data-expander-spacer />}
-
-        <div data-tree-cell-content>{content}</div>
-      </div>
-    );
-  }
-
-  return place.depth > 0 ? <div style={{ paddingInlineStart: place.depth * TREE_INDENT_PX }}>{content}</div> : content;
-}
-
 function cellSelector(columnId: string): "selectionCell" | "expanderCell" | "rowDragCell" | "cell" {
   switch (columnId) {
     case SELECTION_COLUMN_ID: {
@@ -384,7 +348,7 @@ export function DataCell({
       {...mergeElementProps(resolveElementProps(meta?.cellProps, cell), owned)}
     >
       {isFirstDataCell
-        ? inTree(content, cell, {
+        ? inTree(content, row, {
             canExpand,
             depth,
             rowLoading

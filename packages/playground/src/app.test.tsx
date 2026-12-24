@@ -37,6 +37,9 @@ vi.mock("./demos/grouping", () => {
 vi.mock("./demos/hook-toolbar", () => {
   return { HookToolbarDemo: DemoStub };
 });
+vi.mock("./demos/list-view", () => {
+  return { ListViewDemo: DemoStub };
+});
 vi.mock("./demos/master-detail", () => {
   return { MasterDetailDemo: DemoStub };
 });

@@ -5,19 +5,21 @@ import type { Cell, DataTableTreeDropPosition, Row } from "./types";
 import type { ColumnWindowView } from "./use-column-window";
 
 /**
- * A data row: its cells against the column window, or the one full-width cell that stands for
- * them, memoized on the props that change what it draws.
+ * A data row: its cells against the column window, its control cells and its one list cell, or the
+ * one full-width cell that stands for them, memoized on the props that change what it draws.
  */
 import { Table as MantineTable } from "@mantine/core";
 import { memo } from "react";
 
 import { isInternalColumn } from "./build-columns";
 import { useDataTableContext } from "./context";
-import { DataCell, TREE_INDENT_PX } from "./data-cell";
+import { DataCell } from "./data-cell";
 import { mergeElementProps, resolveElementProps } from "./element-props";
 import { endsTextSelection, isOwnEvent } from "./interactive";
+import { ListCell } from "./list-cell";
 import { pinnedRowStyle } from "./pinning";
 import { RowNameContext } from "./row-name";
+import { TREE_INDENT_PX } from "./tree-place";
 import { windowRowCells, withFillerCell } from "./use-column-window";
 import { columnWidthVar } from "./utils";
 
@@ -66,6 +68,10 @@ interface DataRowProps {
   treeSetSize?: number;
   fullWidthColSpan: number;
   fullWidthContent: ReactNode | null;
+  /**
+   * Draws the row's one cell beside its control cells in list view; absent in a table.
+   */
+  renderListRow: ((row: Row<any>) => ReactNode) | undefined;
   pinKey: string;
   columnsKey: string;
   /**
@@ -202,6 +208,7 @@ function DataRowImpl(props: DataRowProps) {
   const {
     row,
     fullWidthContent,
+    renderListRow,
     depth,
     last,
     name
@@ -213,8 +220,10 @@ function DataRowImpl(props: DataRowProps) {
   } = useDataTableContext();
   const handlers = useRowPointerHandlers(row, props.activatable);
   const cells = row.getVisibleCells();
+  // Where the data cells begin, which is after ledger's control cells.
   const firstDataCellIndex = cells.findIndex(cell => !isInternalColumn(cell.column.id));
   const isFullWidth = fullWidthContent !== null && fullWidthContent !== undefined;
+  const drawnCells = renderListRow === undefined ? cells : cells.filter(cell => isInternalColumn(cell.column.id));
 
   return (
     <MantineTable.Tr
@@ -246,7 +255,7 @@ function DataRowImpl(props: DataRowProps) {
             <RowNameContext value={name}>
               <RowCells
                 canExpand={props.canExpand}
-                cells={cells}
+                cells={drawnCells}
                 columnWindow={props.columnWindow}
                 depth={depth}
                 editingColumnId={props.editingColumnId}
@@ -258,6 +267,18 @@ function DataRowImpl(props: DataRowProps) {
                 rowsBelow={props.rowsBelow}
                 spanning={props.spanning}
               />
+
+              {renderListRow !== undefined && (
+                <ListCell
+                  canExpand={props.canExpand}
+                  depth={depth}
+                  last={last}
+                  leading={drawnCells.length === 0}
+                  render={renderListRow}
+                  row={row}
+                  rowLoading={props.rowLoading}
+                />
+              )}
             </RowNameContext>
           )}
     </MantineTable.Tr>

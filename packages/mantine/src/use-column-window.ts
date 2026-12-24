@@ -357,7 +357,7 @@ export function useColumnWindow({
  */
 export type RenderedCol
   = | { readonly kind: "column"; readonly columnId: string }
-    | { readonly kind: "spacer" | "filler" };
+    | { readonly kind: "spacer" | "filler" | "list" };
 
 /**
  * What each rendered col holds, in colgroup order, of the visible columns `columnIds`, which stand in the
@@ -390,6 +390,19 @@ export function renderedCols(
     ...view.end < view.centerCount ? [spacer] : [],
     ...fillerCol,
     ...columns(columnIds.slice(endStart))
+  ];
+}
+
+/**
+ * What each col holds in list view: ledger's control columns `controlColumnIds`, then the one col that
+ * takes the rest (docs/list-view.md).
+ */
+export function renderedListCols(controlColumnIds: readonly string[]): RenderedCol[] {
+  return [
+    ...controlColumnIds.map(columnId => {
+      return { kind: "column" as const, columnId };
+    }),
+    { kind: "list" }
   ];
 }
 

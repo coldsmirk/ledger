@@ -32,7 +32,10 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `header-cells.ts` | A header's or a footer's row as it tiles the colgroup: each header's cells, parted where only some of its columns are held, a column window's spacers and the filler |
 | `display-rows.ts` | The body's display rows: each data row, and an expanded row's detail panel as a row of its own |
 | `data-row.tsx` / `detail-row.tsx` | A data row (its cells against the column window, or one full-width cell; its pointer handlers) and a detail panel's row |
-| `data-cell.tsx` | A data row's cell: the value or what stands in its place — group head, aggregate, instant control, open editor — and the first cell's tree indent |
+| `data-cell.tsx` | A data row's cell: the value or what stands in its place — group head, aggregate, instant control, open editor |
+| `tree-place.tsx` | A row's place in its tree, drawn around the content of the cell that opens it: a table's first data cell, a list view's one cell |
+| `list-view.ts` / `list-cell.tsx` | What of the presentation a [list view](list-view.md) is drawn with, and its one cell |
+| `kept-top-row.tsx` | The row at the top of the viewport kept there as the table turns into a list and back |
 | `virtual-center-rows.tsx` | The center zone under row virtualization: TanStack Virtual's window over the strip that the pinned rows and the sideways bar leave, and the spacer rows around it |
 | `use-skeleton-row-count.ts` | How many skeleton rows fill the body |
 | `loading-rows.tsx` | The skeleton rows, and the row under the rows while the next page loads or after it failed; the heads' bars before the first rows are the stylesheet's, by the root's `data-skeleton-header` |

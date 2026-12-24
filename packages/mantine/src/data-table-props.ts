@@ -52,6 +52,7 @@ export type DataTableStylesNames
     | "filterPopover"
     | "row"
     | "cell"
+    | "listCell"
     | "selectionCell"
     | "expanderCell"
     | "detailPanel"
@@ -220,6 +221,22 @@ export interface DataTableBaseProps<TData extends RowData>
   withColumnHeaders?: boolean;
   withPaginationBar?: boolean;
   pageSizeOptions?: number[];
+
+  /* List view */
+  /**
+   * Draws the table as a list ([list-view.md](../docs/list-view.md)): each row is ledger's own control
+   * cells — drag handle, selection box, expander — and one cell `renderListRow` draws; there is no
+   * head, no column widths and nothing to scroll sideways. The host decides when, by the room the
+   * table stands in or by a person's choice. State is untouched: sorting, filters, column order,
+   * visibility, widths and pinning are as they were, and the last two wait for the table.
+   */
+  listView?: boolean;
+  /**
+   * What a row's one cell draws in list view. `row.getVisibleCells()` holds the columns in the order
+   * and visibility a person arranged, among them ledger's own (`ledger:` ids). Keep its identity
+   * stable, as `columns`: a new function redraws every row.
+   */
+  renderListRow?: (row: Row<TData>) => ReactNode;
 
   /* Column interaction */
   /**

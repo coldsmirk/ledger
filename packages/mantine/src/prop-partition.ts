@@ -197,6 +197,8 @@ const TABLE_PROP_KEYS = [
   "pageSizeOptions",
   "onReleasedColumnsChange",
   "renderFullWidthRow",
+  "listView",
+  "renderListRow",
   "onRowClick",
   "onRowActivate",
   "onRowDoubleClick",

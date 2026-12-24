@@ -28,6 +28,7 @@ const EditingDemo = chunk(() => import("./demos/editing"), module => module.Edit
 const GroupedHeadersDemo = chunk(() => import("./demos/grouped-headers"), module => module.GroupedHeadersDemo);
 const GroupingDemo = chunk(() => import("./demos/grouping"), module => module.GroupingDemo);
 const HookToolbarDemo = chunk(() => import("./demos/hook-toolbar"), module => module.HookToolbarDemo);
+const ListViewDemo = chunk(() => import("./demos/list-view"), module => module.ListViewDemo);
 const MasterDetailDemo = chunk(() => import("./demos/master-detail"), module => module.MasterDetailDemo);
 const MenuTreeDemo = chunk(() => import("./demos/menu-tree"), module => module.MenuTreeDemo);
 const OrdersDemo = chunk(() => import("./demos/orders"), module => module.OrdersDemo);
@@ -139,6 +140,10 @@ const en = {
     "hook-toolbar": {
       label: "Hook mode toolbar",
       description: "useDataTable plus the compound components, assembled by hand"
+    },
+    "list-view": {
+      label: "List view",
+      description: "A directory in a pane of any width: a table where there is room, two lines a row where there is not"
     }
   }
 };
@@ -245,6 +250,10 @@ const copy: Copy<AppCopy> = {
       "hook-toolbar": {
         label: "Hook 模式工具栏",
         description: "useDataTable + 复合组件自由组合"
+      },
+      "list-view": {
+        label: "列表视图",
+        description: "任意宽度面板里的通讯录：有地方时是表格，窄了每行两排"
       }
     }
   }
@@ -307,7 +316,8 @@ const GROUPS: DemoGroup[] = [
     id: "integration",
     demos: [
       { id: "server-side", component: ServerSideDemo },
-      { id: "hook-toolbar", component: HookToolbarDemo }
+      { id: "hook-toolbar", component: HookToolbarDemo },
+      { id: "list-view", component: ListViewDemo }
     ]
   }
 ];

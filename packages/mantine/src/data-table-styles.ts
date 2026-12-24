@@ -30,6 +30,7 @@ export const classes: Record<DataTableStylesNames, string> = {
   filterPopover: "ledger-filter-popover",
   row: "ledger-row",
   cell: "ledger-cell",
+  listCell: "ledger-list-cell",
   selectionCell: "ledger-selection-cell",
   expanderCell: "ledger-expander-cell",
   detailPanel: "ledger-detail-panel",

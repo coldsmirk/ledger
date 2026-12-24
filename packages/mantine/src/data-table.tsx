@@ -40,8 +40,10 @@ import { useDisplaySnapshot } from "./display-snapshot";
 import { DragInstructions, DragLiveRegion } from "./drag-announcer";
 import { warnOnce } from "./env";
 import { resolveIcons } from "./icons";
+import { KeptTopRow } from "./kept-top-row";
 import { resolveLabels } from "./labels";
 import { ledgerCommands } from "./ledger-commands";
+import { drawnPresentation } from "./list-view";
 import { DataTablePagination, DEFAULT_PAGE_SIZE_OPTIONS, PaginationBar } from "./pagination-bar";
 import { DEFAULT_SCROLLING_MIN_WIDTH } from "./pinning";
 import { partitionProps, rootElementProps, warnOfIdleOptions } from "./prop-partition";
@@ -77,6 +79,7 @@ const defaultProps = {
   columnMinSizeFromHeader: false,
   virtualizedRows: false,
   virtualizedColumns: false,
+  listView: false,
   endReachedOffset: 240,
   loadingMore: false,
   loading: false,
@@ -332,7 +335,8 @@ function useBodyScrolling<TData extends RowData>(
     loadingMore: presentation.loadingMore,
     loadMoreError: presentation.loadMoreError
   });
-  const hasFooter = tableHasFooter(table);
+  // A footer says something of each column, of which a list view draws none.
+  const hasFooter = !presentation.listView && tableHasFooter(table);
   const scroll = useScrollRegions({
     viewport: body.viewport,
     viewportRef: body.viewportRef,
@@ -399,7 +403,8 @@ function useRowInteraction<TData extends RowData>(input: RowInteractionInput<TDa
     isTree: Boolean(table.options.getSubRows),
     rowNaming,
     onRowActivate: input.presentation.onRowActivate,
-    scrollRowIntoView: scrolling.handle.scrollRowIntoView
+    scrollRowIntoView: scrolling.handle.scrollRowIntoView,
+    editsCells: !input.presentation.listView
   });
   const reorder = useTableRowReorder({
     ledger,
@@ -464,6 +469,7 @@ function DataTableFrame<TData extends RowData>({ frame }: { frame: TableFrame<TD
       data-empty={status.isEmpty || undefined}
       data-error={status.errorActive || undefined}
       data-highlight-on-hover={presentation.highlightOnHover || undefined}
+      data-list-view={presentation.listView || undefined}
       data-loading={presentation.loading || undefined}
       data-scrollbars={body.scrollbars}
       data-scrolled-end={scrolling.scroll.scrollEdges.end || undefined}
@@ -535,10 +541,11 @@ function DataTableFrame<TData extends RowData>({ frame }: { frame: TableFrame<TD
 }
 
 function DataTableCore<TData extends RowData>({
-  presentation,
+  presentation: given,
   stylesProps,
   table
 }: RoutedProps<TData>) {
+  const presentation = drawnPresentation(given);
   const {
     stylesRevision,
     labels,
@@ -556,7 +563,8 @@ function DataTableCore<TData extends RowData>({
     columnGrow: presentation.columnGrow,
     horizontalSpacing: presentation.horizontalSpacing,
     virtualizedRows: virtualized,
-    virtualizedColumns: presentation.virtualizedColumns
+    virtualizedColumns: presentation.virtualizedColumns,
+    listView: presentation.listView === true
   });
   const instanceId = useId();
   const ledger = table.options.meta?.ledger;
@@ -564,7 +572,7 @@ function DataTableCore<TData extends RowData>({
 
   useReleasedReport(ledger?.releasedColumns, geometry.released, presentation.onReleasedColumnsChange);
 
-  const rowNaming = useRowNaming(geometry.columns, ledger?.getRowLabel, labels);
+  const rowNaming = useRowNaming(geometry.leafColumns, ledger?.getRowLabel, labels);
   const scrolling = useBodyScrolling(table, presentation, body, geometry, display);
   const { displayRowCount } = display;
   const skeletonRowCount = useSkeletonRowCount({
@@ -607,18 +615,24 @@ function DataTableCore<TData extends RowData>({
   return (
     <DataTableProvider value={contextValue}>
       <RowReorderScope session={interaction.reorder.enabled ? interaction.reorder.session : null}>
-        <DataTableFrame frame={{
-          presentation,
-          table,
-          instanceId,
-          body,
-          geometry,
-          status,
-          scrolling,
-          interaction,
-          rowNaming
-        }}
-        />
+        <KeptTopRow
+          listView={presentation.listView === true}
+          scrollRowToTop={scrolling.handle.scrollRowToTop}
+          viewportRef={body.viewportRef}
+        >
+          <DataTableFrame frame={{
+            presentation,
+            table,
+            instanceId,
+            body,
+            geometry,
+            status,
+            scrolling,
+            interaction,
+            rowNaming
+          }}
+          />
+        </KeptTopRow>
       </RowReorderScope>
     </DataTableProvider>
   );

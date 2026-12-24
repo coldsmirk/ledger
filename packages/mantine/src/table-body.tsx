@@ -21,6 +21,7 @@ import type { ColumnWindowView } from "./use-column-window";
 import { Table as MantineTable } from "@mantine/core";
 import { useMemo, useState } from "react";
 
+import { isInternalColumn } from "./build-columns";
 import { displayedColumns } from "./column-order";
 import { useDataTableContext } from "./context";
 import { DataRow } from "./data-row";
@@ -31,7 +32,7 @@ import { LoadMoreRowView, SkeletonRows } from "./loading-rows";
 import { nameRow } from "./row-name";
 import { liftedBy } from "./row-reorder";
 import { computeTreePositions } from "./tree-positions";
-import { renderedCols } from "./use-column-window";
+import { renderedCols, renderedListCols } from "./use-column-window";
 import { usePinnedHeightVariables, usePinnedRowOffsets } from "./use-pinned-row-offsets";
 import { VirtualCenterRows } from "./virtual-center-rows";
 
@@ -87,6 +88,10 @@ export interface TableBodyProps {
    */
   rowNaming: RowNaming<any>;
   renderFullWidthRow?: (row: Row<any>) => ReactNode | null | undefined;
+  /**
+   * Draws each row's one cell: the table is in list view (docs/list-view.md).
+   */
+  renderListRow?: (row: Row<any>) => ReactNode;
   skeletonRowCount: number;
   /**
    * Called as a window of rows first draws some.
@@ -115,8 +120,11 @@ function hasSpanningColumns(columns: Array<ColumnDef<any, any>> | undefined): bo
  */
 function useCellSpanning(
   table: TableInstance<any>,
-  virtualization: VirtualizationConfig | null,
-  columnWindow: ColumnWindowView | null,
+  {
+    virtualization,
+    columnWindow,
+    renderListRow
+  }: Pick<TableBodyProps, "virtualization" | "columnWindow" | "renderListRow">,
   withDetailPanels: boolean
 ): boolean {
   const ledger = table.options.meta?.ledger;
@@ -149,6 +157,7 @@ function useCellSpanning(
   return declared
     && virtualization === null
     && columnWindow === null
+    && renderListRow === undefined
     && !withDetailPanels
     && table.options.enableCellSpanning !== false;
 }
@@ -336,6 +345,7 @@ interface RowFrame {
   reorderTarget: RowReorderTarget | null;
   rowNaming: RowNaming<any>;
   renderFullWidthRow: ((row: Row<any>) => ReactNode | null | undefined) | undefined;
+  renderListRow: ((row: Row<any>) => ReactNode) | undefined;
   treePositions: Map<string, ResolvedTreeRowMeta> | null;
   renderVersion: object;
   pinKey: string;
@@ -413,6 +423,7 @@ function renderDataRow(row: Row<any>, key: string, dataIndex: number, place: Row
       pinKey={frame.pinKey}
       pinnedOffset={place.pinnedOffset}
       pinnedPosition={place.pinnedPosition}
+      renderListRow={frame.renderListRow}
       renderVersion={frame.renderVersion}
       row={row}
       rowLoading={ledger?.expansionConfig.getRowLoading?.(row) ?? false}
@@ -438,7 +449,7 @@ function useRowFrame(props: TableBodyProps, zones: ZoneRows, fullWidthColSpan: n
   const { table, columnWindow } = props;
   const { isTree } = useDataTableContext();
   const ledger = table.options.meta?.ledger;
-  const spanning = useCellSpanning(table, props.virtualization, columnWindow, zones.withDetailPanels);
+  const spanning = useCellSpanning(table, props, zones.withDetailPanels);
   const treePositions = useTreePositions(table, isTree, zones);
   const renderVersion = useRowRenderVersion(ledger);
   const pinning = table.atoms.columnPinning.get();
@@ -455,6 +466,7 @@ function useRowFrame(props: TableBodyProps, zones: ZoneRows, fullWidthColSpan: n
     ledger,
     pinKey: JSON.stringify([pinning.start, pinning.end]),
     renderFullWidthRow: props.renderFullWidthRow,
+    renderListRow: props.renderListRow,
     renderVersion,
     reorderSource: props.reorderSource,
     reorderTarget: props.reorderTarget,
@@ -487,7 +499,10 @@ export function TableBody(props: TableBodyProps) {
 
   // What each rendered col holds; a full-width cell (detail panel, loader) spans them all, spacer
   // cols and the filler col included.
-  const cols = renderedCols(columnWindow, displayedColumns(table).map(column => column.id), table.getEndVisibleLeafColumns().length, props.filler);
+  const columnIds = displayedColumns(table).map(column => column.id);
+  const cols = props.renderListRow === undefined
+    ? renderedCols(columnWindow, columnIds, table.getEndVisibleLeafColumns().length, props.filler)
+    : renderedListCols(columnIds.filter(id => isInternalColumn(id)));
   const frame = useRowFrame(props, zones, cols.length);
   // Mount-only guard: if the table mounted with no center rows, rows arriving later must never
   // retroactively jump to `initialScroll` even if `VirtualCenterRows` waits a commit for the probe.
@@ -530,6 +545,7 @@ export function TableBody(props: TableBodyProps) {
             estimateHeight={virtualization.estimateHeight}
             hidden={showsSkeleton}
             initialScroll={mountedWithCenterRows ? props.initialScroll : null}
+            listView={props.renderListRow !== undefined}
             overscan={virtualization.overscan}
             renderDisplayRow={renderDisplayRow}
             viewportRef={props.viewportRef}
