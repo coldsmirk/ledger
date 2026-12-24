@@ -16,7 +16,11 @@ export const ROW_DRAG_COLUMN_ID = "ledger:row-drag";
 export const SELECTION_COLUMN_ID = "ledger:select";
 export const EXPANDER_COLUMN_ID = "ledger:expander";
 
-export function isInternalColumn(columnId: string): boolean {
+/**
+ * Whether `columnId` is one ledger injects — the drag handle, the selection box, the expander — which a
+ * host that reads a row's cells leaves to ledger (docs/columns.md#injected-columns).
+ */
+export function isInjectedColumn(columnId: string): boolean {
   return columnId === ROW_DRAG_COLUMN_ID || columnId === SELECTION_COLUMN_ID || columnId === EXPANDER_COLUMN_ID;
 }
 
@@ -84,12 +88,12 @@ export function columnEnableOrdering(columnDef: object): boolean | undefined {
  * Injected columns and columns declaring `enableOrdering: false` stay fixed in their slot.
  */
 export function isColumnOrderable<TData extends RowData>(column: Column<TData, unknown>): boolean {
-  return !isInternalColumn(column.id) && columnEnableOrdering(column.columnDef) !== false;
+  return !isInjectedColumn(column.id) && columnEnableOrdering(column.columnDef) !== false;
 }
 
 /**
  * An injected column is an ordinary def, so an override is an ordinary merge — the author's keys
- * win over ledger's defaults. The id alone is reserved: `isInternalColumn` is how the render
+ * win over ledger's defaults. The id alone is reserved: `isInjectedColumn` is how the render
  * layer recognizes these columns (centered content, stop-propagation, excluded from CSV and the
  * columns panel), so it is reapplied last.
  */

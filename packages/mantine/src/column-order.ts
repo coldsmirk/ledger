@@ -2,7 +2,7 @@ import type { RowData } from "@tanstack/react-table";
 
 import type { Column, TableInstance } from "./types";
 
-import { isColumnOrderable, isInternalColumn } from "./build-columns";
+import { isColumnOrderable, isInjectedColumn } from "./build-columns";
 
 /**
  * Pure edits over TanStack's flat `columnOrder` array, shared by the two affordances that
@@ -179,7 +179,7 @@ export function reorderColumnWithinZone<TData extends RowData>(
 
   // A pinned zone's order is its `columnPinning` array, which ledger's own columns are kept out of.
   const pinnedIds = (pinned: "start" | "end") => getZoneLeafColumns(table, pinned)
-    .filter(column => !isInternalColumn(column.id))
+    .filter(column => !isInjectedColumn(column.id))
     .map(column => column.id);
   const nextZoneOrder = applyCenterOrder(pinnedIds(zone), nextOrderableIds);
 

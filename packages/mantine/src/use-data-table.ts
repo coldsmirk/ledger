@@ -18,7 +18,7 @@ import type { LedgerExpansionController, LedgerSelectionController } from "./use
 import { functionalUpdate, useTable } from "@tanstack/react-table";
 import { useCallback, useEffect, useInsertionEffect, useMemo, useRef, useState } from "react";
 
-import { buildColumns, EXPANDER_COLUMN_ID, isInternalColumn, ROW_DRAG_COLUMN_ID, SELECTION_COLUMN_ID } from "./build-columns";
+import { buildColumns, EXPANDER_COLUMN_ID, isInjectedColumn, ROW_DRAG_COLUMN_ID, SELECTION_COLUMN_ID } from "./build-columns";
 import { isDev, warnOnce } from "./env";
 import { ledgerFilterFns } from "./filter-fns";
 import { buildLedgerFeatures } from "./ledger-features";
@@ -394,8 +394,8 @@ function useInjectedColumns<TData extends RowData>(
   const setPublicColumnPinning = useCallback((updater: Updater<ColumnPinningState>) => {
     setColumnPinning(old => {
       const next = functionalUpdate(updater, old);
-      const start = next.start.filter(id => !isInternalColumn(id));
-      const end = next.end.filter(id => !isInternalColumn(id));
+      const start = next.start.filter(id => !isInjectedColumn(id));
+      const end = next.end.filter(id => !isInjectedColumn(id));
 
       if (start.length === next.start.length && end.length === next.end.length) {
         return next;

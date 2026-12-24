@@ -10,7 +10,7 @@ import { ActionIcon, Loader, Table as MantineTable } from "@mantine/core";
 import { flexRender } from "@tanstack/react-table";
 import { use, useLayoutEffect, useReducer } from "react";
 
-import { columnHeaderText, EXPANDER_COLUMN_ID, isInternalColumn, ROW_DRAG_COLUMN_ID, SELECTION_COLUMN_ID } from "./build-columns";
+import { columnHeaderText, EXPANDER_COLUMN_ID, isInjectedColumn, ROW_DRAG_COLUMN_ID, SELECTION_COLUMN_ID } from "./build-columns";
 import { canEditCell, CellEditor, RowCellEditor } from "./cell-editor";
 import { useDataTableContext } from "./context";
 import { cellValue, normalizeEdit } from "./edit-meta";
@@ -191,7 +191,7 @@ function readCellKind(cell: Cell<any, unknown>, editing: boolean, rowEditing: bo
   // trees (getSubRows) and would swallow the expander button and the author's cell renderer
   // on every parent row. Aggregated rendering only exists on real grouping rows.
   const aggregated = cell.getIsAggregated() && groupRow;
-  const empty = cell.getIsPlaceholder() || (groupRow && !grouped && !aggregated && !isInternalColumn(column.id));
+  const empty = cell.getIsPlaceholder() || (groupRow && !grouped && !aggregated && !isInjectedColumn(column.id));
   // The gate, asked in the render that has to answer it. Ending a session whose eligibility is
   // gone is a side effect, so reconciliation runs after the paint — but whether an editor is on
   // the screen is this render's own question, and this render already knows the gate is shut. Ask
@@ -316,7 +316,7 @@ export function DataCell({
   // overridable (`selectionColumn` / `expanderColumn`), and whatever an application puts there
   // cannot be expected to know that rule — so the host cell holds it instead. A `cellProps`
   // handler still runs: ledger's own is chained ahead of it, not in place of it.
-  const stopActivation = isInternalColumn(column.id)
+  const stopActivation = isInjectedColumn(column.id)
     ? (event: MouseEvent) => event.stopPropagation()
     : undefined;
 

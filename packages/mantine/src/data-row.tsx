@@ -11,7 +11,7 @@ import type { ColumnWindowView } from "./use-column-window";
 import { Table as MantineTable } from "@mantine/core";
 import { memo } from "react";
 
-import { isInternalColumn } from "./build-columns";
+import { isInjectedColumn } from "./build-columns";
 import { useDataTableContext } from "./context";
 import { DataCell } from "./data-cell";
 import { mergeElementProps, resolveElementProps } from "./element-props";
@@ -221,9 +221,9 @@ function DataRowImpl(props: DataRowProps) {
   const handlers = useRowPointerHandlers(row, props.activatable);
   const cells = row.getVisibleCells();
   // Where the data cells begin, which is after ledger's control cells.
-  const firstDataCellIndex = cells.findIndex(cell => !isInternalColumn(cell.column.id));
+  const firstDataCellIndex = cells.findIndex(cell => !isInjectedColumn(cell.column.id));
   const isFullWidth = fullWidthContent !== null && fullWidthContent !== undefined;
-  const drawnCells = renderListRow === undefined ? cells : cells.filter(cell => isInternalColumn(cell.column.id));
+  const drawnCells = renderListRow === undefined ? cells : cells.filter(cell => isInjectedColumn(cell.column.id));
 
   return (
     <MantineTable.Tr

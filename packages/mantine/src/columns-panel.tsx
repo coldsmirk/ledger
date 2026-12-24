@@ -43,7 +43,7 @@ import {
 } from "@mantine/core";
 import clsx from "clsx";
 
-import { columnEnableResizing, columnHeaderText, isInternalColumn, rawColumnSizing } from "./build-columns";
+import { columnEnableResizing, columnHeaderText, isInjectedColumn, rawColumnSizing } from "./build-columns";
 import { getOrderableZoneColumns, getZoneLeafColumns, isColumnOrderingEnabled } from "./column-order";
 import { useColumnsPanelDrag } from "./columns-panel-drag";
 import { DragInstructions, DragLiveRegion } from "./drag-announcer";
@@ -94,7 +94,7 @@ const COLUMN_ZONES: readonly ColumnZone[] = ["start", "center", "end"];
  * `columnOrder`.
  */
 function resolveZones<TData extends RowData>(table: TableInstance<TData>): Array<ColumnsPanelZone<TData>> {
-  const listed = (column: Column<TData, unknown>) => !isInternalColumn(column.id) && column.columnDef.meta?.columnsPanel !== false;
+  const listed = (column: Column<TData, unknown>) => !isInjectedColumn(column.id) && column.columnDef.meta?.columnsPanel !== false;
 
   return COLUMN_ZONES.map(zone => {
     return {

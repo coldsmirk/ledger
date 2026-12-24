@@ -8,7 +8,7 @@ import type { Column, Row, TableInstance } from "./types";
  * its exported header/value. Scopes read the same row models the screen shows — a
  * server-paginated table can therefore only export the rows it has.
  */
-import { columnHeaderText, isInternalColumn } from "./build-columns";
+import { columnHeaderText, isInjectedColumn } from "./build-columns";
 import { displayedColumns } from "./column-order";
 
 export interface ToCsvOptions {
@@ -44,7 +44,7 @@ export function toCsv<TData extends RowData>(table: TableInstance<TData>, option
 
   const rows = rowsForScope(table, scope);
 
-  const columns = displayedColumns(table).filter(column => !isInternalColumn(column.id)
+  const columns = displayedColumns(table).filter(column => !isInjectedColumn(column.id)
     && column.accessorFn !== undefined
     && column.columnDef.meta?.export !== false);
 

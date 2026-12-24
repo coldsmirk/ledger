@@ -8,6 +8,7 @@
 
 // Ordered by module path, which is what the lint rule sorts on — grouping the exports by concept
 // is not available here, so the concepts are catalogued in docs/api.md instead.
+export { isInjectedColumn } from "./build-columns";
 export { DataTableColumnsPanel } from "./columns-panel";
 export type { DataTableColumnsPanelProps } from "./columns-panel";
 export { toCsv } from "./csv";

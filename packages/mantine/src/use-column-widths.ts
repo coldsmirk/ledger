@@ -16,7 +16,7 @@ import type { AutosizeWidths } from "./use-autosize-widths";
  */
 import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 
-import { isInternalColumn, rawColumnSizing } from "./build-columns";
+import { isInjectedColumn, rawColumnSizing } from "./build-columns";
 import { layOutColumns } from "./column-layout";
 import { leadingNumber } from "./utils";
 
@@ -163,7 +163,7 @@ export function useColumnWidths<TData extends RowData>(
     () => columns.map<ColumnWidthSpec>(column => {
       const { id, columnDef } = column;
 
-      if (isInternalColumn(id)) {
+      if (isInjectedColumn(id)) {
         return injectedSpec(column, autosizeWidths.controlWidths[id] ?? injectedWidth);
       }
 

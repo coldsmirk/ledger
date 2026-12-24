@@ -44,7 +44,7 @@ import type { Column } from "./types";
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { isInternalColumn } from "./build-columns";
+import { isInjectedColumn } from "./build-columns";
 import { measureColumnWidths, measuredWidth } from "./column-autosize";
 import { contentAtHand, viewGoneOn } from "./measured-view";
 import { ownElements } from "./own-elements";
@@ -217,7 +217,7 @@ function autosizeTargets<TData extends RowData>(
   return columns.flatMap(column => {
     const { meta } = column.columnDef;
 
-    if (isInternalColumn(column.id)) {
+    if (isInjectedColumn(column.id)) {
       return [controlTarget(column.id, controlSize)];
     }
 

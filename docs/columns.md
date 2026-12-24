@@ -212,3 +212,5 @@ Enabling row selection injects a checkbox column (`ledger:select`); a detail pan
 - always pinned to the start, ahead of any user-pinned columns (merged invisibly over the consumer's `columnPinning` slice);
 - excluded from sorting, hiding, resizing, filtering, global filtering, grouping, and drag reordering;
 - propagation-stopped — a click on a checkbox or expander never fires `onRowClick`.
+
+A host that reads a row's cells — a [list view](list-view.md)'s line, an export of its own — leaves them out with `isInjectedColumn(cell.column.id)`.

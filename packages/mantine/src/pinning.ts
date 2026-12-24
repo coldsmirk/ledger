@@ -7,7 +7,7 @@
  */
 import type { CSSProperties } from "react";
 
-import { isInternalColumn } from "./build-columns";
+import { isInjectedColumn } from "./build-columns";
 import { columnAfterVar, columnStartVar } from "./utils";
 
 /**
@@ -140,9 +140,9 @@ export function heldColumns(room: PinnedRoom, { leastOf, meeting }: GivenWidths)
   }
 
   const claims = [
-    ...start.filter(id => !isInternalColumn(id)).map(id => [id]),
+    ...start.filter(id => !isInjectedColumn(id)).map(id => [id]),
     ...end.toReversed().map(id => [id]),
-    start.filter(id => isInternalColumn(id))
+    start.filter(id => isInjectedColumn(id))
   ];
   const wishes: string[] = [];
   let scrolling = displayed(room);
@@ -183,7 +183,7 @@ export function isHeld(columnId: string, { start, end }: HeldColumns): boolean {
  * ledger's own being nobody's.
  */
 export function releasedColumns({ start, end }: ColumnZones, held: HeldColumns): string[] {
-  return [...start, ...end].filter(id => !isInternalColumn(id) && !isHeld(id, held));
+  return [...start, ...end].filter(id => !isInjectedColumn(id) && !isHeld(id, held));
 }
 
 /**

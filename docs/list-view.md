@@ -38,11 +38,11 @@ const { ref, width } = useElementSize();
 
 Each row draws ledger's own control cells — the [drag handle](rows.md#row-ordering), the [selection box](selection.md) and the [expander](rows.md#tree-data) — and then one cell holding what `renderListRow(row)` returns. The control cells are the table's: the box keeps its range selection and its name, the handle its drag.
 
-- `row.getVisibleCells()` holds the row's cells in the order and visibility a person arranged, among them ledger's own, whose column ids begin `ledger:`. Draw each as its column draws it with `flexRender(cell.column.columnDef.cell, cell.getContext())`:
+- `row.getVisibleCells()` holds the row's cells in the order and visibility a person arranged, among them ledger's own, which `isInjectedColumn(cell.column.id)` tells. Draw each of the others as its column draws it with `flexRender(cell.column.columnDef.cell, cell.getContext())`:
 
   ```tsx
   renderListRow={row => {
-    const [first, ...rest] = row.getVisibleCells().filter(cell => !cell.column.id.startsWith("ledger:"));
+    const [first, ...rest] = row.getVisibleCells().filter(cell => !isInjectedColumn(cell.column.id));
 
     return (
       <>

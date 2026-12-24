@@ -26,7 +26,7 @@ import type { ColumnWindowInput, ColumnWindowView } from "./use-column-window";
  */
 import { useLayoutEffect, useMemo, useState } from "react";
 
-import { isInternalColumn } from "./build-columns";
+import { isInjectedColumn } from "./build-columns";
 import { isLaidOutAnew, layOutGiven, layOutMeeting, widthOfItsOwn } from "./column-layout";
 import { displayedColumns } from "./column-order";
 import { heldColumns, heldWidths, isHeld, releasedColumns, widestHeld } from "./pinning";
@@ -141,7 +141,7 @@ function useDisplayColumns<TData extends RowData>(table: TableInstance<TData>, l
   // eslint-disable-next-line @eslint-react/exhaustive-deps -- the signature encodes order/composition; meta.ledger.columns identity covers definition swaps (options.columns re-resolves per v9 state tick)
   const leafColumns = useMemo(() => displayColumns, [displayOrderSignature, ledgerColumns]);
   const columns = useMemo(
-    () => listView ? leafColumns.filter(column => isInternalColumn(column.id)) : leafColumns,
+    () => listView ? leafColumns.filter(column => isInjectedColumn(column.id)) : leafColumns,
     [leafColumns, listView]
   );
 

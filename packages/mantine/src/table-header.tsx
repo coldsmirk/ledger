@@ -17,7 +17,7 @@ import type { ColumnResize, ResizerSpec } from "./use-column-resize";
 import { Table as MantineTable, Tooltip } from "@mantine/core";
 import { flexRender } from "@tanstack/react-table";
 
-import { columnEnableResizing, isInternalColumn } from "./build-columns";
+import { columnEnableResizing, isInjectedColumn } from "./build-columns";
 import { autosizeColumn } from "./column-autosize";
 import { useDataTableContext } from "./context";
 import { mergeElementProps, resolveElementProps } from "./element-props";
@@ -149,7 +149,7 @@ function HeaderCell<TData extends RowData>({
   const { meta } = column.columnDef;
   const { resize } = geometry;
   const { heldAt } = place;
-  const internal = isInternalColumn(column.id);
+  const internal = isInjectedColumn(column.id);
 
   const canSort = column.getCanSort();
   const sorted = column.getIsSorted();

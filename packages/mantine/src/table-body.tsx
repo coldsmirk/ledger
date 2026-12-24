@@ -21,7 +21,7 @@ import type { ColumnWindowView } from "./use-column-window";
 import { Table as MantineTable } from "@mantine/core";
 import { useMemo, useState } from "react";
 
-import { isInternalColumn } from "./build-columns";
+import { isInjectedColumn } from "./build-columns";
 import { displayedColumns } from "./column-order";
 import { useDataTableContext } from "./context";
 import { DataRow } from "./data-row";
@@ -502,7 +502,7 @@ export function TableBody(props: TableBodyProps) {
   const columnIds = displayedColumns(table).map(column => column.id);
   const cols = props.renderListRow === undefined
     ? renderedCols(columnWindow, columnIds, table.getEndVisibleLeafColumns().length, props.filler)
-    : renderedListCols(columnIds.filter(id => isInternalColumn(id)));
+    : renderedListCols(columnIds.filter(id => isInjectedColumn(id)));
   const frame = useRowFrame(props, zones, cols.length);
   // Mount-only guard: if the table mounted with no center rows, rows arriving later must never
   // retroactively jump to `initialScroll` even if `VirtualCenterRows` waits a commit for the probe.
