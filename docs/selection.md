@@ -26,6 +26,7 @@ enableRowSelection={row => row.original.status !== "archived"}
 - **Select-all scope**: the header checkbox covers the **current page** while pagination is active (`enablePagination` or `paginationMode: "server"`), and **all filtered rows** otherwise. It shows an indeterminate state while partially selected.
 - **Selection survives view changes**: because state is id-keyed, paging, sorting, and filtering never drop selected rows — a row selected on page 1 stays selected while you browse page 3. Render `DataTable.SelectionBar` so the running total stays visible.
 - Checkbox clicks stop propagation — selecting never triggers `onRowClick`.
+- **The whole cell chooses**: a press beside the box, in its cell, is a press on the box, Shift and all, so a finger need not find the box itself. A control of your own in the cell keeps its press.
 - **Each box is named by its row** — `labels.selectRow(row)`, the row by `getRowLabel`, else its leading cell, else `labels.rowLabel(index)` ([accessibility.md](accessibility.md)) — so a list of controls tells one from another. Give `getRowLabel` rather than drawing the box again to name it: the box, the Shift range and its anchor stay ledger's.
 
 ## Overriding the injected column

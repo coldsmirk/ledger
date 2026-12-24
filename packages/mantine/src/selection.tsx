@@ -16,6 +16,7 @@ import { Checkbox, Radio } from "@mantine/core";
 import { use } from "react";
 
 import { useDataTableContext } from "./context";
+import { isOwnEvent } from "./interactive";
 import { RowNameContext } from "./row-name";
 import { SIZES } from "./size";
 
@@ -26,6 +27,24 @@ const CONTROL_CLASS_NAMES = { body: "ledger-selection-control" };
 function noop() {
   // Selection is applied in onClick (where shiftKey exists); the controlled checkbox still
   // needs an onChange to satisfy React's controlled-input contract.
+}
+
+/**
+ * A press anywhere in a row's selection cell is a press on its box, so that a finger landing beside the box
+ * chooses too. The press is handed on with its Shift, which chooses a range, and never reaches the row.
+ */
+export function pressSelectionCell(event: MouseEvent<HTMLTableCellElement>) {
+  event.stopPropagation();
+
+  if (isOwnEvent(event, event.currentTarget)) {
+    event.currentTarget
+      .querySelector("input[type=\"checkbox\"], input[type=\"radio\"]")
+      ?.dispatchEvent(new globalThis.MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        shiftKey: event.shiftKey
+      }));
+  }
 }
 
 export function SelectionHeaderCell<TData extends RowData>({ table }: { table: TableInstance<TData> }) {

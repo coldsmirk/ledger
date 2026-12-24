@@ -17,6 +17,7 @@ import { cellValue, normalizeEdit } from "./edit-meta";
 import { mergeElementProps, resolveElementProps } from "./element-props";
 import { GroupCell } from "./group-cell";
 import { heldPlace } from "./pinning";
+import { pressSelectionCell } from "./selection";
 import { SIZES } from "./size";
 import { inTree } from "./tree-place";
 import { syncTruncationTitle } from "./truncate";
@@ -277,6 +278,8 @@ export function DataCell({
   const stopActivation = isInjectedColumn(column.id)
     ? (event: MouseEvent) => event.stopPropagation()
     : undefined;
+  // The selection cell's press is its box's.
+  const press = column.id === SELECTION_COLUMN_ID ? pressSelectionCell : stopActivation;
 
   // Two merges, not one spread. The Styles API answer is a consumer like `cellProps` is — it
   // may carry `attributes` handlers, and those have to run *with* ledger's, not instead of
@@ -297,7 +300,7 @@ export function DataCell({
     ...heldAt?.attributes,
     role: cellRole,
     rowSpan: rowSpan > 1 ? rowSpan : undefined,
-    onClick: stopActivation ?? (ledger?.editTrigger === "click" ? startEditing : undefined),
+    onClick: press ?? (ledger?.editTrigger === "click" ? startEditing : undefined),
     onDoubleClick: stopActivation ?? (ledger?.editTrigger === "double-click" ? startEditing : undefined)
   });
 
