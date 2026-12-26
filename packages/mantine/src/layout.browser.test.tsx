@@ -8,7 +8,7 @@ import type { ColumnDef, DataTableHandle } from "./types";
 
 import { DirectionProvider, MantineProvider } from "@mantine/core";
 import { render, screen } from "@testing-library/react";
-import { createRef } from "react";
+import { createContext, createRef, use } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
@@ -665,6 +665,58 @@ describe("a table with room for its content and none to breathe", () => {
 
     expect(viewport().scrollWidth).toBe(viewport().clientWidth);
     expect(cut()).toEqual([]);
+  });
+});
+
+const TotalContext = createContext("");
+
+TotalContext.displayName = "TotalContext";
+
+function Total() {
+  return use(TotalContext);
+}
+
+/**
+ * The footer's cell of the shipments' ids.
+ */
+const footed = () => part(".ledger-footer [data-ledger-column-id='id']");
+
+describe("a footer whose total comes after the rows", () => {
+  const columns: Array<ColumnDef<Shipment, any>> = [
+    {
+      accessorKey: "id",
+      header: "N",
+      footer: () => <Total />,
+      meta: { autosize: true }
+    },
+    { accessorKey: "note", header: "L" }
+  ];
+  // The one element throughout, so that nothing but the total is drawn anew.
+  const table = <DataTable columns={columns} data={shipments.slice(0, 12)} getRowId={getRowId} w={600} />;
+  const withTotal = (total: string) => <TotalContext value={total}>{table}</TotalContext>;
+
+  it("has its column as wide as the total, and no narrower as a shorter one takes its place", async () => {
+    const { rerender } = render(withTotal("–"), { wrapper });
+
+    await frames(3);
+
+    const { width } = footed().getBoundingClientRect();
+
+    rerender(withTotal("CNY 1,343,454.19"));
+    await expect.poll(afterEachFrame(() => footed().getBoundingClientRect().width)).toBeGreaterThan(width);
+
+    const total = document.createRange();
+
+    total.selectNodeContents(footed());
+
+    const whole = footed().getBoundingClientRect().width;
+
+    expect(total.getClientRects()).toHaveLength(1);
+    expect(total.getBoundingClientRect().width).toBeLessThan(whole);
+
+    rerender(withTotal("CNY 20.00"));
+    await frames(3);
+    expect(footed().getBoundingClientRect().width).toBe(whole);
   });
 });
 

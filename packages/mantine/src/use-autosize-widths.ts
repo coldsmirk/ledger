@@ -30,6 +30,8 @@ import type { Column } from "./types";
  * own account, as its viewport is first measured or new widths make room, is read before it is seen;
  * fitting on every shift of a scroll would reflow the table each step of it, and narrowing would move
  * the columns under the reader.
+ * - **A footer that comes to say something else only widens.** A total worked out elsewhere arrives after the
+ * rows, and no table is told: a footer is drawn by its column's definition, which stays the same.
  * - **A web font that arrives has its text read again, and narrows only what is read whole.** Until it
  * has loaded, its text is drawn in a fallback face and is the wrong width, whichever way. While all that
  * the widths were read from is still drawn, they follow what it comes to now; once some of it has left a
@@ -123,10 +125,11 @@ export interface AutosizeWidths {
 export interface AutosizeSession {
   widths: AutosizeWidths;
   /**
-   * To be called, in a layout effect, as a window of rows or columns draws others: what no scroll brought is
-   * fitted before it is seen.
+   * To be called as something else is drawn with nothing new given to the table: in a layout effect, as a window
+   * of rows or columns draws others — what no scroll brought is fitted before it is seen —, and as the footer
+   * comes to say something else (`use-footer-content.ts`).
    */
-  onWindowDrawn: () => void;
+  onContentDrawn: () => void;
 }
 
 export interface AutosizeWidthsInput<TData extends RowData> {
@@ -445,7 +448,7 @@ interface FitsBetweenRenders extends Pick<FitSession, "due" | "fit"> {
  * takes the fit it was waiting for, a web font that arrived has its text read again, and a virtualized
  * table, which measures only the rows and columns its window holds, widens for what the window draws anew:
  * at once, or once the scroll or the resize that brought it settles. Answers what a window is to call as
- * it draws others.
+ * it draws others, and the footer as it says something else.
  */
 function useFitsBetweenRenders({
   enabled,
@@ -585,7 +588,7 @@ export function useAutosizeWidths<TData extends RowData>({
     fit(goneOn === undefined ? "refit" : "widen");
   }, [enabled, main, columns, rowModel, signature, measured, fit, forget]);
 
-  const onWindowDrawn = useFitsBetweenRenders({
+  const onContentDrawn = useFitsBetweenRenders({
     enabled,
     main,
     viewport,
@@ -603,5 +606,5 @@ export function useAutosizeWidths<TData extends RowData>({
     // eslint-disable-next-line @eslint-react/exhaustive-deps -- `signature` and `measured` encode `targets`, whose array is new each render
   }, [taken, signature, measured]);
 
-  return { widths, onWindowDrawn };
+  return { widths, onContentDrawn };
 }

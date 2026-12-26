@@ -29,6 +29,7 @@ import { TableBody } from "./table-body";
 import { TableFooter } from "./table-footer";
 import { TableHeader } from "./table-header";
 import { bodyScrollbars } from "./use-body-layout";
+import { useFooterContent } from "./use-footer-content";
 import { toPx } from "./utils";
 
 /**
@@ -101,6 +102,8 @@ export function FooterRegion({
   regionTable
 }: FooterRegionProps) {
   const { getStyles } = useDataTableContext();
+
+  useFooterContent(viewportRef, geometry.onContentDrawn);
 
   return (
     <div ref={viewportRef} {...getStyles("footer")}>
@@ -270,7 +273,7 @@ export function BodyContent<TData extends RowData>(props: BodyContentProps<TData
           viewportRef={body.viewportRef}
           virtualization={body.virtualization}
           onVirtualizerChange={props.onVirtualizerChange}
-          onWindowDrawn={geometry.onWindowDrawn}
+          onWindowDrawn={geometry.onContentDrawn}
         />
       </RegionTableElement>
 

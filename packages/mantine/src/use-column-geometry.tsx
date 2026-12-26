@@ -117,9 +117,10 @@ export interface ColumnGeometry<TData extends RowData> {
    */
   awaitsRows: boolean;
   /**
-   * To be called by the window of the rows, in a layout effect, as it draws others.
+   * To be called by the window of the rows, in a layout effect, as it draws others, and as the footer comes to
+   * say something else.
    */
-  onWindowDrawn: () => void;
+  onContentDrawn: () => void;
 }
 
 interface DisplayColumns<TData extends RowData> {
@@ -450,7 +451,7 @@ export function useColumnGeometry<TData extends RowData>(
   const { listView } = input;
   const display = useDisplayColumns(table, listView);
   const { columns } = display;
-  const { widths: autosizeWidths, onWindowDrawn } = useAutosizeWidths({
+  const { widths: autosizeWidths, onContentDrawn } = useAutosizeWidths({
     appearance: `${input.size} ${String(input.horizontalSpacing)}`,
     controlSize: SIZES[input.size].action,
     columnSizing: table.state.columnSizing,
@@ -483,9 +484,9 @@ export function useColumnGeometry<TData extends RowData>(
 
   useLayoutEffect(() => {
     if (firstDrawn !== undefined) {
-      onWindowDrawn();
+      onContentDrawn();
     }
-  }, [firstDrawn, lastDrawn, onWindowDrawn]);
+  }, [firstDrawn, lastDrawn, onContentDrawn]);
 
   const variables = useMemo(() => columnVariables(columns, widths, held), [columns, widths, held]);
 
@@ -508,6 +509,6 @@ export function useColumnGeometry<TData extends RowData>(
     cols: colElements(display, columnWindow, widths.filler, listView),
     filler: !listView && widths.filler > 0,
     awaitsRows: autosizeWidths.awaitsRows,
-    onWindowDrawn
+    onContentDrawn
   };
 }
