@@ -668,6 +668,38 @@ describe("a table with room for its content and none to breathe", () => {
   });
 });
 
+it("leaves the words of a cell that cuts them where they are as a link past the cut takes the focus", async () => {
+  const linked: Array<ColumnDef<Shipment, any>> = [
+    {
+      accessorKey: "note",
+      header: "Note",
+      size: 140,
+      cell: ({ getValue }) => (
+        <>
+          {getValue<string>()}
+          {" "}
+          <a href="#more">more</a>
+        </>
+      ),
+      meta: { truncate: true }
+    }
+  ];
+
+  render(<DataTable columnGrow={false} columns={linked} data={shipments.slice(0, 3)} getRowId={getRowId} w={400} />, { wrapper });
+  await frames(3);
+
+  const link = part("[data-row-id=\"row-1\"] a");
+  const words = link.parentElement!;
+  const stood = link.getBoundingClientRect().left;
+
+  expect(words.scrollWidth, "the link is cut off").toBeGreaterThan(words.clientWidth);
+
+  link.focus();
+  await frames(AT_REST);
+  expect(document.activeElement).toBe(link);
+  expect(link.getBoundingClientRect().left).toBe(stood);
+});
+
 const TotalContext = createContext("");
 
 TotalContext.displayName = "TotalContext";

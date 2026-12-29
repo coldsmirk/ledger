@@ -355,11 +355,13 @@
     outline-offset: -2px;
   }
 
+  /* `clip`, not `hidden`: a hidden box is a scroller, which a browser keeps a layer and a scroll state for,
+     here one in every cell — and scrolls to a link in it that takes the focus, sliding the words aside. */
   .ledger-header-label [data-truncate],
   .ledger-cell [data-truncate] {
     display: block;
     min-width: 0;
-    overflow: hidden;
+    overflow: clip;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
