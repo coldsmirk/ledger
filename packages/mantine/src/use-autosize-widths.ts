@@ -5,6 +5,7 @@ import type { AutosizeTarget, ContentWidths, MeasuredColumn, MeasuredWidth } fro
 import type { LedgerFeatures } from "./ledger-features";
 import type { DrawnContent } from "./measured-view";
 import type { Column } from "./types";
+import type { WebFontsWait } from "./web-fonts";
 
 /**
  * The widths ledger measures and keeps measured (docs/sizing.md#measured-widths), for the width engine:
@@ -51,6 +52,7 @@ import { measureColumnWidths, measuredWidth } from "./column-autosize";
 import { contentAtHand, viewGoneOn } from "./measured-view";
 import { ownElements } from "./own-elements";
 import { useEventCallback } from "./utils";
+import { createWebFontsWait } from "./web-fonts";
 
 /**
  * How long a scroll has to rest before the content it brought into view is fitted.
@@ -366,13 +368,19 @@ interface FitSession {
    * The fit that is due once the table has a layout and rows drawn, or a scroll has settled.
    */
   due: RefObject<FitMode | null>;
+  /**
+   * Runs while a scroll settles.
+   */
+  settleTimer: RefObject<ReturnType<typeof setTimeout> | undefined>;
   fit: (asked: FitMode) => void;
+  awaitWebFonts: WebFontsWait;
   forget: () => void;
 }
 
 /**
  * The widths taken of `targets`, and the fit that takes them from what the table draws. While it has no
- * layout, or none of its rows, the fit stays due.
+ * layout, or none of its rows, the fit stays due; and text read in a fallback face is read again once its font
+ * has landed.
  */
 function useFit<TData extends RowData>({
   main,
@@ -380,7 +388,9 @@ function useFit<TData extends RowData>({
   targets
 }: Pick<AutosizeWidthsInput<TData>, "main" | "rowModel"> & { targets: readonly WidthTarget[] }): FitSession {
   const [taken, setTaken] = useState<TakenWidths>(NOTHING_TAKEN);
+  const [awaitWebFonts] = useState(createWebFontsWait);
   const due = useRef<FitMode | null>(null);
+  const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /**
    * The content the widths were read from, as long as all of it is drawn.
    */
@@ -389,8 +399,10 @@ function useFit<TData extends RowData>({
   const fit = useEventCallback((asked: FitMode) => {
     // Another view drawn while there was no layout is still owed its own widths, whatever is asked since.
     const mode = owed(due.current, asked);
+    // The text a scroll brings into view asks for its font: both are read once the scroll settles.
+    const settles = asked === "reread" && settleTimer.current !== undefined;
 
-    if (!main || main.getClientRects().length === 0) {
+    if (settles || !main || main.getClientRects().length === 0) {
       due.current = mode;
 
       return;
@@ -407,6 +419,7 @@ function useFit<TData extends RowData>({
 
     const fresh = measureColumnWidths(main, targets);
 
+    awaitWebFonts(() => fit("reread"));
     setTaken(previous => {
       const widths = mergeWidths(previous.widths, fresh, targets, follows);
       const ofRows = drawn.size > 0 || (previous.ofRows && mode !== "refit");
@@ -428,7 +441,9 @@ function useFit<TData extends RowData>({
   return {
     taken,
     due,
+    settleTimer,
     fit,
+    awaitWebFonts,
     forget
   };
 }
@@ -436,7 +451,7 @@ function useFit<TData extends RowData>({
 /**
  * What a fit between renders is asked by, beside the view it is drawn for.
  */
-interface FitsBetweenRenders extends Pick<FitSession, "due" | "fit"> {
+interface FitsBetweenRenders extends Pick<FitSession, "due" | "settleTimer" | "fit" | "awaitWebFonts"> {
   enabled: boolean;
   main: HTMLElement | null;
   viewport: HTMLElement | null;
@@ -445,10 +460,10 @@ interface FitsBetweenRenders extends Pick<FitSession, "due" | "fit"> {
 
 /**
  * Asks a fit where the view moved under the widths without a render of the table: one laid out at last
- * takes the fit it was waiting for, a web font that arrived has its text read again, and a virtualized
- * table, which measures only the rows and columns its window holds, widens for what the window draws anew:
- * at once, or once the scroll or the resize that brought it settles. Answers what a window is to call as
- * it draws others, and the footer as it says something else.
+ * takes the fit it was waiting for, a web font that the page asks for on its own account has the text read again
+ * as it lands, and a virtualized table, which measures only the rows and columns its window holds, widens for
+ * what the window draws anew: at once, or once the scroll or the resize that brought it settles. Answers what a
+ * window is to call as it draws others, and the footer as it says something else.
  */
 function useFitsBetweenRenders({
   enabled,
@@ -456,14 +471,14 @@ function useFitsBetweenRenders({
   viewport,
   virtualized,
   due,
-  fit
+  settleTimer,
+  fit,
+  awaitWebFonts
 }: FitsBetweenRenders): () => void {
-  const settleTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
   const stopSettling = useCallback(() => {
     clearTimeout(settleTimer.current);
     settleTimer.current = undefined;
-  }, []);
+  }, [settleTimer]);
 
   const fitWhenSettled = useCallback(() => {
     stopSettling();
@@ -471,7 +486,7 @@ function useFitsBetweenRenders({
       settleTimer.current = undefined;
       fit("widen");
     }, SCROLL_SETTLE_MS);
-  }, [fit, stopSettling]);
+  }, [settleTimer, fit, stopSettling]);
 
   useEffect(() => stopSettling, [stopSettling]);
 
@@ -481,19 +496,20 @@ function useFitsBetweenRenders({
       return;
     }
 
-    const reread = () => {
-      // The text a scroll brings into view asks for its font: both are read once the scroll settles.
-      if (settleTimer.current === undefined) {
-        fit("reread");
-      } else {
-        due.current = owed(due.current, "reread");
+    const reread = () => fit("reread");
+
+    // What was read has had its fonts waited for. This tells of others: of a style sheet that names the font
+    // of a text read before it came. One may have landed by the time the page tells of it.
+    const onLoading = () => {
+      if (!awaitWebFonts(reread)) {
+        reread();
       }
     };
 
-    document.fonts.addEventListener("loadingdone", reread);
+    document.fonts.addEventListener("loading", onLoading);
 
-    return () => document.fonts.removeEventListener("loadingdone", reread);
-  }, [enabled, due, fit]);
+    return () => document.fonts.removeEventListener("loading", onLoading);
+  }, [enabled, fit, awaitWebFonts]);
 
   useEffect(() => {
     if (!enabled || !main) {
@@ -554,7 +570,9 @@ export function useAutosizeWidths<TData extends RowData>({
   const {
     taken,
     due,
+    settleTimer,
     fit,
+    awaitWebFonts,
     forget
   } = useFit({
     main,
@@ -594,7 +612,9 @@ export function useAutosizeWidths<TData extends RowData>({
     viewport,
     virtualized,
     due,
-    fit
+    settleTimer,
+    fit,
+    awaitWebFonts
   });
 
   const widths = useMemo(() => {

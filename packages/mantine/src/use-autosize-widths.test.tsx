@@ -121,20 +121,28 @@ function observeResize() {
 
 /**
  * Has web fonts arrive, each drawing a character of its text so many pixels wide. jsdom has no
- * `FontFaceSet`; an event target stands in for the one event the table hears.
+ * `FontFaceSet`; one stands in for it that always has a piece of a font on its way.
  */
-function webFonts(): (width: number) => void {
-  const fonts = new EventTarget();
+function webFonts(): (width: number) => Promise<void> {
+  let piece = Promise.withResolvers<void>();
+  const fonts = Object.assign(new EventTarget(), {
+    status: "loading",
+    [Symbol.iterator]: () => [{ status: "loading", loaded: piece.promise }].values()
+  });
 
   Object.defineProperty(document, "fonts", { configurable: true, value: fonts });
   onTestFinished(() => {
     Reflect.deleteProperty(document, "fonts");
   });
 
-  return width => {
+  return async width => {
+    const landing = piece;
+
     characterWidth = width;
-    act(() => {
-      fonts.dispatchEvent(new Event("loadingdone"));
+    piece = Promise.withResolvers();
+    await act(async () => {
+      landing.resolve();
+      await landing.promise;
     });
   };
 }
@@ -407,26 +415,26 @@ describe("the heads of a table whose rows are on their way", () => {
 });
 
 describe("a web font that arrives", () => {
-  it("has its text read again, and the columns follow it, narrower as well as wider", () => {
+  it("has its text read again, and the columns follow it, narrower as well as wider", async () => {
     const arrive = webFonts();
     const { container } = render(table(payments("Paid", "Refunded")), { wrapper });
 
     expect(statusWidth(container)).toBe("88px");
-    arrive(8);
+    await arrive(8);
     expect(statusWidth(container)).toBe("72px");
-    arrive(12);
+    await arrive(12);
     expect(statusWidth(container)).toBe("104px");
   });
 
-  it("only widens them once some of what they were read from was replaced", () => {
+  it("only widens them once some of what they were read from was replaced", async () => {
     const arrive = webFonts();
     const { container, rerender } = render(table(payments("Paid", "Refunded")), { wrapper });
 
     // A poll: "Refunded" is no longer there to be read, and says nothing of the column's width now.
     rerender(table(payments("Paid", "Paid")));
-    arrive(8);
+    await arrive(8);
     expect(statusWidth(container)).toBe("88px");
-    arrive(18);
+    await arrive(18);
     expect(statusWidth(container)).toBe("98px");
   });
 
@@ -438,7 +446,7 @@ describe("a web font that arrives", () => {
       });
     });
 
-    it("narrows no column under its reader, who has scrolled past what it was read from", () => {
+    it("narrows no column under its reader, who has scrolled past what it was read from", async () => {
       const arrive = webFonts();
       const {
         container,
@@ -454,11 +462,11 @@ describe("a web font that arrives", () => {
       expect(drawn()).not.toContain("0");
 
       // The characters of these rows bring in another piece of the face.
-      arrive(10);
+      await arrive(10);
       expect(statusWidth(container)).toBe("188px");
     });
 
-    it("is read as the scroll that asked for it settles", () => {
+    it("is read as the scroll that asked for it settles", async () => {
       const arrive = webFonts();
       const {
         container,
@@ -471,7 +479,7 @@ describe("a web font that arrives", () => {
       });
       scrollTo(29);
       expect(drawn()).toContain("30");
-      arrive(10);
+      await arrive(10);
       expect(statusWidth(container)).toBe("188px");
       act(() => {
         vi.advanceTimersByTime(1000);
@@ -479,11 +487,11 @@ describe("a web font that arrives", () => {
       expect(statusWidth(container)).toBe("248px");
     });
 
-    it("has the text of the first rows read again, though their widths are settling", () => {
+    it("has the text of the first rows read again, though their widths are settling", async () => {
       const arrive = webFonts();
       const { container } = scrolledPayments();
 
-      arrive(8);
+      await arrive(8);
       act(() => {
         vi.advanceTimersByTime(1000);
       });
@@ -662,7 +670,7 @@ describe("a column the user gives a width", () => {
     expect(accountWidths(container)).toEqual(["295px", "90px"]);
   });
 
-  it("leaves the columns before it where they stood as a web font arrives", () => {
+  it("leaves the columns before it where they stood as a web font arrives", async () => {
     const arrive = webFonts();
     const shared = accountColumns({ autosize: true, grow: true });
     const sized = (columnSizing: Record<string, number>) => <DataTable columns={shared} columnSizing={columnSizing} data={SHIPPING} getRowId={row => row.id} />;
@@ -672,7 +680,7 @@ describe("a column the user gives a width", () => {
 
     rerender(sized({ branch: 90 }));
     // The name needs 233 now: given out anew, the room would leave it 310.
-    arrive(9);
+    await arrive(9);
     expect(accountWidths(container)).toEqual(["295px", "90px"]);
   });
 
@@ -951,7 +959,7 @@ describe("meta.minSizeFromHeader", () => {
     expect(columnWidth(container, "buying")).toBe("70px");
   });
 
-  it("measures the header again once a web font has loaded", () => {
+  it("measures the header again once a web font has loaded", async () => {
     const arrive = webFonts();
     const { container } = render(
       <DataTable columnMinSizeFromHeader columns={rateColumns} data={rates} getRowId={row => row.id} />,
@@ -961,7 +969,7 @@ describe("meta.minSizeFromHeader", () => {
     expect(columnWidth(container, "buying")).toBe("118px");
 
     // The face that loaded sets the label wider than the fallback did.
-    arrive(12);
+    await arrive(12);
     expect(columnWidth(container, "buying")).toBe("140px");
   });
 });

@@ -213,7 +213,7 @@ Either raises the declared `minSize` and nothing else: `maxSize` still caps it, 
 
 A viewport that changes its width gives its new room out with nothing measured again.
 
-Fonts are no matter of the first second alone. A face split by script, as every web font for Chinese, Japanese or Korean is, loads in a hundred pieces, each as its first character is drawn, so one arrives now and then for as long as a long list is scrolled.
+Fonts are no matter of the first second alone. A face split by script, as every web font for Chinese, Japanese or Korean is, loads in a hundred pieces, each as its first character is drawn, so one arrives now and then for as long as a long list is scrolled. Those on their way at once are read together, when the last of them has loaded or failed.
 
 > **Give the table [`getRowId`](api.md#data).** Rows are told apart by their ids, and without it a row's id is its place in the data: every page of a table that holds one page at a time then looks like the same rows again, and its columns only ever widen.
 
