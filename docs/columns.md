@@ -29,6 +29,16 @@ const columns = [
 
 Keep the array's identity stable (module scope or `useMemo`) — a fresh identity every render re-initializes the table, and a dev-mode warning detects the churn.
 
+### When a cell is drawn again
+
+A cell is drawn again as its row's data changes, as the row is selected, expanded, edited or made current, and as its column is defined anew. **A row that only moves takes its cells along as they are**, whether a sort moved it, a filter, or a row unfolded above it, so ordering a thousand rows costs no more with a badge in each than with plain text. The cells of a display column, one with neither `accessorKey` nor `accessorFn`, are the exception: they have no value of the row's to draw, and may as well say where the row stands.
+
+```tsx
+helper.display({ id: "number", header: "No.", cell: ({ row }) => row.getDisplayIndex() + 1 })
+```
+
+So whatever shows a row's place belongs in a display column. What a renderer reads from a context or a store of yours reaches it as it reaches any component, by its own subscription.
+
 ### Header groups and footers
 
 Group columns render as grouped header rows with correct `colSpan` and placeholder handling. Wrap the children in **`helper.columns([...])`** — v9's variadic-tuple wrapper preserves each child's own `TValue`, which `group`'s `unknown`-valued signature would otherwise reject:

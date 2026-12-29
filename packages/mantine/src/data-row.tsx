@@ -1,4 +1,4 @@
-import type { MouseEvent, ReactNode } from "react";
+import type { ComponentProps, MouseEvent, ReactNode } from "react";
 
 import type { RowReorderChannel } from "./row-reorder";
 import type { Cell, DataTableTreeDropPosition, Row } from "./types";
@@ -6,12 +6,14 @@ import type { ColumnWindowView } from "./use-column-window";
 
 /**
  * A data row: its cells against the column window, its control cells and its one list cell, or the
- * one full-width cell that stands for them, memoized on the props that change what it draws.
+ * one full-width cell that stands for them, memoized on the props that change what it draws. Its cells
+ * are memoized again, on what the row is and not where it stands: a sort, a filter or a row unfolded
+ * above moves rows, and a cell draws the same wherever its row has come to, unless it says where.
  */
 import { Table as MantineTable } from "@mantine/core";
-import { memo } from "react";
+import { createContext, memo, use } from "react";
 
-import { isInjectedColumn } from "./build-columns";
+import { followsPlace, isInjectedColumn } from "./build-columns";
 import { useDataTableContext } from "./context";
 import { DataCell } from "./data-cell";
 import { mergeElementProps, resolveElementProps } from "./element-props";
@@ -109,6 +111,12 @@ interface DataRowProps {
   ariaRowIndex?: number;
 }
 
+/**
+ * Where the row being drawn stands among the data rows, for the cells that may say so.
+ */
+const RowPlaceContext = createContext(-1);
+RowPlaceContext.displayName = "@coldsmirk/ledger-mantine/RowPlaceContext";
+
 interface RowPointerHandlers {
   onClick: ((event: MouseEvent) => void) | undefined;
   onContextMenu: ((event: MouseEvent) => void) | undefined;
@@ -205,95 +213,46 @@ function rowAttributes(props: DataRowProps, isTree: boolean, fullWidth: boolean)
   };
 }
 
-function DataRowImpl(props: DataRowProps) {
-  const {
-    row,
-    fullWidthContent,
-    renderListRow,
-    depth,
-    last,
-    name
-  } = props;
-  const {
-    getStyles,
-    isTree,
-    rowProps,
-    tableParts
-  } = useDataTableContext();
-  const handlers = useRowPointerHandlers(row, props.activatable);
-  const cells = row.getVisibleCells();
-  // Where the data cells begin, which is after ledger's control cells.
-  const firstDataCellIndex = cells.findIndex(cell => !isInjectedColumn(cell.column.id));
-  const isFullWidth = fullWidthContent !== null && fullWidthContent !== undefined;
-  const drawnCells = renderListRow === undefined ? cells : cells.filter(cell => isInjectedColumn(cell.column.id));
-  const given = resolveElementProps(rowProps, row);
-  const drawn = mergeElementProps(given, {
-    ...rowAttributes(props, isTree, isFullWidth),
-    "data-clickable": handlers.onClick ? true : undefined,
-    ...handlers,
-    ...getStyles("row", { style: pinnedRowStyle(props.pinnedPosition, props.pinnedOffset) })
-  });
-  const content = isFullWidth
-    ? (
-        <FullWidthCell
-          colSpan={props.fullWidthColSpan}
-          last={last}
-          paddingInlineStart={fullWidthPaddingInlineStart(
-            isTree,
-            depth,
-            cells,
-            firstDataCellIndex,
-            row.table.options.meta?.ledger?.expansionConfig.placement
-          )}
-        >
-          {fullWidthContent}
-        </FullWidthCell>
-      )
-    : (
-        <RowNameContext value={name}>
-          <RowCells
-            canExpand={props.canExpand}
-            cells={drawnCells}
-            columnWindow={props.columnWindow}
-            depth={depth}
-            editingColumnId={props.editingColumnId}
-            editingRow={props.editingRow}
-            filler={props.filler}
-            firstDataCellIndex={firstDataCellIndex}
-            last={last}
-            rowLoading={props.rowLoading}
-            rowsBelow={props.rowsBelow}
-            spanning={props.spanning}
-          />
-
-          {renderListRow !== undefined && (
-            <ListCell
-              canExpand={props.canExpand}
-              depth={depth}
-              last={last}
-              leading={drawnCells.length === 0}
-              render={renderListRow}
-              row={row}
-              rowLoading={props.rowLoading}
-            />
-          )}
-        </RowNameContext>
-      );
-
-  return given === undefined && tableParts.row !== null
-    ? <tr ref={props.measureRef} {...dressed(tableParts.row, drawn)}>{content}</tr>
-    : <MantineTable.Tr ref={props.measureRef} {...drawn}>{content}</MantineTable.Tr>;
-}
-
-export const DataRow = memo(DataRowImpl) as typeof DataRowImpl;
-
+/**
+ * What the row is, whichever of it a cell draws or only reads from the row: where the row stands, and the drag
+ * of another over it, are its `<tr>`'s alone.
+ */
 type RowCellsProps = Pick<
   DataRowProps,
-  "canExpand" | "columnWindow" | "depth" | "editingColumnId" | "editingRow" | "filler" | "last" | "rowLoading" | "rowsBelow" | "spanning"
+  | "active"
+  | "canExpand"
+  | "columnsKey"
+  | "columnWindow"
+  | "depth"
+  | "dragging"
+  | "editingColumnId"
+  | "editingRow"
+  | "expanded"
+  | "filler"
+  | "pinKey"
+  | "pinnedPosition"
+  | "renderVersion"
+  | "row"
+  | "rowLoading"
+  | "rowsBelow"
+  | "selected"
+  | "spanKey"
+  | "spanning"
 > & {
-  cells: ReadonlyArray<Cell<any, unknown>>;
-  firstDataCellIndex: number;
+  /**
+   * Ledger's control cells alone are drawn, beside the one cell of a list view.
+   */
+  controlsAlone: boolean;
 };
+
+/**
+ * A cell that may say where its row stands: drawn again as the row moves, by which the others are not.
+ */
+function PlacedCell(props: ComponentProps<typeof DataCell>) {
+  use(RowPlaceContext);
+
+  return <DataCell {...props} />;
+}
 
 /**
  * A row's cells against the column window: pinned segments in full, the windowed center slice,
@@ -301,27 +260,32 @@ type RowCellsProps = Pick<
  * filler's cell before the end-pinned ones (docs/sizing.md#the-filler). Spanning never coexists
  * with a window (the body gates it), so the two branches stay disjoint.
  */
-function RowCells({
-  cells,
-  firstDataCellIndex,
+function RowCellsImpl({
+  row,
+  controlsAlone,
   canExpand,
   columnWindow,
   depth,
   editingColumnId,
   editingRow,
   filler,
-  last,
   rowLoading,
   rowsBelow,
   spanning
 }: RowCellsProps) {
+  const all = row.getVisibleCells();
+  const cells = controlsAlone ? all.filter(cell => isInjectedColumn(cell.column.id)) : all;
+  const opening = openingCellIndex(all);
+
   const renderCell = (cell: Cell<any, unknown>, displayIndex: number) => {
     if (spanning && cell.getIsCovered()) {
       return null;
     }
 
+    const CellOfColumn = followsPlace(cell.column) ? PlacedCell : DataCell;
+
     return (
-      <DataCell
+      <CellOfColumn
         key={cell.id}
         ariaColIndex={columnWindow === null ? undefined : displayIndex + 1}
         canExpand={canExpand}
@@ -329,8 +293,8 @@ function RowCells({
         colSpan={spanning ? cell.getColSpan() : 1}
         depth={depth}
         editing={editingColumnId === cell.column.id}
-        isFirstDataCell={displayIndex === firstDataCellIndex}
-        last={rowsBelow === undefined ? last : cell.getRowSpan() - 1 === rowsBelow}
+        isFirstDataCell={displayIndex === opening}
+        last={rowsBelow !== undefined && cell.getRowSpan() - 1 === rowsBelow}
         rowEditing={editingRow}
         rowLoading={rowLoading}
         rowSpan={spanning ? cell.getRowSpan() : 1}
@@ -361,12 +325,106 @@ function RowCells({
   ], fillerCell);
 }
 
+const RowCells = memo(RowCellsImpl);
+
+/**
+ * Where the data cells begin, which is after ledger's control cells.
+ */
+function openingCellIndex(cells: ReadonlyArray<Cell<any, unknown>>): number {
+  return cells.findIndex(cell => !isInjectedColumn(cell.column.id));
+}
+
 /**
  * A spacer's cell over a spacer col (docs/virtualization.md#column-virtualization), placed in its
  * row as the scrolling columns' — never the end zone's.
  */
 function spacerCell(edge: "leading" | "trailing") {
   return { node: <td key={`ledger:spacer-${edge}`} aria-hidden data-ledger-spacer />, endZone: false };
+}
+
+function DataRowImpl(props: DataRowProps) {
+  const {
+    row,
+    fullWidthContent,
+    renderListRow,
+    depth,
+    last,
+    name
+  } = props;
+  const {
+    getStyles,
+    isTree,
+    rowProps,
+    tableParts
+  } = useDataTableContext();
+  const handlers = useRowPointerHandlers(row, props.activatable);
+  const isFullWidth = fullWidthContent !== null && fullWidthContent !== undefined;
+  const given = resolveElementProps(rowProps, row);
+  const drawn = mergeElementProps(given, {
+    ...rowAttributes(props, isTree, isFullWidth),
+    "data-clickable": handlers.onClick ? true : undefined,
+    ...handlers,
+    ...getStyles("row", { style: pinnedRowStyle(props.pinnedPosition, props.pinnedOffset) })
+  });
+  const content = isFullWidth
+    ? (
+        <FullWidthCell
+          colSpan={props.fullWidthColSpan}
+          last={last}
+          paddingInlineStart={fullWidthPaddingInlineStart(
+            isTree,
+            depth,
+            row.getVisibleCells(),
+            row.table.options.meta?.ledger?.expansionConfig.placement
+          )}
+        >
+          {fullWidthContent}
+        </FullWidthCell>
+      )
+    : (
+        <RowNameContext value={name}>
+          <RowPlaceContext value={props.dataIndex}>
+            <RowCells
+              active={props.active}
+              canExpand={props.canExpand}
+              columnsKey={props.columnsKey}
+              columnWindow={props.columnWindow}
+              controlsAlone={renderListRow !== undefined}
+              depth={depth}
+              dragging={props.dragging}
+              editingColumnId={props.editingColumnId}
+              editingRow={props.editingRow}
+              expanded={props.expanded}
+              filler={props.filler}
+              pinKey={props.pinKey}
+              pinnedPosition={props.pinnedPosition}
+              renderVersion={props.renderVersion}
+              row={row}
+              rowLoading={props.rowLoading}
+              rowsBelow={props.rowsBelow}
+              selected={props.selected}
+              spanKey={props.spanKey}
+              spanning={props.spanning}
+            />
+          </RowPlaceContext>
+
+          {renderListRow !== undefined && (
+            <ListCell
+              canExpand={props.canExpand}
+              depth={depth}
+              last={last}
+              leading={row.getVisibleCells().every(cell => !isInjectedColumn(cell.column.id))}
+              render={renderListRow}
+              row={row}
+              rowLoading={props.rowLoading}
+            />
+          )}
+        </RowNameContext>
+      );
+
+  return given === undefined && tableParts.row !== null
+    ? <tr ref={props.measureRef} {...dressed(tableParts.row, drawn)}>{content}</tr>
+    : <MantineTable.Tr ref={props.measureRef} {...drawn}>{content}</MantineTable.Tr>;
 }
 
 /**
@@ -408,20 +466,15 @@ function fullWidthPaddingInlineStart(
   isTree: boolean,
   depth: number,
   cells: ReadonlyArray<Cell<any, unknown>>,
-  firstDataCellIndex: number,
   expanderPlacement: "column" | "inline" | undefined
 ): string | undefined {
   if (!isTree) {
     return depth > 0 ? `${depth * TREE_INDENT_PX}px` : undefined;
   }
 
-  const parts: string[] = [];
-
-  if (firstDataCellIndex > 0) {
-    for (const cell of cells.slice(0, firstDataCellIndex)) {
-      parts.push(`var(${columnWidthVar(cell.column.id)}, 0px)`);
-    }
-  }
+  const parts = cells
+    .slice(0, Math.max(0, openingCellIndex(cells)))
+    .map(cell => `var(${columnWidthVar(cell.column.id)}, 0px)`);
 
   if (depth > 0) {
     parts.push(`${depth * TREE_INDENT_PX}px`);
@@ -437,3 +490,5 @@ function fullWidthPaddingInlineStart(
 
   return parts.length === 1 ? parts[0] : `calc(${parts.join(" + ")})`;
 }
+
+export const DataRow = memo(DataRowImpl) as typeof DataRowImpl;

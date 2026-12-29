@@ -105,8 +105,8 @@ interface DataCellProps {
    */
   rowSpan: number;
   /**
-   * This cell's bottom edge is the body's bottom edge — the last row's cells, or a `spanRows`
-   * run that reaches it — so it draws no row separator (docs/styling.md#borders).
+   * A merged cell whose bottom edge is the body's, so that it draws no row separator
+   * (docs/styling.md#borders). The cells of the last row are told by the row.
    */
   last: boolean;
   colSpan: number;

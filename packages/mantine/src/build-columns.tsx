@@ -66,6 +66,21 @@ export function rawColumnSizing(columnDef: { meta?: object }): RawColumnSizing |
 }
 
 /**
+ * The injected columns whose cells are ledger's own, by their meta clone.
+ */
+const ownCellsByMeta = new WeakSet<object>();
+
+/**
+ * Whether a column's cells may say where their row stands, and so are drawn again as it moves
+ * (docs/columns.md#when-a-cell-is-drawn-again): those of a display column, which has no value to draw and may as
+ * well draw the row's number. The cell of any other column draws its row's value, wherever the row stands, and
+ * ledger's own controls say nothing of it either.
+ */
+export function followsPlace<TData extends RowData>({ accessorFn, columnDef }: Column<TData, unknown>): boolean {
+  return accessorFn === undefined && (columnDef.meta === undefined || !ownCellsByMeta.has(columnDef.meta));
+}
+
+/**
  * The per-column `enableResizing` knob rides ledger's `ColumnDef` alias — the TanStack module
  * that would declare it (`columnResizingFeature`) is deliberately unregistered — so reads off
  * the resolved instance definition narrow here.
@@ -101,7 +116,7 @@ function injectedColumn<TData extends RowData>(
   defaults: ColumnDef<TData, any>,
   override: Partial<ColumnDef<TData, unknown>> | undefined
 ): ColumnDef<TData, any> {
-  return processLeaf(
+  const column = processLeaf(
     override
       ? {
           ...defaults,
@@ -110,6 +125,12 @@ function injectedColumn<TData extends RowData>(
         } as ColumnDef<TData, any>
       : defaults
   );
+
+  if (override?.cell === undefined) {
+    ownCellsByMeta.add(column.meta!);
+  }
+
+  return column;
 }
 
 export function buildColumns<TData extends RowData>({
