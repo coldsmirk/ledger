@@ -13,7 +13,7 @@
 
 ## 1. Vision
 
-Mantine deliberately ships no data grid. The community fills the gap either by reimplementing table logic from scratch or by burying TanStack Table under a configuration bag. ledger takes a narrower, sharper stance:
+Mantine shipped no data grid when ledger was designed (its own, `@mantine/data-grid`, came with 10.0, first published as an alpha in December 2026). The community filled the gap either by reimplementing table logic from scratch or by burying TanStack Table under a configuration bag. ledger takes a narrower, sharper stance:
 
 > **The behavior layer speaks TanStack's language; the presentation layer speaks Mantine's.**
 

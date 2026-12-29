@@ -8,7 +8,7 @@ A Mantine-native `<DataTable>` built on [TanStack Table](https://tanstack.com/ta
 
 **Live demo:** [coldsmirk.github.io/ledger](https://coldsmirk.github.io/ledger/) — one page per feature area, bilingual (EN / 简体中文), each with a view-source drawer.
 
-Mantine deliberately ships no data grid; the community options either reimplement table logic from scratch or bury TanStack under a configuration bag. ledger takes a narrower stance: **the behavior layer speaks TanStack's language, the presentation layer speaks Mantine's** — raw `ColumnDef`s and verbatim state shapes on one side, forwarded `Table` style props, `BoxProps` sizing, and the Styles API on the other, rendered as a real `<table>` that fills whatever space its parent gives it.
+ledger takes a narrow stance on what a data table for Mantine is: **the behavior layer speaks TanStack's language, the presentation layer speaks Mantine's** — raw `ColumnDef`s and verbatim state shapes on one side, forwarded `Table` style props, `BoxProps` sizing, and the Styles API on the other, rendered as a real `<table>` that fills whatever space its parent gives it.
 
 > ledger is pre-1.0: the public surface is complete and documented, but minor releases may still contain breaking changes while the API settles.
 
