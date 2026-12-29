@@ -10,7 +10,7 @@ import type { FilterFn, RowData } from "@tanstack/react-table";
  * (`use-column-resize.ts`), so TanStack's drag machinery — and with it the `columnResizing`
  * state slice, `getIsResizing()`, and `getResizeHandler()` — is not registered at all.
  * Feature-gated APIs cannot lie about a pipeline that never runs.
- * - `cellSelectionFeature`: cell selection is deferred until its own design round
+ * - `cellSelectionFeature`: selecting cells is a spreadsheet's operation, a non-goal
  * (docs/DESIGN.md), so the `cellSelection` state slice, `enableCellSelection`, and
  * `cell.getIsSelected()` are likewise absent by the same rule.
  * - Row model factories are registered statically; the `manualX` translations decide at runtime
