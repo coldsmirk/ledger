@@ -61,9 +61,26 @@ export interface ScrollRegions {
 }
 
 /**
+ * Scrolls the body by a wheel over what lies outside it: a dominantly horizontal one, and a vertical-leaning one
+ * too over what covers its rows, where the body scrolls that way. Any other bubbles on, so the page keeps
+ * scrolling naturally.
+ */
+export function forwardWheel(event: WheelEvent, viewport: HTMLElement, coversRows = false): void {
+  if (Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+    viewport.scrollLeft += event.deltaX;
+  } else if (coversRows && viewport.scrollHeight > viewport.clientHeight) {
+    viewport.scrollTop += event.deltaY;
+  } else {
+    return;
+  }
+
+  // Consumed — without this the delta would also scroll what the table stands in.
+  event.preventDefault();
+}
+
+/**
  * What moves the header or the footer sideways moves the body, and the two with it:
- * - a dominantly horizontal wheel over them; vertical-leaning wheels bubble on so the page keeps scrolling
- * naturally;
+ * - a dominantly horizontal wheel over them;
  * - a control in them that takes the focus out of view: the browser scrolls the one region it stands in,
  * and its column would be left behind. What a region was last given to mirror is no move of its own.
  */
@@ -83,16 +100,10 @@ function useRegionForwarding(
       return;
     }
 
-    const forwardWheel = (event: WheelEvent) => {
-      const element = viewportRef.current;
-
-      if (!element || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) {
-        return;
+    const hearWheel = (event: WheelEvent) => {
+      if (viewportRef.current) {
+        forwardWheel(event, viewportRef.current);
       }
-
-      element.scrollLeft += event.deltaX;
-      // Consumed — without this the delta would also scroll a horizontal ancestor.
-      event.preventDefault();
     };
 
     const forwardScroll = ({ currentTarget }: Event) => {
@@ -106,13 +117,13 @@ function useRegionForwarding(
 
     // React root wheel listeners are passive; preventDefault needs native non-passive ones.
     for (const region of regions) {
-      region.addEventListener("wheel", forwardWheel, { passive: false });
+      region.addEventListener("wheel", hearWheel, { passive: false });
       region.addEventListener("scroll", forwardScroll, { passive: true });
     }
 
     return () => {
       for (const region of regions) {
-        region.removeEventListener("wheel", forwardWheel);
+        region.removeEventListener("wheel", hearWheel);
         region.removeEventListener("scroll", forwardScroll);
       }
     };

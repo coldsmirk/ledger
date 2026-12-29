@@ -51,6 +51,7 @@ function Table() {
   return (
     <DataTable
       enableColumnOrdering
+      enableColumnResizing
       enableRowOrdering
       columns={columns}
       data={items}
@@ -106,6 +107,8 @@ function release(): void {
 
 const rowHandle = () => document.querySelector<HTMLElement>(".ledger-row-drag-cell button")!;
 const headerLabel = () => document.querySelector<HTMLElement>("[data-ledger-column-id=\"name\"] button")!;
+const columnEdge = () => document.querySelector<HTMLElement>("[data-ledger-column-id=\"name\"] [data-ledger-resizer]")!;
+const resizeGuide = () => document.querySelector<HTMLElement>(".ledger-resize-guide")!;
 const panelGrip = () => document.querySelectorAll<HTMLElement>(".ledger-columns-panel-handle")[1]!;
 const dragging = () => document.body.dataset.ledgerDragging !== undefined;
 
@@ -161,6 +164,21 @@ const drags: Array<[string, Drag]> = [
       },
       target: headerLabel,
       givenUp: () => !dragging(),
+      finish: release
+    }
+  ],
+  [
+    "a column's edge dragged to another width",
+    {
+      subject: () => <Table />,
+      lift: async () => {
+        // The handle takes no focus, so whatever held it goes on to.
+        headerLabel().focus();
+        pressAndMove(columnEdge());
+        await waitFor(() => expect(resizeGuide().hidden).toBe(false));
+      },
+      target: headerLabel,
+      givenUp: () => resizeGuide().hasAttribute("hidden"),
       finish: release
     }
   ],

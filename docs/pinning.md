@@ -16,6 +16,7 @@ Column pinning sticks columns to the horizontal edges; row pinning sticks rows t
 Mechanics worth knowing:
 
 - Pinned cells are `position: sticky` with offsets summed from the **engine-resolved widths** ([sizing.md](sizing.md#column-widths)) and written as CSS variables — the offsets are exact for grow columns too, and resizing shifts every pinned offset **without re-rendering rows**. Header and footer cells pin the same way inside their own viewports, so all regions stick in unison.
+- A column held at the end has its [resize handle](columns.md#resizing) at its start, the edge that moves: the viewport holds the other.
 - The boundary cell of each pinned block renders an **edge shade** (`data-pinned-edge`), visible only while content is actually scrolled past that edge (`data-scrolled-start` / `data-scrolled-end` on the root) — so an unscrolled table shows no phantom shadows. The edge is a hairline in `--ledger-border-color` and the shade a narrow fade in `--ledger-edge-shade` ([styling.md](styling.md#css-custom-properties)), so a pinned block reads as one plane over the columns scrolling beneath it rather than as a bar beside them. With `withColumnBorders` an end-pinned block's own leading border is its edge, and no second line is drawn beside it.
 - Every offset uses logical properties (`inset-inline-*`), so RTL mirrors for free.
 - Pinned cells read their background from the `--ledger-row-bg` pipeline: stripes, hover, and selected tints are always covered correctly. On a plain row they are opaque in `--ledger-body-bg`, the surface the table sits on — set it when that is not the page body ([styling.md](styling.md#css-custom-properties)).
@@ -57,7 +58,7 @@ It never asks for more than the widest column that scrolls. `0` holds as many co
 />
 ```
 
-**An edge under the pointer stays under it.** A held column is dragged, or fitted by a double click, only as wide as leaves what scrolls its room once the columns beside it have given way, and nothing is released or held anew until the pointer lets go. A width written in the columns panel's field, or given by your own `columnSizing`, is met as far as there is room.
+**An edge is dragged no further than there is room for.** A held column is dragged, or fitted by a double click, only as wide as leaves what scrolls its room once the columns beside it have given way: its line stops there while the pointer goes on. Nothing is released or held anew until the pointer lets go. A width written in the columns panel's field, or given by your own `columnSizing`, is met as far as there is room.
 
 **A header over several columns** of which only some are held is drawn once over each part, as TanStack draws one that is pinned in part, so that every column goes on standing under its own group.
 

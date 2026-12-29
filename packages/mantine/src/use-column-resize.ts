@@ -1,23 +1,31 @@
 import type { ColumnSizingState } from "@tanstack/react-table";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { PointerEvent as ReactPointerEvent, RefObject } from "react";
 
 /**
- * Pointer-based column resizing, exact by construction: the drag starts from the width the
- * engine actually rendered (docs/sizing.md), so a grow column's first drag is 1:1 instead of
- * jumping to a default. Live updates write `columnSizing` (the CSS-variable pipeline keeps this
- * cheap); Escape and pointercancel restore the width the drag started from; direction follows
- * the computed `direction` of the handle, so RTL drags resolve correctly. A mid-drag unmount
- * releases the window listeners without touching table state.
+ * A column's edge dragged to another width (docs/sizing.md#resizing-interplay). The drag carries a line
+ * across the table to where the edge would land, and the column takes its width once, as the pointer lets
+ * go: a width written at every move has the browser lay out and paint every cell drawn at every move,
+ * however little React does for it. The line is moved by hand on a layer of its own, so a drag costs the
+ * same over ten rows and over ten thousand, and all that renders for it is the header cell whose edge is
+ * in hand.
  *
- * Nothing here reaches for the table at event time. Everything a drag decides with — the column,
- * the width on screen, the constraints, the entry to restore — arrives as a `ResizerSpec` from the
- * render that put the handle on screen, because the shared TanStack core carries whatever render
- * pass ran last, a discarded one included (docs/architecture.md).
+ * Nothing here reaches for the table at event time. Everything a drag decides with — the column, the edge
+ * that moves, the width on screen and how far it may go — arrives as a `ResizerSpec` from the render that
+ * put the handle on screen, because the shared TanStack core carries whatever render pass ran last, a
+ * discarded one included (docs/architecture.md).
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
+
+import { keepEscapeForDrag } from "./drag-escape";
+import { forwardWheel } from "./use-scroll-regions";
 
 export interface ResizerSpec {
   columnId: string;
+  /**
+   * The edge that moves as the column is given another width, where its handle stands: its end, but its
+   * start where the column is held at the table's end.
+   */
+  edge: "start" | "end";
   /**
    * The engine-resolved width this render drew — the edge the user is grabbing.
    */
@@ -27,194 +35,180 @@ export interface ResizerSpec {
    * Asked once, as the edge is pressed: what a held column may come to depends on every other beside it.
    */
   maxSize: () => number;
-  /**
-   * This render's `columnSizing` entry. Escape restores it; absent means a grow column, which
-   * Escape returns to having no entry at all.
-   */
-  sizingEntry: number | undefined;
-}
-
-export interface ColumnResize {
-  resizingId: string | null;
-  getResizerProps: (spec: ResizerSpec) => { onPointerDown: (event: ReactPointerEvent<HTMLElement>) => void };
-}
-
-interface ResizeSession {
-  startX: number;
-  rtl: boolean;
-  maxSize: number;
-  /**
-   * The width the drag has given the column; none while the edge stands where it was pressed.
-   */
-  given: number | undefined;
-  /**
-   * Whether the handle for this column is still on screen, in *this* table. Asked of the table's
-   * own root rather than of a captured handle — that node is replaced whenever the header
-   * re-renders, which a live drag does on every move — and scoped to that root rather than to the
-   * document, because two tables on a page routinely share a column id and a `name` handle in the
-   * other one says nothing about this drag. It is the only signal a window-level pointer stream
-   * gets that a real render has taken its column away.
-   */
-  onScreen: () => boolean;
-  cleanup: () => void;
 }
 
 /**
- * Whether the handle for `columnId` is still on screen in the table `handle` belongs to, the
- * question `ResizeSession.onScreen` answers.
+ * The width a column would take, and where in the table the line that shows it stands, in pixels from the
+ * left.
  */
-function columnOnScreen(handle: HTMLElement, columnId: string): () => boolean {
-  // The table this handle belongs to. `.ledger-main` is structural — it is there for as long
-  // as the table is — so it survives the header re-rendering under the drag, while the
-  // handle itself does not.
-  const root = handle.closest(".ledger-main");
-  const handleSelector = `.ledger-header [data-ledger-column-id="${CSS.escape(columnId)}"] [data-ledger-resizer]`;
-
-  return () => root !== null && root.isConnected && root.querySelector(handleSelector) !== null;
+interface Landing {
+  width: number;
+  left: number;
 }
 
 /**
- * `columnSizing` with the column's width given as it was when its edge was pressed.
+ * Where the edge `spec` tells of would land with the pointer that pressed its `handle` at `pressedAt` gone to
+ * another place. Worked out each time from where the column then stands: the table may be scrolled sideways
+ * while its edge is dragged.
  */
-function givenAsPressed(columnSizing: ColumnSizingState, { columnId, sizingEntry }: ResizerSpec): ColumnSizingState {
-  const { [columnId]: _dropped, ...rest } = columnSizing;
+function landingFrom(
+  handle: HTMLElement,
+  guide: HTMLElement,
+  spec: ResizerSpec,
+  pressedAt: number
+): (clientX: number) => Landing {
+  const cell = handle.closest("th")!;
+  const table = guide.parentElement!;
+  const isRtl = getComputedStyle(handle).direction === "rtl";
+  const widensRight = isRtl === (spec.edge === "start");
+  const toward = widensRight ? 1 : -1;
+  const maxSize = spec.maxSize();
+  // The edge that stays where it is, which the other is dragged to and from.
+  const still = () => cell.getBoundingClientRect()[widensRight ? "left" : "right"];
+  const reach = pressedAt - still();
 
-  return sizingEntry === undefined ? rest : { ...rest, [columnId]: sizingEntry };
+  return clientX => {
+    const from = still();
+    const wanted = Math.round(spec.width + (clientX - from - reach) * toward);
+    const width = Math.min(Math.max(wanted, spec.minSize), maxSize);
+
+    return { width, left: Math.round(from + width * toward - table.getBoundingClientRect().left - table.clientLeft) };
+  };
 }
 
 /**
- * The width a drag that started at `startX` gives the column with the pointer at `clientX`, held
- * to the column's constraints.
+ * Drags the edge that `press` takes in hand until the pointer lets go of it, and tells `onEnd` the width that
+ * gives the column: none where it gives none. The body in `viewport` can be scrolled all the while. Answers what
+ * gives the drag up.
  */
-function draggedWidth(spec: ResizerSpec, session: ResizeSession, clientX: number): number {
-  const delta = (clientX - session.startX) * (session.rtl ? -1 : 1);
-
-  return Math.min(Math.max(Math.round(spec.width + delta), spec.minSize), session.maxSize);
-}
-
-/**
- * Listens on window for the rest of a drag: every move goes to `move`, and the drag ends at
- * `end` — kept on pointerup, restored on Escape or pointercancel. Returns what releases the
- * listeners.
- */
-function listenToDrag(
-  move: (event: globalThis.PointerEvent) => void,
-  end: (restore: boolean) => void
+function dragEdge(
+  press: ReactPointerEvent<HTMLElement>,
+  guide: HTMLElement,
+  viewport: HTMLElement,
+  spec: ResizerSpec,
+  onEnd: (width: number | undefined) => void
 ): () => void {
-  const onPointerUp = () => end(false);
+  const {
+    clientX: pressedAt,
+    currentTarget: handle,
+    pointerId
+  } = press;
+  const landingAt = landingFrom(handle, guide, spec, pressedAt);
+  const listening = new AbortController();
+  const { signal } = listening;
+  let { width } = spec;
+  let pointedAt = pressedAt;
 
-  // The browser aborted the pointer stream (touch pan takeover, OS gesture) — no
-  // pointerup will follow, so treat it like Escape and restore.
-  const onPointerCancel = () => end(true);
+  const end = (given?: number) => {
+    listening.abort();
+    guide.hidden = true;
+    onEnd(given);
+  };
 
-  const onKeyDown = (key: globalThis.KeyboardEvent) => {
-    if (key.key === "Escape") {
-      end(true);
+  const giveUp = () => end();
+
+  const listen = (type: "pointermove" | "pointerup" | "pointercancel", hear: (clientX: number) => void) => {
+    addEventListener(type, pointer => {
+      if (pointer.pointerId === pointerId) {
+        hear(pointer.clientX);
+      }
+    }, { signal });
+  };
+
+  // Captured, the pointer hovers nothing it crosses, and a frame beside the table does not swallow it. One
+  // that a script makes up cannot be.
+  if (press.isTrusted) {
+    handle.setPointerCapture(pointerId);
+  }
+
+  const carry = (clientX: number) => {
+    const landing = landingAt(clientX);
+
+    pointedAt = clientX;
+    ({ width } = landing);
+    guide.style.transform = `translateX(${landing.left}px)`;
+    guide.hidden = false;
+  };
+
+  listen("pointermove", clientX => {
+    // An edge that is pressed and not moved draws no line, though browsers send a move where the pointer
+    // stands as what is under it changes.
+    if (guide.hidden && clientX === pressedAt) {
+      return;
     }
-  };
 
-  addEventListener("pointermove", move);
-  addEventListener("pointerup", onPointerUp);
-  addEventListener("pointercancel", onPointerCancel);
-  addEventListener("keydown", onKeyDown);
+    carry(clientX);
+  });
+  // The line covers the rows, and would keep the wheel from them.
+  guide.addEventListener("wheel", event => forwardWheel(event, viewport, true), { passive: false, signal });
+  // Scrolled under a pointer that stands still, the column goes and the edge stays: no move is sent for it.
+  addEventListener("scroll", () => {
+    if (guide.hidden) {
+      return;
+    }
 
-  return () => {
-    removeEventListener("pointermove", move);
-    removeEventListener("pointerup", onPointerUp);
-    removeEventListener("pointercancel", onPointerCancel);
-    removeEventListener("keydown", onKeyDown);
-  };
+    carry(pointedAt);
+  }, { capture: true, signal });
+  // An edge brought back to where it was pressed gives nothing: the width on screen may be less than the
+  // one the column was given, where there is no room for that.
+  listen("pointerup", () => end(width === spec.width ? undefined : width));
+  // The browser took the pointer for a gesture of its own, and no release follows.
+  listen("pointercancel", giveUp);
+  signal.addEventListener("abort", keepEscapeForDrag(giveUp));
+
+  return giveUp;
 }
 
-export function useColumnResize(
-  setColumnSizing: (updater: (previous: ColumnSizingState) => ColumnSizingState) => void
-): ColumnResize {
-  const [resizingId, setResizingId] = useState<string | null>(null);
-  const session = useRef<ResizeSession | null>(null);
+export interface ColumnResizeInput {
+  /**
+   * The line across the table: hidden, but for the drag that shows and moves it.
+   */
+  guideRef: RefObject<HTMLElement | null>;
+  /**
+   * The body's scroll viewport.
+   */
+  viewportRef: RefObject<HTMLElement | null>;
+  /**
+   * Told as an edge is taken in hand, and as it is let go of.
+   */
+  onResizingChange: (resizing: boolean) => void;
+  setColumnSizing: (updater: (previous: ColumnSizingState) => ColumnSizingState) => void;
+}
 
-  // The listeners live on window, so a mid-drag unmount must release them here.
-  useEffect(() => () => {
-    session.current?.cleanup();
-    session.current = null;
-  }, []);
+/**
+ * What a press on a column's handle calls. A drag whose handle leaves the screen ends there and gives
+ * nothing: the column it was for may be gone.
+ */
+export function useColumnResize({
+  guideRef,
+  viewportRef,
+  onResizingChange,
+  setColumnSizing
+}: ColumnResizeInput): (press: ReactPointerEvent<HTMLElement>, spec: ResizerSpec) => void {
+  const giveUp = useRef<(() => void) | null>(null);
 
-  const getResizerProps: ColumnResize["getResizerProps"] = spec => {
-    const { columnId } = spec;
+  useEffect(() => () => giveUp.current?.(), []);
 
-    return {
-      onPointerDown: event => {
-        if (event.button !== 0 || session.current) {
-          return;
-        }
+  return (press, spec) => {
+    const guide = guideRef.current;
+    const viewport = viewportRef.current;
 
-        event.preventDefault();
-        event.stopPropagation();
+    if (press.button !== 0 || giveUp.current !== null || guide === null || viewport === null) {
+      return;
+    }
 
-        // Captured now: React clears `currentTarget` once the dispatch returns, and the handlers
-        // below outlive it.
-        const handle = event.currentTarget;
+    press.preventDefault();
+    press.stopPropagation();
+    giveUp.current = dragEdge(press, guide, viewport, spec, width => {
+      giveUp.current = null;
+      onResizingChange(false);
 
-        const endSession = (restore: boolean) => {
-          const { current } = session;
-
-          if (!current) {
-            return;
-          }
-
-          current.cleanup();
-          session.current = null;
-          setResizingId(null);
-
-          if (restore && current.given !== undefined) {
-            setColumnSizing(previous => givenAsPressed(previous, spec));
-          }
-        };
-
-        const onPointerMove = (move: globalThis.PointerEvent) => {
-          const { current } = session;
-
-          if (!current) {
-            return;
-          }
-
-          // The column really left the screen mid-drag. There is nothing under the pointer to
-          // resize any more, and writing a width for a column the table no longer has is worse
-          // than stopping — restoring would be too, since the entry it would restore is for a
-          // column that is gone.
-          if (!current.onScreen()) {
-            endSession(false);
-
-            return;
-          }
-
-          // An edge pressed and not moved, or brought back, gives nothing: the width on screen may be less
-          // than the one given, where there is no room for that.
-          const width = draggedWidth(spec, current, move.clientX);
-          const given = width === spec.width ? undefined : width;
-
-          if (given === current.given) {
-            return;
-          }
-
-          current.given = given;
-          setColumnSizing(previous => given === undefined ? givenAsPressed(previous, spec) : { ...previous, [columnId]: given });
-        };
-
-        session.current = {
-          startX: event.clientX,
-          rtl: getComputedStyle(handle).direction === "rtl",
-          maxSize: spec.maxSize(),
-          given: undefined,
-          onScreen: columnOnScreen(handle, columnId),
-          cleanup: listenToDrag(onPointerMove, endSession)
-        };
-        setResizingId(columnId);
+      if (width !== undefined) {
+        setColumnSizing(previous => {
+          return { ...previous, [spec.columnId]: width };
+        });
       }
-    };
-  };
-
-  return {
-    resizingId,
-    getResizerProps
+    });
+    onResizingChange(true);
   };
 }

@@ -1,7 +1,7 @@
 /**
  * Pinned geometry (docs/pinning.md#room-for-what-scrolls): which pinned columns are held at their edge,
  * what they come to there, and where their cells and a pinned row stick. Column offsets are referenced as
- * CSS variables (written table-level next to the width variables), so a resize drag updates one style
+ * CSS variables (written table-level next to the width variables), so a resize updates one style
  * object and never re-renders rows; TanStack v9's logical `start`/`end` positions pair with logical insets,
  * so RTL mirrors for free.
  */

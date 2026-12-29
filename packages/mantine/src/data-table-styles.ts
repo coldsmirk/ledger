@@ -27,6 +27,7 @@ export const classes: Record<DataTableStylesNames, string> = {
   headerActions: "ledger-header-actions",
   sortIndicator: "ledger-sort-indicator",
   resizer: "ledger-resizer",
+  resizeGuide: "ledger-resize-guide",
   filterPopover: "ledger-filter-popover",
   row: "ledger-row",
   cell: "ledger-cell",

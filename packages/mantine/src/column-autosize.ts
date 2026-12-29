@@ -42,7 +42,7 @@ const BREATHING_ROOM_PX = 7;
 
 /**
  * Reserved for the hover-revealed header actions overlay (the filter button) so a fit does not
- * park the drag line underneath it.
+ * park the resize handle underneath it.
  */
 const HEADER_ACTIONS_ALLOWANCE_PX = 28;
 

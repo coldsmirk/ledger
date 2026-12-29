@@ -4,14 +4,16 @@
  */
 import type { ReactNode } from "react";
 
+import type { HeldEdge } from "./column-edge.testing";
 import type { DataTableProps } from "./data-table-props";
 import type { ColumnDef, DataTableHandle } from "./types";
 
 import { DirectionProvider, MantineProvider } from "@mantine/core";
-import { act, render } from "@testing-library/react";
+import { render } from "@testing-library/react";
 import { createRef } from "react";
 import { describe, expect, it, vi } from "vitest";
 
+import { guideLine, handleOf, happen, pressEdge } from "./column-edge.testing";
 import { DataTable } from "./data-table";
 import { afterEachFrame, frames } from "./frames.testing";
 import { defaultLabels } from "./labels";
@@ -142,48 +144,12 @@ function widthsOf(...columnIds: string[]): number[] {
 }
 
 /**
- * Lets `event` happen at `target`, and all that follows from it be drawn: left to itself, React draws what a
- * listener on the window sets when it has the time.
+ * Where the line of the edge in hand stands, as far from the table's start as a pointer on it is.
  */
-async function happen(target: EventTarget, event: Event): Promise<void> {
-  act(() => {
-    target.dispatchEvent(event);
-  });
-  await frames(3);
-}
+function lineAt(): number | null {
+  const line = guideLine();
 
-/**
- * A column's edge in hand: what carries it sideways, and what lets it go.
- */
-interface HeldEdge {
-  carry: (by: number) => Promise<void>;
-  release: () => Promise<void>;
-}
-
-async function pressEdge(columnId: string): Promise<HeldEdge> {
-  const handle = head(columnId).querySelector<HTMLElement>("[data-ledger-resizer]")!;
-  const box = handle.getBoundingClientRect();
-  let clientX = box.left + box.width / 2;
-
-  const send = (target: EventTarget, type: string) => happen(target, new PointerEvent(type, {
-    bubbles: true,
-    cancelable: true,
-    button: 0,
-    clientX,
-    clientY: box.top + 4,
-    isPrimary: true,
-    pointerId: 1
-  }));
-
-  await send(handle, "pointerdown");
-
-  return {
-    carry: async by => {
-      clientX += by;
-      await send(globalThis, "pointermove");
-    },
-    release: () => send(globalThis, "pointerup")
-  };
+  return line && Math.round(line.left - viewport().getBoundingClientRect().left);
 }
 
 function held() {
@@ -361,19 +327,19 @@ describe("the edge of a held column", () => {
     render(table(600, wide), { wrapper });
     await scrolledTo(300);
 
-    const edge = await pressEdge("number");
+    const edge = await pressEdge(head("number"));
 
     await edge.carry(270);
-    expect(edgeOf("number")).toBe(470);
+    expect(lineAt()).toBe(470);
 
     await edge.carry(60);
-    expect(edgeOf("number")).toBe(480);
-    expect(from("start", head("number"))).toBe(0);
+    expect(lineAt()).toBe(480);
 
     await edge.carry(-70);
-    expect(edgeOf("number")).toBe(460);
+    expect(lineAt()).toBe(460);
 
     await edge.release();
+    expect(edgeOf("number")).toBe(460);
     expect(from("start", cell("number"))).toBe(0);
     expect(held()).toEqual(["number"]);
   });
@@ -387,11 +353,11 @@ describe("the edge of a held column", () => {
     await scrolledTo(300);
     expect(held()).toEqual(["number"]);
 
-    const edge = await pressEdge("number");
+    const edge = await pressEdge(head("number"));
 
     await edge.carry(-100);
     expect(held()).toEqual(["number"]);
-    expect(edgeOf("number")).toBe(100);
+    expect(lineAt()).toBe(100);
 
     await edge.release();
     expect(held()).toEqual(["ledger:select", "ledger:expander", "number"]);
@@ -403,7 +369,7 @@ describe("the edge of a held column", () => {
     render(table(600, { ...wide, columns: long as Array<ColumnDef<Order, any>> }), { wrapper });
     await frames(3);
 
-    await happen(head("number").querySelector("[data-ledger-resizer]")!, new MouseEvent("dblclick", { bubbles: true }));
+    await happen(handleOf(head("number")), new MouseEvent("dblclick", { bubbles: true }));
     expect(edgeOf("number")).toBe(480);
     expect(held()).toEqual(["number"]);
   });
@@ -424,15 +390,16 @@ describe("the edge of a held column", () => {
       await frames(3);
       expect(edgeOf("supplier")).toBe(450);
 
-      const edge = await pressEdge("number");
+      const edge = await pressEdge(head("number"));
 
       await edge.carry(100);
-      expect(edgeOf("number")).toBe(300);
+      expect(lineAt()).toBe(300);
 
       await edge.carry(200);
-      expect(edgeOf("number")).toBe(380);
+      expect(lineAt()).toBe(380);
 
       await edge.release();
+      expect(edgeOf("number")).toBe(380);
       expect(held()).toEqual(["number", "supplier"]);
     });
 
@@ -440,7 +407,7 @@ describe("the edge of a held column", () => {
       render(table(600, beside), { wrapper });
       await frames(3);
 
-      await happen(head("number").querySelector("[data-ledger-resizer]")!, new MouseEvent("dblclick", { bubbles: true }));
+      await happen(handleOf(head("number")), new MouseEvent("dblclick", { bubbles: true }));
       expect(edgeOf("number")).toBe(380);
       expect(held()).toEqual(["number", "supplier"]);
     });
@@ -476,19 +443,20 @@ describe("the edge of a held column", () => {
       expect(edgeOf("number")).toBe(214);
     });
 
-    it("stands where it is drawn as it is pressed, goes on from there, and back there by Escape", async () => {
+    it("stands where it is drawn as it is pressed, goes on from there, and stays there by Escape", async () => {
       render(table(390, given), { wrapper });
       await frames(3);
 
-      const edge = await pressEdge("number");
+      const edge = await pressEdge(head("number"));
 
       await edge.carry(0);
-      expect(edgeOf("number")).toBe(270);
+      expect(lineAt()).toBeNull();
 
       await edge.carry(-40);
-      expect(edgeOf("number")).toBe(230);
+      expect(lineAt()).toBe(230);
 
       await happen(globalThis, new KeyboardEvent("keydown", { key: "Escape" }));
+      expect(lineAt()).toBeNull();
       expect(edgeOf("number")).toBe(270);
       expect(held()).toEqual(["number"]);
     });
@@ -497,10 +465,12 @@ describe("the edge of a held column", () => {
       const { rerender } = render(table(390, given), { wrapper });
       await frames(3);
 
-      const edge = await pressEdge("number");
+      const edge = await pressEdge(head("number"));
 
       await edge.carry(0);
       await edge.carry(30);
+      expect(lineAt()).toBe(270);
+
       await edge.release();
       expect(edgeOf("number")).toBe(270);
 
@@ -513,36 +483,36 @@ describe("the edge of a held column", () => {
       what: string;
       pinned: { start: string[]; end: string[] };
       widths: Record<string, number>;
-      narrowed: string;
+      narrowing: number;
     }>([
       {
         what: "the one after it",
         pinned: { start: ["number", "code"], end: [] },
         widths: { number: 372 },
-        narrowed: "code"
+        narrowing: -30
       },
       {
         what: "the one before it",
         pinned: { start: ["code", "number"], end: [] },
         widths: { code: 140, number: 372 },
-        narrowed: "code"
+        narrowing: -30
       },
       {
         what: "one pinned at its side of the end",
         pinned: { start: [], end: ["code", "number"] },
         widths: { number: 372 },
-        narrowed: "code"
+        narrowing: 30
       },
       {
         what: "one at the other edge",
         pinned: { start: ["number"], end: ["code"] },
         widths: { number: 372 },
-        narrowed: "code"
+        narrowing: 30
       }
     ])("leaves to what scrolls the room $what gives back, until there is another", async ({
       pinned,
       widths,
-      narrowed
+      narrowing
     }) => {
       const two = {
         ...wide,
@@ -554,10 +524,10 @@ describe("the edge of a held column", () => {
       await frames(3);
 
       const [number, code] = widthsOf("number", "code");
-      const edge = await pressEdge(narrowed);
+      const edge = await pressEdge(head("code"));
 
-      await edge.carry(-30);
-      expect(widthsOf("number", "code")).toEqual([number, code! - 30]);
+      await edge.carry(narrowing);
+      expect(widthsOf("number", "code"), "while it is in hand").toEqual([number, code]);
 
       await edge.release();
       expect(widthsOf("number", "code"), "once the pointer let go").toEqual([number, code! - 30]);
@@ -573,10 +543,7 @@ describe("the edge of a held column", () => {
         what: "given up by Escape",
         comeBack: () => happen(globalThis, new KeyboardEvent("keydown", { key: "Escape" }))
       },
-      {
-        what: "taken by the browser",
-        comeBack: () => happen(globalThis, new PointerEvent("pointercancel", { pointerId: 1 }))
-      }
+      { what: "taken by the browser", comeBack: edge => edge.cancel() }
     ])("stands where it stood as its edge was pressed once the drag is $what", async ({ comeBack }) => {
       render(table(500, {
         ...given,
@@ -585,22 +552,21 @@ describe("the edge of a held column", () => {
       }), { wrapper });
       await frames(3);
 
-      const other = await pressEdge("code");
+      const other = await pressEdge(head("code"));
 
       await other.carry(-40);
       await other.release();
 
       const pressed = widthsOf("number", "code");
-      const edge = await pressEdge("number");
+      const edge = await pressEdge(head("number"));
 
       await edge.carry(-50);
-      expect(widthsOf("number", "code")).toEqual([pressed[0]! - 50, pressed[1]]);
+      expect(lineAt()).toBe(edgeOf("number") - 50);
 
       await comeBack(edge);
-      expect(widthsOf("number", "code"), "in hand or given up").toEqual(pressed);
-
       await edge.release();
-      expect(widthsOf("number", "code"), "let go of").toEqual(pressed);
+      expect(lineAt()).toBeNull();
+      expect(widthsOf("number", "code")).toEqual(pressed);
     });
 
     it("scrolls by at that width where there is not even room for its own", async () => {

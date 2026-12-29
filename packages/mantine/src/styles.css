@@ -71,7 +71,6 @@
     --ledger-row-line: 0px;
     --ledger-last-row-line: 0px;
     --ledger-column-line: 0px;
-    --ledger-resize-tick: var(--ledger-border-color, var(--mantine-color-default-border));
     --ledger-editor-spacing: 2px;
     position: relative;
     display: grid;
@@ -125,10 +124,8 @@
     --ledger-last-row-line: 1px;
   }
 
-  /* Column borders say where columns end, so the handle that moves an edge needs no mark at rest. */
   .ledger-root[data-with-column-borders] {
     --ledger-column-line: 1px;
-    --ledger-resize-tick: transparent;
   }
 
   /* An `xs` row is as tall as the smallest input Mantine draws: the editor takes the whole of it. */
@@ -420,10 +417,10 @@
     opacity: 1;
   }
 
-  /* The resizer owns the cell's trailing strip (8px, z-index above the actions), so actions
+  /* The resizer owns the strip along the edge it moves (8px, z-index above the actions), so actions
      clear out of it entirely: without this the filter button's outer pixels LOOK clickable but
-     hit the invisible resizer, and the button crowds within 1px of the drag line. */
-  .ledger-header-cell:has(.ledger-resizer) .ledger-header-actions {
+     hit the invisible resizer, and the button crowds within 1px of its bar. */
+  .ledger-header-cell:where(:not([data-pinned="end"])):has(.ledger-resizer) .ledger-header-actions {
     inset-inline-end: 12px;
   }
 
@@ -434,7 +431,12 @@
     padding-inline: 0 4px;
   }
 
-  /* Resize handle on the trailing edge; the visible line appears on hover or while dragging. */
+  .ledger-header-cell[data-align="end"]:where([data-pinned="end"]:has(.ledger-resizer)) .ledger-header-actions {
+    inset-inline-start: 12px;
+  }
+
+  /* The resize handle, on the edge that moves: the end of its column, but the start of one held at the
+     table's end, where the viewport holds the other. */
   .ledger-resizer {
     position: absolute;
     inset-inline-end: 0;
@@ -447,24 +449,63 @@
     user-select: none;
   }
 
-  /* At rest a tick, only where the handle would otherwise be invisible: a borderless table marks
-     each resizable boundary with a faint mid-height line (precedent: MUI DataGrid's header
-     separators), so finding the handle takes no guessing. Hover and drag swap in the taller primary
-     line either way — a two-step tell, like the Tooltip's delay. */
-  .ledger-resizer::after {
-    position: absolute;
-    inset-block: 30%;
-    inset-inline-end: 3px;
-    width: 2px;
-    content: "";
-    background-color: var(--ledger-resize-tick);
-    border-radius: 1px;
+  .ledger-header-cell[data-pinned="end"] > .ledger-resizer {
+    inset-inline: 0 auto;
   }
 
-  .ledger-resizer:hover::after,
+  /* Its bar shows at either edge of the header under the pointer that can be dragged, so that finding a
+     handle takes no guessing and a header at rest carries no mark. 45% of the text color holds WCAG's
+     3:1 for a control (1.4.11) in both schemes. */
+  .ledger-resizer::after {
+    position: absolute;
+    inset-block: min(8px, 20%);
+    inset-inline-end: 2px;
+    width: 3px;
+    content: "";
+    background-color: color-mix(in srgb, var(--mantine-color-text) 45%, transparent);
+    border-radius: 2px;
+    opacity: 0;
+  }
+
+  .ledger-header-cell[data-pinned="end"] > .ledger-resizer::after {
+    inset-inline: 2px auto;
+  }
+
+  .ledger-header-cell:hover > .ledger-resizer::after,
+  .ledger-header-cell:where(:not([data-pinned="end"])):has(+ .ledger-header-cell:hover) > .ledger-resizer::after,
+  .ledger-header-cell:hover + .ledger-header-cell[data-pinned="end"] > .ledger-resizer::after,
   .ledger-resizer[data-resizing]::after {
-    inset-block: 15%;
+    opacity: 1;
+  }
+
+  .ledger-resizer[data-resizing]::after {
     background-color: var(--mantine-primary-color-filled);
+  }
+
+  /* Where the edge in hand would land: a line across the whole table, moved along it by a transform
+     (`use-column-resize.ts`) on a layer of its own, so that a move paints nothing. What it reaches over on
+     either side, all of the table however far it stands, shows nothing: Safari takes the cursor from what
+     lies under a captured pointer, not from what captured it. The wheel over it goes on to the rows. */
+  .ledger-resize-guide {
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    z-index: 4;
+    width: 1px;
+    cursor: col-resize;
+    background-color: var(--mantine-primary-color-filled);
+    will-change: transform;
+  }
+
+  .ledger-resize-guide::before {
+    position: absolute;
+    inset: 0 -100vw;
+    content: "";
+  }
+
+  /* On the pixel past the edge, where the next column's own line is drawn. */
+  [dir="rtl"] .ledger-resize-guide {
+    translate: -100% 0;
   }
 
   /* Drag-reorder feedback. */
@@ -1405,6 +1446,7 @@
   /* No hover, no reveal: the toolbar lives inline and the rest-state marks stand down — the
      controls sitting right there already say the same thing. */
   @media (hover: none) {
+    .ledger-resizer::after,
     .ledger-columns-panel-handle {
       opacity: 1;
     }
@@ -1424,6 +1466,16 @@
 
     .ledger-columns-panel-controls::before {
       content: none;
+    }
+  }
+
+  /* A forced palette paints over every background but its own colors, and the line is all there is to see of an
+     edge in hand. */
+  @media (forced-colors: active) {
+    .ledger-resizer::after,
+    .ledger-resizer[data-resizing]::after,
+    .ledger-resize-guide {
+      background-color: canvastext;
     }
   }
 

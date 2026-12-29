@@ -314,8 +314,7 @@ export function useColumnWindow({
 
   // A layout effect so the first real window replaces the minimal initial render before paint.
   // Subscriptions only — re-measuring on geometry changes is the next effect's job, so a width
-  // change never churns the listener and the observer (a resize drag reshapes `offsets` on
-  // every pointer move).
+  // change, which reshapes `offsets`, never churns the listener and the observer.
   useLayoutEffect(() => {
     if (!enabled || !viewport) {
       return;

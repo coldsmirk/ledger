@@ -603,9 +603,8 @@ function ColumnWidthField<TData extends RowData>({
 
   const handleChange = (value: number | string) => {
     table.setColumnSizing(previous => {
-      // Cleared: drop the entry entirely rather than zeroing it — the same move the resize drag
-      // makes on Escape (use-column-resize.ts), and the only state the width engine reads as
-      // "no override" (docs/sizing.md).
+      // Cleared: drop the entry entirely rather than zeroing it, which is the only state the width
+      // engine reads as "no override" (docs/sizing.md).
       if (value === "") {
         const { [column.id]: _dropped, ...rest } = previous;
 

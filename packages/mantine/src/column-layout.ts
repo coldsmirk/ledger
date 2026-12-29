@@ -4,13 +4,13 @@ import type { ColumnWidths, ColumnWidthSpec } from "./column-widths";
 
 /**
  * The columns' layout on screen, worked out from the one before it, so that a width given to one
- * column moves no column before it (docs/sizing.md#resizing-interplay): the edge under the pointer goes
- * where the pointer does, and the columns after it give and take the room. Were the room given out anew
- * at each move, those before it would take their part, and the edge would fall behind. Pinned to the end,
- * where the viewport holds the edge, it is the other way round: the columns after it stay.
+ * column moves no column before it (docs/sizing.md#resizing-interplay): an edge lands where it was
+ * dragged to, and the columns after it give and take the room. Were the room given out anew, those before
+ * it would take their part, and the edge would land short of there. Pinned to the end, where the viewport
+ * holds the edge, it is the other way round: the columns after it stay.
  *
- * What stays does so while its reader goes on with what is on screen, long past the drag, since nothing
- * may jump as the pointer lets go. The room is given out anew once there is another room, another set
+ * What stays does so while its reader goes on with what is on screen, long past the drag: an edge does not
+ * move from where it was let go of. The room is given out anew once there is another room, another set
  * of columns or another view of the rows, or several widths change at once, as a layout is restored or
  * reset.
  */
@@ -116,7 +116,7 @@ function keptThrough(layout: ColumnLayout, input: ColumnLayoutInput): Pick<Colum
   const { id: columnId, index } = resized;
   const before = layout.given?.columnId === columnId ? layout.given.before : layout;
 
-  // Given back the width it had — a drag that Escape ended — the layout is the one it had, too.
+  // Given back the width it had, in the columns panel or by the host, the layout is the one it had, too.
   if (second === undefined && columnSizing[columnId] === before.columnSizing[columnId]) {
     return { kept: before.kept, given: undefined };
   }

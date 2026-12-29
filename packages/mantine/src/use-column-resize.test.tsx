@@ -74,24 +74,93 @@ function Blocker({ blocked, promise }: { blocked: boolean; promise: Promise<void
 
 const resizer = () => document.querySelector(":scope .ledger-header .ledger-resizer") as Element;
 
+/**
+ * The line that shows where the edge in hand would land.
+ */
+const guide = () => document.querySelector<HTMLElement>(".ledger-resize-guide")!;
+
 describe("useColumnResize", () => {
-  it("drags 1:1 from the engine-resolved width and clamps to minSize", () => {
+  it("gives the column its width once, 1:1 from the engine-resolved one, as the pointer lets go", () => {
     const { onColumnSizingChange, resizer } = renderResizable();
 
+    expect(guide().hidden).toBe(true);
+
     fireEvent.pointerDown(resizer, { button: 0, clientX: 300 });
-
+    fireEvent.pointerMove(document, { clientX: 320 });
     fireEvent.pointerMove(document, { clientX: 345 });
-    expect(onColumnSizingChange).toHaveBeenLastCalledWith({ name: 165 });
+    expect(guide().hidden).toBe(false);
+    expect(onColumnSizingChange).not.toHaveBeenCalled();
 
-    fireEvent.pointerMove(document, { clientX: -600 });
-    expect(onColumnSizingChange).toHaveBeenLastCalledWith({ name: 60 });
-
-    fireEvent.pointerUp(document);
-    onColumnSizingChange.mockClear();
+    fireEvent.pointerUp(document, { clientX: 345 });
+    expect(guide().hidden).toBe(true);
+    expect(onColumnSizingChange.mock.calls).toEqual([[{ name: 165 }]]);
 
     // The session ended — further movement changes nothing.
     fireEvent.pointerMove(document, { clientX: 500 });
+    fireEvent.pointerUp(document, { clientX: 500 });
+    expect(guide().hidden).toBe(true);
+    expect(onColumnSizingChange).toHaveBeenCalledTimes(1);
+  });
+
+  it("goes no lower than the column's minSize", () => {
+    const { onColumnSizingChange, resizer } = renderResizable();
+
+    fireEvent.pointerDown(resizer, { button: 0, clientX: 300 });
+    fireEvent.pointerMove(document, { clientX: -600 });
+    fireEvent.pointerUp(document, { clientX: -600 });
+
+    expect(onColumnSizingChange.mock.calls).toEqual([[{ name: 60 }]]);
+  });
+
+  it("marks the header whose edge is in hand, and draws nothing else of the table for it", () => {
+    const renderCell = vi.fn(() => "cell");
+    const renderHeader = vi.fn(() => "Age");
+    const drawn: Array<ColumnDef<Person, any>> = [
+      columns[0]!,
+      {
+        accessorKey: "age",
+        header: renderHeader,
+        cell: renderCell
+      }
+    ];
+
+    render(<DataTable enableColumnResizing columns={drawn} data={people} getRowId={person => person.id} />, { wrapper });
+
+    const head = document.querySelector(":scope .ledger-header-cell") as Element;
+    renderCell.mockClear();
+    renderHeader.mockClear();
+
+    fireEvent.pointerDown(resizer(), { button: 0, clientX: 300 });
+    fireEvent.pointerMove(document, { clientX: 340 });
+    expect(head).toHaveAttribute("data-resizing");
+    expect(resizer()).toHaveAttribute("data-resizing");
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(head).not.toHaveAttribute("data-resizing");
+    expect(resizer()).not.toHaveAttribute("data-resizing");
+
+    expect(renderHeader).not.toHaveBeenCalled();
+    expect(renderCell).not.toHaveBeenCalled();
+  });
+
+  it("follows the pointer that pressed the edge, and no other", () => {
+    const { onColumnSizingChange, resizer } = renderResizable();
+
+    fireEvent.pointerDown(resizer, {
+      button: 0,
+      clientX: 300,
+      pointerId: 1
+    });
+
+    // A second finger, elsewhere on the page.
+    fireEvent.pointerMove(document, { clientX: 700, pointerId: 2 });
+    fireEvent.pointerUp(document, { clientX: 700, pointerId: 2 });
+    expect(guide().hidden).toBe(true);
     expect(onColumnSizingChange).not.toHaveBeenCalled();
+
+    fireEvent.pointerMove(document, { clientX: 330, pointerId: 1 });
+    fireEvent.pointerUp(document, { clientX: 330, pointerId: 1 });
+    expect(onColumnSizingChange.mock.calls).toEqual([[{ name: 150 }]]);
   });
 
   it("drags from the width on screen, not one a discarded render named", () => {
@@ -147,15 +216,13 @@ describe("useColumnResize", () => {
     // suspends. The column on screen is still 120 wide.
     fireEvent.click(screen.getByRole("button", { name: "widen" }));
 
-    const resizer = document.querySelector(":scope .ledger-header .ledger-resizer") as Element;
-    fireEvent.pointerDown(resizer, { button: 0, clientX: 300 });
+    fireEvent.pointerDown(resizer(), { button: 0, clientX: 300 });
     fireEvent.pointerMove(document, { clientX: 310 });
+    fireEvent.pointerUp(document);
 
     // A drag is 1:1 from the edge the user grabbed, and the edge they grabbed is the one on
     // screen. Departing from 400 would jump the column the moment it is touched.
     expect(onColumnSizingChange).toHaveBeenLastCalledWith({ name: 130 });
-
-    fireEvent.pointerUp(document);
   });
 
   it("clamps a drag to the constraints of the render on screen", () => {
@@ -210,61 +277,9 @@ describe("useColumnResize", () => {
 
     fireEvent.pointerDown(resizer(), { button: 0, clientX: 300 });
     fireEvent.pointerMove(document, { clientX: 400 });
+    fireEvent.pointerUp(document);
 
     expect(onColumnSizingChange).toHaveBeenLastCalledWith({ name: 220 });
-    fireEvent.pointerUp(document);
-  });
-
-  it("restores the width on screen on Escape, not one a discarded render named", () => {
-    const onColumnSizingChange = vi.fn();
-    const blocker = Promise.withResolvers<void>();
-
-    function Harness() {
-      const [sizing, setSizing] = useState<Record<string, number>>({ name: 120 });
-      const [blocked, setBlocked] = useState(false);
-
-      return (
-        <>
-          <DataTable
-            enableColumnResizing
-            columns={columns}
-            columnSizing={sizing}
-            data={people}
-            getRowId={person => person.id}
-            onColumnSizingChange={next => {
-              onColumnSizingChange(next);
-              setSizing(next);
-            }}
-          />
-
-          <button
-            type="button"
-            onClick={() => startTransition(() => {
-              setSizing({ name: 400 });
-              setBlocked(true);
-            })}
-          >
-            widen
-          </button>
-
-          <Suspense fallback={<div>waiting</div>}>
-            <Blocker blocked={blocked} promise={blocker.promise} />
-          </Suspense>
-        </>
-      );
-    }
-
-    render(<Harness />, { wrapper });
-
-    fireEvent.click(screen.getByRole("button", { name: "widen" }));
-
-    fireEvent.pointerDown(resizer(), { button: 0, clientX: 300 });
-    fireEvent.pointerMove(document, { clientX: 340 });
-    expect(onColumnSizingChange).toHaveBeenLastCalledWith({ name: 160 });
-
-    // Escape puts back the width the drag started from — the one the user was looking at.
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(onColumnSizingChange).toHaveBeenLastCalledWith({ name: 120 });
   });
 
   it("autosizes a column a discarded render removed", () => {
@@ -354,7 +369,7 @@ describe("useColumnResize", () => {
     expect(onColumnSizingChange).toHaveBeenLastCalledWith({ name: 308 });
   });
 
-  it("stops writing sizing when the column it is dragging really leaves", () => {
+  it("gives nothing once the column whose edge is in hand has left", () => {
     const onColumnSizingChange = vi.fn();
     const withoutName: Array<ColumnDef<Person, any>> = [{ accessorKey: "age", header: "Age" }];
 
@@ -382,66 +397,16 @@ describe("useColumnResize", () => {
 
     fireEvent.pointerDown(resizer(), { button: 0, clientX: 300 });
     fireEvent.pointerMove(document, { clientX: 320 });
-    expect(onColumnSizingChange).toHaveBeenLastCalledWith({ name: 140 });
+    expect(guide().hidden).toBe(false);
 
-    // A real render takes the column away mid-drag. The handle is gone with it, so the pointer is
-    // dragging nothing — and must not go on writing a width for a column that is not there.
+    // A real render takes the column away mid-drag, and the handle with it: the pointer is dragging
+    // nothing, and must not give a width to a column that is not there.
     fireEvent.click(screen.getByRole("button", { name: "drop" }));
-    onColumnSizingChange.mockClear();
+    expect(guide().hidden).toBe(true);
 
     fireEvent.pointerMove(document, { clientX: 500 });
-    expect(onColumnSizingChange).not.toHaveBeenCalled();
-  });
-
-  it("stops a drag when its own table loses the column, whatever another table shows", () => {
-    const onColumnSizingChange = vi.fn();
-    const withoutName: Array<ColumnDef<Person, any>> = [{ accessorKey: "age", header: "Age" }];
-
-    function Harness() {
-      const [defs, setDefs] = useState(() => columns);
-
-      return (
-        <>
-          <div data-testid="first">
-            <DataTable
-              enableColumnResizing
-              columns={defs}
-              data={people}
-              getRowId={person => person.id}
-              onColumnSizingChange={onColumnSizingChange}
-            />
-          </div>
-
-          {/* A second table on the same page, with a column of the same id. Ids are the
-              application's, and nothing makes them unique across tables. */}
-          <DataTable
-            enableColumnResizing
-            columns={columns}
-            data={people}
-            getRowId={person => person.id}
-            onColumnSizingChange={vi.fn()}
-          />
-
-          <button type="button" onClick={() => setDefs(withoutName)}>
-            drop
-          </button>
-        </>
-      );
-    }
-
-    render(<Harness />, { wrapper });
-
-    const first = screen.getByTestId("first").querySelector(":scope .ledger-header .ledger-resizer") as Element;
-    fireEvent.pointerDown(first, { button: 0, clientX: 300 });
-    fireEvent.pointerMove(document, { clientX: 320 });
-    expect(onColumnSizingChange).toHaveBeenLastCalledWith({ name: 140 });
-
-    // The first table loses the column. The second still has one called `name`, and it has
-    // nothing to do with this drag.
-    fireEvent.click(screen.getByRole("button", { name: "drop" }));
-    onColumnSizingChange.mockClear();
-
-    fireEvent.pointerMove(document, { clientX: 500 });
+    fireEvent.pointerUp(document, { clientX: 500 });
+    expect(guide().hidden).toBe(true);
     expect(onColumnSizingChange).not.toHaveBeenCalled();
   });
 
@@ -503,35 +468,47 @@ describe("useColumnResize", () => {
     expect(onColumnSizingChange).toHaveBeenLastCalledWith({ name: 260 });
   });
 
-  it("restores the pre-drag width on Escape", () => {
+  it.each([
+    { how: "Escape", end: () => fireEvent.keyDown(document, { key: "Escape" }) },
+    // A touch pan or OS gesture aborts the pointer stream without a pointerup.
+    { how: "the browser, for a gesture of its own", end: () => fireEvent.pointerCancel(document) }
+  ])("gives nothing where the drag is ended by $how", ({ end }) => {
     const { onColumnSizingChange, resizer } = renderResizable();
 
     fireEvent.pointerDown(resizer, { button: 0, clientX: 300 });
     fireEvent.pointerMove(document, { clientX: 340 });
-    expect(onColumnSizingChange).toHaveBeenLastCalledWith({ name: 160 });
+    end();
+    expect(guide().hidden).toBe(true);
 
-    fireEvent.keyDown(document, { key: "Escape" });
-    expect(onColumnSizingChange).toHaveBeenLastCalledWith({});
+    fireEvent.pointerMove(document, { clientX: 500 });
+    fireEvent.pointerUp(document, { clientX: 500 });
+    expect(guide().hidden).toBe(true);
+    expect(onColumnSizingChange).not.toHaveBeenCalled();
   });
 
-  it("gives no width where the edge is pressed and not moved", () => {
+  it("draws no line and gives no width where the edge is pressed and not moved", () => {
     const { onColumnSizingChange, resizer } = renderResizable();
 
     fireEvent.pointerDown(resizer, { button: 0, clientX: 300 });
     // Browsers send one where the pointer stands as what is under it changes.
     fireEvent.pointerMove(document, { clientX: 300 });
+    expect(guide().hidden).toBe(true);
+
     fireEvent.pointerUp(document);
     expect(onColumnSizingChange).not.toHaveBeenCalled();
   });
 
-  it("gives back the width it had as the edge comes back to where it was pressed", () => {
+  it("gives no width where the edge comes back to where it was pressed", () => {
     const { onColumnSizingChange, resizer } = renderResizable();
 
     fireEvent.pointerDown(resizer, { button: 0, clientX: 300 });
     fireEvent.pointerMove(document, { clientX: 340 });
     fireEvent.pointerMove(document, { clientX: 300 });
+    // The line stays with the edge all the same: it is still in hand.
+    expect(guide().hidden).toBe(false);
+
     fireEvent.pointerUp(document);
-    expect(onColumnSizingChange).toHaveBeenLastCalledWith({});
+    expect(onColumnSizingChange).not.toHaveBeenCalled();
   });
 
   it("autosizes the column to its rendered content on resizer double-click", () => {
@@ -574,21 +551,5 @@ describe("useColumnResize", () => {
       expect(cell.style.width).toBe("");
       expect(cell.style.whiteSpace).toBe("");
     }
-  });
-
-  it("restores the pre-drag width and ends the session on pointercancel", () => {
-    const { onColumnSizingChange, resizer } = renderResizable();
-
-    fireEvent.pointerDown(resizer, { button: 0, clientX: 300 });
-    fireEvent.pointerMove(document, { clientX: 340 });
-    expect(onColumnSizingChange).toHaveBeenLastCalledWith({ name: 160 });
-
-    // A touch pan or OS gesture aborts the pointer stream without a pointerup.
-    fireEvent.pointerCancel(document);
-    expect(onColumnSizingChange).toHaveBeenLastCalledWith({});
-
-    onColumnSizingChange.mockClear();
-    fireEvent.pointerMove(document, { clientX: 500 });
-    expect(onColumnSizingChange).not.toHaveBeenCalled();
   });
 });

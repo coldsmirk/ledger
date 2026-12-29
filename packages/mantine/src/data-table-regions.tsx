@@ -21,6 +21,7 @@ import type { TableRowReorder } from "./use-table-row-reorder";
  * and the header and footer follow the body's horizontal scroll.
  */
 import { Table as MantineTable, ScrollArea } from "@mantine/core";
+import { useRef } from "react";
 
 import { BodyPanels } from "./body-panels";
 import { useDataTableContext } from "./context";
@@ -58,6 +59,7 @@ export function RegionTableElement({ table, children }: { table: RegionTable; ch
 interface HeaderRegionProps {
   viewportRef: RefObject<HTMLDivElement | null>;
   bodyViewportRef: RefObject<HTMLDivElement | null>;
+  resizeGuideRef: RefObject<HTMLDivElement | null>;
   table: TableInstance<any>;
   geometry: ColumnGeometry<any>;
   regionTable: RegionTable;
@@ -66,6 +68,7 @@ interface HeaderRegionProps {
 export function HeaderRegion({
   viewportRef,
   bodyViewportRef,
+  resizeGuideRef,
   table,
   geometry,
   regionTable
@@ -76,8 +79,8 @@ export function HeaderRegion({
     <div ref={viewportRef} {...getStyles("header")}>
       <RegionTableElement table={regionTable}>
         <TableHeader
-          columnSizing={table.state.columnSizing}
           geometry={geometry}
+          resizeGuideRef={resizeGuideRef}
           scrollViewportRef={bodyViewportRef}
           table={table}
         />
@@ -326,6 +329,8 @@ export function TableGrid<TData extends RowData>(props: TableGridProps<TData>) {
     labels,
     virtualizedRows
   } = useDataTableContext();
+  const resizeGuideRef = useRef<HTMLDivElement>(null);
+  const hasHeader = presentation.withColumnHeaders !== false;
 
   return (
     <div
@@ -352,11 +357,12 @@ export function TableGrid<TData extends RowData>(props: TableGridProps<TData>) {
         </div>
       )}
 
-      {presentation.withColumnHeaders !== false && (
+      {hasHeader && (
         <HeaderRegion
           bodyViewportRef={body.viewportRef}
           geometry={geometry}
           regionTable={tables.region}
+          resizeGuideRef={resizeGuideRef}
           table={table}
           viewportRef={scroll.headerViewportRef}
         />
@@ -381,6 +387,10 @@ export function TableGrid<TData extends RowData>(props: TableGridProps<TData>) {
           viewportRef={scroll.footerViewportRef}
         />
       )}
+
+      {/* Shown and moved by the drag of a column's edge (`use-column-resize.ts`), never by a render. */}
+      {hasHeader && table.options.meta?.ledger?.enableColumnResizing === true
+        && <div ref={resizeGuideRef} hidden aria-hidden="true" {...getStyles("resizeGuide")} />}
     </div>
   );
 }

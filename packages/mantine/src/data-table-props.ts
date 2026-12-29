@@ -49,6 +49,7 @@ export type DataTableStylesNames
     | "headerActions"
     | "sortIndicator"
     | "resizer"
+    | "resizeGuide"
     | "filterPopover"
     | "row"
     | "cell"

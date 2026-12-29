@@ -55,7 +55,7 @@ function widthsOf(layout: ColumnLayout): number[] {
 }
 
 describe("a column given a width", () => {
-  it("moves the columns after it alone, so that its edge is where the pointer is", () => {
+  it("moves the columns after it alone, so that its edge is where that puts it", () => {
     const wider = through({ columnSizing: { b: 210 } }, { columnSizing: { b: 260 } });
 
     expect(widthsOf(wider)).toEqual([200, 260, 170, 170]);
@@ -151,14 +151,14 @@ describe("the columns that stay as another is given a width", () => {
   });
 
   it("are those before the last one given a width, at the widths they stand at", () => {
-    // The first was before the second; the third, before the edge now dragged, stays at what the first drag left it.
+    // The first was before the second; the third, before the edge now moved, stays at what the first width left it.
     expect(widthsOf(through(resized, { columnSizing: { b: 260, c: 200 } }))).toEqual([200, 260, 200, 140]);
   });
 
-  it("are as they were once the width is given back, by Escape or by the panel", () => {
+  it("are as they were once the width is given back, in the panel or by the host", () => {
     expect(widthsOf(through(resized, { columnSizing: {} }))).toEqual([200, 200, 200, 200]);
 
-    // Escape in a second drag: what the first one moved stands as it left it.
+    // The second of two widths given back: what the first one moved stands as it left it.
     const second = { columnSizing: { b: 260, d: 100 } };
 
     expect(widthsOf(through(resized, second))).toEqual([200, 260, 170, 100]);

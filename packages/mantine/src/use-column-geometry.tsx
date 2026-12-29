@@ -13,16 +13,15 @@ import type {
   PinnedRoom
 } from "./pinning";
 import type { Column, TableInstance } from "./types";
-import type { ColumnResize } from "./use-column-resize";
 import type { MeasuredColumnWidths } from "./use-column-widths";
 import type { ColumnWindowInput, ColumnWindowView } from "./use-column-window";
 
 /**
  * The column geometry of one render (docs/sizing.md): the columns in display order, the width
- * engine's exact pixels for them and the drag that changes one, the window of them a virtualized
- * center draws, and the CSS variables and cols those pixels are written as — a resize updates
- * variables, never re-renders rows. In list view ledger's control columns alone are columns, and one
- * col takes the rest (docs/list-view.md).
+ * engine's exact pixels for them, the window of them a virtualized center draws, and the CSS
+ * variables and cols those pixels are written as — a resize updates variables, never re-renders
+ * rows. In list view ledger's control columns alone are columns, and one col takes the rest
+ * (docs/list-view.md).
  */
 import { useLayoutEffect, useMemo, useState } from "react";
 
@@ -32,7 +31,6 @@ import { displayedColumns } from "./column-order";
 import { heldColumns, heldWidths, isHeld, releasedColumns, widestHeld } from "./pinning";
 import { SIZES } from "./size";
 import { useAutosizeWidths } from "./use-autosize-widths";
-import { useColumnResize } from "./use-column-resize";
 import { useColumnWidths } from "./use-column-widths";
 import { DEFAULT_COLUMN_OVERSCAN, useColumnWindow } from "./use-column-window";
 import { columnAfterVar, columnStartVar, columnWidthVar } from "./utils";
@@ -90,10 +88,6 @@ export interface ColumnGeometry<TData extends RowData> {
    */
   widestHeld: (columnId: string) => number;
   widths: MeasuredColumnWidths;
-  /**
-   * The drag of a column's edge.
-   */
-  resize: ColumnResize;
   /**
    * The center's column window, while columns are virtualized.
    */
@@ -253,13 +247,11 @@ const NOTHING_MET: MetWidths = {};
 
 /**
  * The pinned columns held in the room there is, and the widths met in part for it, each of one identity
- * until it is another, so that the rows hear of the columns only then. While an edge is dragged both stay
- * as they are, but for the width of the column in hand: the edge goes where the pointer does, and a column
- * that came back to its edge, left it or took more room would carry the one under the pointer away. Nor does
- * any take the room another gives back once the pointer lets go, or the edge would spring from where it was
- * left: what is met in part widens again as the room is given out anew (`column-layout.ts`).
+ * until it is another, so that the rows hear of the columns only then. None takes the room another gives
+ * back as its edge is dragged, or that edge would spring from where it was let go of: what is met in part
+ * widens again as the room is given out anew (`column-layout.ts`).
  */
-function useHeldColumns(room: PinnedRoom, layout: ColumnLayout, isResizing: boolean): Holding {
+function useHeldColumns(room: PinnedRoom, layout: ColumnLayout): Holding {
   const [standing, setStanding] = useState<Standing>(() => {
     return {
       holding: holdIn(room, layout, NOTHING_MET),
@@ -269,24 +261,19 @@ function useHeldColumns(room: PinnedRoom, layout: ColumnLayout, isResizing: bool
   });
   const next = useMemo(
     () => {
-      if (isResizing) {
-        return { held: standing.holding.held, met: metStill(standing, layout.columnSizing) };
-      }
-
       const isAnew = !isSameRoom(standing.room, room) || isLaidOutAnew(standing.layout, layout);
 
       return holdIn(room, layout, isAnew ? NOTHING_MET : metStill(standing, layout.columnSizing));
     },
-    [room, layout, isResizing, standing]
+    [room, layout, standing]
   );
   const holding = unlessSame(standing.holding, {
     held: unlessSame(standing.holding.held, next.held),
     met: unlessSame(standing.holding.met, next.met)
   });
 
-  // Set as it renders, so that the next render works from this one, and no frame shows another. A drag is
-  // worked out from what stood as the edge was pressed, for that is where it may come back to.
-  if (!isResizing && (holding !== standing.holding || layout !== standing.layout || room !== standing.room)) {
+  // Set as it renders, so that the next render works from this one, and no frame shows another.
+  if (holding !== standing.holding || layout !== standing.layout || room !== standing.room) {
     setStanding({
       holding,
       room,
@@ -471,9 +458,8 @@ export function useColumnGeometry<TData extends RowData>(
     tableMinWidth: input.tableMinWidth,
     viewport: input.viewport
   });
-  const resize = useColumnResize(table.setColumnSizing);
   const zones = useColumnZones(display);
-  const { held, met } = useHeldColumns(usePinnedRoom(zones, asked, input.scrollingMinWidth), layout, resize.resizingId !== null);
+  const { held, met } = useHeldColumns(usePinnedRoom(zones, asked, input.scrollingMinWidth), layout);
   const widths = useDrawnWidths(asked, layout, met);
   const room = usePinnedRoom(zones, widths, input.scrollingMinWidth);
   const covered = useMemo(() => heldWidths(room, held), [room, held]);
@@ -502,7 +488,6 @@ export function useColumnGeometry<TData extends RowData>(
       return widestHeld(columnId, room, held, width => layOutMeeting(layOutGiven(layout, columnId, width), others).widths.byId);
     },
     widths,
-    resize,
     columnWindow,
     displayIndexById,
     variables,
