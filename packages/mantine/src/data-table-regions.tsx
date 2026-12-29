@@ -178,26 +178,46 @@ export function BodyScroller({
 }
 
 /**
- * The tables the regions draw. Row/column borders are ledger-owned at cell level
- * (docs/styling.md), so the border props become root data-attributes instead of Mantine Table
- * props. When an explicit row height is set (`rowHeight` or `--ledger-row-height`) and the
- * consumer did not pass `verticalSpacing`, body cells drop `size`'s default vertical padding so
- * compact row heights are never inflated past what was asked; headers and footers keep their own.
+ * The Mantine props of the tables the regions draw. Borders, stripes and the hover are ledger-owned at cell
+ * level (docs/styling.md): those props become root data-attributes, and Mantine's own are off whatever a
+ * theme has for its `Table`s. When an explicit row height is set (`rowHeight` or `--ledger-row-height`) and
+ * the consumer did not pass `verticalSpacing`, body cells drop `size`'s default vertical padding so compact
+ * row heights are never inflated past what was asked; headers and footers keep their own.
+ */
+export function regionTableProps<TData extends RowData>(
+  presentation: DataTableBaseProps<TData>,
+  { size, rowHeight }: Pick<BodyLayout, "size" | "rowHeight">
+): { region: TableProps; body: TableProps } {
+  const scale = SIZES[size];
+  const { verticalSpacing } = presentation;
+  const region = {
+    highlightOnHover: false,
+    horizontalSpacing: presentation.horizontalSpacing ?? scale.horizontalSpacing,
+    layout: "fixed" as const,
+    role: "presentation" as const,
+    striped: false,
+    tabularNums: presentation.tabularNums,
+    verticalSpacing: verticalSpacing ?? scale.verticalSpacing,
+    withColumnBorders: false,
+    withRowBorders: false,
+    withTableBorder: false
+  };
+
+  return {
+    region,
+    body: { ...region, verticalSpacing: verticalSpacing ?? (rowHeight.explicit ? 0 : scale.verticalSpacing) }
+  };
+}
+
+/**
+ * The tables the regions draw.
  */
 export function regionTables<TData extends RowData>(
   presentation: DataTableBaseProps<TData>,
   body: BodyLayout,
   geometry: ColumnGeometry<TData>
 ): { region: RegionTable; body: RegionTable } {
-  const scale = SIZES[body.size];
-  const { verticalSpacing } = presentation;
-  const tableProps = {
-    horizontalSpacing: presentation.horizontalSpacing ?? scale.horizontalSpacing,
-    layout: "fixed" as const,
-    role: "presentation" as const,
-    tabularNums: presentation.tabularNums,
-    verticalSpacing: verticalSpacing ?? scale.verticalSpacing
-  };
+  const tableProps = regionTableProps(presentation, body);
   // Exact table width (the engine's total, and the filler where the columns stop short) — the
   // browser never redistributes column widths; `border-collapse: separate` is inline because the
   // host's unlayered `collapse` would win, and collapse drops borders on stuck sticky cells
@@ -217,12 +237,12 @@ export function regionTables<TData extends RowData>(
 
   return {
     region: {
-      tableProps,
+      tableProps: tableProps.region,
       tableStyle,
       cols: geometry.cols
     },
     body: {
-      tableProps: { ...tableProps, verticalSpacing: verticalSpacing ?? (body.rowHeight.explicit ? 0 : scale.verticalSpacing) },
+      tableProps: tableProps.body,
       tableStyle,
       cols: geometry.cols
     }

@@ -19,6 +19,7 @@ import { GroupCell } from "./group-cell";
 import { heldPlace } from "./pinning";
 import { pressSelectionCell } from "./selection";
 import { SIZES } from "./size";
+import { dressed } from "./table-parts";
 import { inTree } from "./tree-place";
 import { syncTruncationTitle } from "./truncate";
 import { useEventCallback } from "./utils";
@@ -246,7 +247,8 @@ export function DataCell({
   const {
     getStyles,
     cellRole,
-    held
+    held,
+    tableParts
   } = useDataTableContext();
   const { column, row } = cell;
   const heldAt = heldPlace([column.id], held);
@@ -304,17 +306,17 @@ export function DataCell({
     onDoubleClick: stopActivation ?? (ledger?.editTrigger === "double-click" ? startEditing : undefined)
   });
 
-  return (
-    <MantineTable.Td
-      {...mergeElementProps(resolveElementProps(meta?.cellProps, cell), owned)}
-    >
-      {isFirstDataCell
-        ? inTree(content, row, {
-            canExpand,
-            depth,
-            rowLoading
-          })
-        : content}
-    </MantineTable.Td>
-  );
+  const given = resolveElementProps(meta?.cellProps, cell);
+  const drawn = mergeElementProps(given, owned);
+  const placed = isFirstDataCell
+    ? inTree(content, row, {
+        canExpand,
+        depth,
+        rowLoading
+      })
+    : content;
+
+  return given === undefined && tableParts.cell !== null
+    ? <td {...dressed(tableParts.cell, drawn)}>{placed}</td>
+    : <MantineTable.Td {...drawn}>{placed}</MantineTable.Td>;
 }

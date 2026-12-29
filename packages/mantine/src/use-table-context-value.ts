@@ -1,13 +1,15 @@
-import type { GetStylesApi, MantineSize } from "@mantine/core";
+import type { MantineSize } from "@mantine/core";
 import type { RowData } from "@tanstack/react-table";
 
 import type { DataTableContextValue } from "./context";
-import type { DataTableBaseProps, DataTableFactory } from "./data-table-props";
+import type { DataTableBaseProps, DataTableStylesNames } from "./data-table-props";
 import type { DataTableIcons } from "./icons";
 import type { DataTableLabels } from "./labels";
 import type { LedgerCommands } from "./ledger-commands";
 import type { LedgerMeta } from "./ledger-meta";
 import type { HeldColumns } from "./pinning";
+import type { TableParts } from "./table-parts";
+import type { StylesRevision } from "./use-styles-revision";
 import type { TableRowReorder } from "./use-table-row-reorder";
 
 /**
@@ -53,7 +55,8 @@ export interface ContextParts<TData extends RowData> {
   /**
    * The Styles API, revised rather than mirrored (`use-styles-revision.ts`).
    */
-  stylesRevision: GetStylesApi<DataTableFactory>;
+  stylesRevision: StylesRevision<DataTableStylesNames>;
+  tableParts: TableParts;
   labels: Required<DataTableLabels>;
   icons: DataTableIcons;
   reorder: TableRowReorder;
@@ -77,6 +80,7 @@ export function useTableContextValue<TData extends RowData>(parts: ContextParts<
     isTree,
     columnHeadersVisible,
     stylesRevision,
+    tableParts,
     labels,
     icons
   } = parts;
@@ -114,6 +118,7 @@ export function useTableContextValue<TData extends RowData>(parts: ContextParts<
         subscribeColumnFilters,
         instanceId,
         getStyles: stylesRevision,
+        tableParts,
         labels,
         icons,
         size,
@@ -143,6 +148,7 @@ export function useTableContextValue<TData extends RowData>(parts: ContextParts<
       subscribeColumnFilters,
       instanceId,
       stylesRevision,
+      tableParts,
       labels,
       icons,
       size,

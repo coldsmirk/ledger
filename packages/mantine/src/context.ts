@@ -1,15 +1,17 @@
-import type { GetStylesApi, MantineSize, TableTrProps } from "@mantine/core";
+import type { MantineSize, TableTrProps } from "@mantine/core";
 import type { ColumnFiltersState } from "@tanstack/react-table";
 import type { KeyboardEvent, MouseEvent } from "react";
 
-import type { DataTableFactory } from "./data-table-props";
+import type { DataTableStylesNames } from "./data-table-props";
 import type { DataTableElementProps } from "./element-props";
 import type { DataTableIcons } from "./icons";
 import type { DataTableLabels } from "./labels";
 import type { HeldColumns } from "./pinning";
 import type { RowReorderKeyboard } from "./row-reorder";
+import type { TableParts } from "./table-parts";
 import type { HeaderGroup, Row } from "./types";
 import type { LedgerExpansionController, LedgerSelectionController } from "./use-row-commands";
+import type { StylesRevision } from "./use-styles-revision";
 
 /**
  * Internal context for everything rendered inside the <DataTable> tree. The data generic is
@@ -32,7 +34,11 @@ export interface DataTableContextValue {
    * Stable per-instance id — what the single-select radios group themselves by.
    */
   instanceId: string;
-  getStyles: GetStylesApi<DataTableFactory>;
+  getStyles: StylesRevision<DataTableStylesNames>;
+  /**
+   * What Mantine's `Table` dresses the body's rows and cells in, beneath the Styles API's answers.
+   */
+  tableParts: TableParts;
   labels: Required<DataTableLabels>;
   icons: DataTableIcons;
   /**

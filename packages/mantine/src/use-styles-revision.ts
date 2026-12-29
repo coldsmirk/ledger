@@ -1,6 +1,5 @@
-import type { GetStylesApi } from "@mantine/core";
-
-import type { DataTableFactory } from "./data-table-props";
+import type { FactoryPayload, GetStylesApi } from "@mantine/core";
+import type { CSSProperties } from "react";
 
 /**
  * Keeps one identity for the Styles API for as long as it resolves the same answers.
@@ -12,131 +11,83 @@ import type { DataTableFactory } from "./data-table-props";
  * so a real `styles.row` change never reaches a memoized row — and writing that ref during render
  * lets a transition React throws away restyle the tree on screen.
  *
- * The way out is to compare what the getter *resolves* rather than the getter itself. Two getters
- * that answer identically for every selector are interchangeable, so the committed one is kept and
- * nothing below re-renders. The moment an answer differs, this render's getter is returned, and
- * because it goes into a context value that identity change reaches even a `React.memo`ed row.
+ * The way out is to compare what the getter *resolves* rather than the getter itself. A revision
+ * holds the answer to every selector and answers from those alone, so two that hold the same are
+ * interchangeable: the committed one is kept and nothing below re-renders. The moment an answer
+ * differs, this render's revision is returned, and because it goes into a context value that
+ * identity change reaches even a `React.memo`ed row.
  *
- * The comparison covers each selector's `className`, `style` and attributes, plus the provenance a
- * per-call option is resolved against — `getStyles(selector, { style })` merges that style through
- * `resolveStyle(style, theme)`, which the answers alone would not reveal (docs/styling.md).
+ * Holding the answers is also what makes asking cheap. Every row and every cell asks as it is drawn,
+ * and Mantine's getter puts the class names and the style of its selector together anew at each call.
  *
  * Committed in an insertion effect, never during render: a render React discards must not be able
  * to say what the tree on screen is styled with.
  */
-import {
-  useMantineClassNamesPrefix,
-  useMantineIsHeadless,
-  useMantineStylesTransform,
-  useMantineTheme,
-  useMantineWithStaticClasses
-} from "@mantine/core";
 import { useInsertionEffect, useRef } from "react";
-
-type Styles = GetStylesApi<DataTableFactory>;
-
-type Selector = Parameters<Styles>[0];
 
 /**
  * One selector's resolved props: whatever `attributes` put there, plus `className` and `style`.
  */
-type Answer = Record<string, unknown>;
+export type StylesAnswer = ReturnType<GetStylesApi<any>>;
 
-type Answers = Partial<Record<Selector, Answer>>;
+/**
+ * The Styles API as the table's parts ask it: a selector's answer, with a `style` of the asker's own over it.
+ */
+export type StylesRevision<Selector extends string> = (selector: Selector, own?: { style: CSSProperties | undefined }) => StylesAnswer;
+
+type SelectorOf<Payload extends FactoryPayload> = NonNullable<Payload["stylesNames"]>;
+
+type Answers<Selector extends string> = Record<Selector, StylesAnswer>;
 
 /**
  * Own string keys, compared by identity. Never serialized: `attributes` carries whatever the
  * application put in it — event handlers, objects that refer to themselves — and writing answers
  * down as text would silently drop a replaced handler and throw on the rest.
  */
-function sameShallow(previous: unknown, next: unknown): boolean {
-  if (Object.is(previous, next)) {
-    return true;
-  }
+function sameShallow(previous: object, next: object): boolean {
+  const before = Object.entries(previous);
 
-  if (typeof previous !== "object" || typeof next !== "object" || previous === null || next === null) {
-    return false;
-  }
-
-  const previousKeys = Object.keys(previous);
-
-  if (previousKeys.length !== Object.keys(next).length) {
-    return false;
-  }
-
-  return previousKeys.every(key => Object.hasOwn(next, key) && Object.is((previous as Answer)[key], (next as Answer)[key]));
+  return before.length === Object.keys(next).length
+    && before.every(([key, value]) => Object.hasOwn(next, key) && Object.is(value, (next as Record<string, unknown>)[key]));
 }
 
-function sameAnswer(previous: Answer, next: Answer): boolean {
-  const previousKeys = Object.keys(previous);
-
-  if (previousKeys.length !== Object.keys(next).length) {
-    return false;
-  }
-
-  return previousKeys.every(key => {
-    if (!Object.hasOwn(next, key)) {
-      return false;
-    }
-
-    // Mantine builds a fresh `style` object on every render, so identity says nothing there; one
-    // level of its own keys does. Everything else is compared by identity, which is what makes a
-    // replaced handler a real change — and what makes an object-valued attribute conservatively
-    // count as one.
-    return key === "style"
-      ? sameShallow(previous[key], next[key])
-      : Object.is(previous[key], next[key]);
-  });
+function sameAnswer({ style: previousStyle, ...previous }: StylesAnswer, { style, ...next }: StylesAnswer): boolean {
+  // Mantine builds a fresh `style` object on every render, so identity says nothing there; one
+  // level of its own keys does. Everything else is compared by identity, which is what makes a
+  // replaced handler a real change — and what makes an object-valued attribute conservatively
+  // count as one.
+  return sameShallow(previousStyle, style) && sameShallow(previous, next);
 }
 
-function resolveAnswers(getStyles: Styles, selectors: readonly Selector[]): Answers {
-  const answers: Answers = {};
-
-  for (const selector of selectors) {
-    answers[selector] = getStyles(selector) as Answer;
-  }
-
-  return answers;
+function resolveAnswers<Selector extends string>(
+  getStyles: (selector: Selector) => StylesAnswer,
+  selectors: readonly Selector[]
+): Answers<Selector> {
+  return Object.fromEntries(selectors.map(selector => [selector, getStyles(selector)])) as Answers<Selector>;
 }
 
-function sameAnswers(previous: Answers, next: Answers, selectors: readonly Selector[]): boolean {
-  return selectors.every(selector => {
-    const before = previous[selector];
-    const after = next[selector];
+function revisionOf<Selector extends string>(answers: Answers<Selector>): StylesRevision<Selector> {
+  return (selector, own) => {
+    const answer = answers[selector];
 
-    return before !== undefined && after !== undefined && sameAnswer(before, after);
-  });
+    return own?.style === undefined ? answer : { ...answer, style: { ...answer.style, ...own.style } };
+  };
 }
 
-export function useStylesRevision(getStyles: Styles, selectors: readonly Selector[]): Styles {
-  // The inputs the returned getter closes over that its own answers do not expose: a per-call
-  // `options.style` is resolved against the theme, and the rest decide how class names are built.
-  const provenance = [
-    useMantineTheme(),
-    useMantineClassNamesPrefix(),
-    useMantineWithStaticClasses(),
-    useMantineIsHeadless(),
-    useMantineStylesTransform()
-  ];
-  const answers = resolveAnswers(getStyles, selectors);
-  const committed = useRef<{ answers: Answers; provenance: unknown[]; getStyles: Styles }>({
-    answers,
-    getStyles,
-    provenance
-  });
-
-  const unchanged
-    = committed.current.provenance.every((value, index) => Object.is(value, provenance[index]))
-      && sameAnswers(committed.current.answers, answers, selectors);
-  const revision = unchanged ? committed.current.getStyles : getStyles;
+export function useStylesRevision<Payload extends FactoryPayload>(
+  getStyles: GetStylesApi<Payload>,
+  selectors: ReadonlyArray<SelectorOf<Payload>>
+): StylesRevision<SelectorOf<Payload>> {
+  const answers = resolveAnswers<SelectorOf<Payload>>(getStyles, selectors);
+  const committed = useRef<{ answers: Answers<SelectorOf<Payload>>; revision: StylesRevision<SelectorOf<Payload>> } | null>(null);
+  const standing = committed.current;
+  const drawn = standing !== null && selectors.every(selector => sameAnswer(standing.answers[selector], answers[selector]))
+    ? standing
+    : { answers, revision: revisionOf(answers) };
 
   useInsertionEffect(() => {
-    committed.current = {
-      answers,
-      getStyles: revision,
-      provenance
-    };
+    committed.current = drawn;
   });
 
-  return revision;
+  return drawn.revision;
 }

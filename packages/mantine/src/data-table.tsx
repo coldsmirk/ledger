@@ -1,10 +1,9 @@
-import type { GetStylesApi } from "@mantine/core";
 import type { RowData } from "@tanstack/react-table";
 import type { RefObject } from "react";
 
 import type { ActiveRowKeyboard } from "./active-row-keyboard";
 import type { BodyStatus } from "./body-status";
-import type { DataTableBaseProps, DataTableFactory, DataTableProps } from "./data-table-props";
+import type { DataTableBaseProps, DataTableFactory, DataTableProps, DataTableStylesNames } from "./data-table-props";
 import type { DisplayRowsOfRender } from "./display-snapshot";
 import type { DataTableIcons } from "./icons";
 import type { DataTableLabels } from "./labels";
@@ -14,6 +13,7 @@ import type { DataTableScrollbars, TableInstance } from "./types";
 import type { BodyLayout } from "./use-body-layout";
 import type { ColumnGeometry } from "./use-column-geometry";
 import type { ScrollRegions } from "./use-scroll-regions";
+import type { StylesRevision } from "./use-styles-revision";
 import type { TableHandle } from "./use-table-handle";
 import type { TableRowReorder } from "./use-table-row-reorder";
 
@@ -34,7 +34,7 @@ import { isInjectedColumn } from "./build-columns";
 import { isColumnOrderingEnabled } from "./column-order";
 import { DataTableColumnsPanel } from "./columns-panel";
 import { DataTableProvider, useDataTableContext } from "./context";
-import { BodyContent, regionTables, TableGrid } from "./data-table-regions";
+import { BodyContent, regionTableProps, regionTables, TableGrid } from "./data-table-regions";
 import { classes, STYLE_SELECTORS, varsResolver } from "./data-table-styles";
 import { useDisplaySnapshot } from "./display-snapshot";
 import { DragInstructions, DragLiveRegion } from "./drag-announcer";
@@ -53,6 +53,7 @@ import { DataTableSearch } from "./search";
 import { DataTableSelectionBar } from "./selection-bar";
 import { DEFAULT_SIZE } from "./size";
 import { tableHasFooter } from "./table-footer";
+import { useTableParts } from "./table-parts";
 import { bodyViewportProps, useBodyLayout } from "./use-body-layout";
 import { useColumnGeometry } from "./use-column-geometry";
 import { useDataTable } from "./use-data-table";
@@ -138,7 +139,7 @@ interface TableStyles {
    * resolves, so the rows hear of it only when an answer changes. Every element, the root
    * included, is styled through it.
    */
-  stylesRevision: GetStylesApi<DataTableFactory>;
+  stylesRevision: StylesRevision<DataTableStylesNames>;
   labels: Required<DataTableLabels>;
   icons: DataTableIcons;
 }
@@ -597,6 +598,7 @@ function DataTableCore<TData extends RowData>({
     ledger,
     commands: ledgerCommands(ledger),
     stylesRevision,
+    tableParts: useTableParts(regionTableProps(presentation, body).body),
     labels,
     icons,
     reorder: interaction.reorder,

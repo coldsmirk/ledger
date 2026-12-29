@@ -19,6 +19,7 @@ import { endsTextSelection, isOwnEvent } from "./interactive";
 import { ListCell } from "./list-cell";
 import { pinnedRowStyle } from "./pinning";
 import { RowNameContext } from "./row-name";
+import { dressed } from "./table-parts";
 import { TREE_INDENT_PX } from "./tree-place";
 import { windowRowCells, withFillerCell } from "./use-column-window";
 import { columnWidthVar } from "./utils";
@@ -216,7 +217,8 @@ function DataRowImpl(props: DataRowProps) {
   const {
     getStyles,
     isTree,
-    rowProps
+    rowProps,
+    tableParts
   } = useDataTableContext();
   const handlers = useRowPointerHandlers(row, props.activatable);
   const cells = row.getVisibleCells();
@@ -224,65 +226,63 @@ function DataRowImpl(props: DataRowProps) {
   const firstDataCellIndex = cells.findIndex(cell => !isInjectedColumn(cell.column.id));
   const isFullWidth = fullWidthContent !== null && fullWidthContent !== undefined;
   const drawnCells = renderListRow === undefined ? cells : cells.filter(cell => isInjectedColumn(cell.column.id));
-
-  return (
-    <MantineTable.Tr
-      ref={props.measureRef}
-      {...mergeElementProps(resolveElementProps(rowProps, row), {
-        ...rowAttributes(props, isTree, isFullWidth),
-        "data-clickable": handlers.onClick ? true : undefined,
-        ...handlers,
-        ...getStyles("row", { style: pinnedRowStyle(props.pinnedPosition, props.pinnedOffset) })
-      })}
-    >
-      {isFullWidth
-        ? (
-            <FullWidthCell
-              colSpan={props.fullWidthColSpan}
-              last={last}
-              paddingInlineStart={fullWidthPaddingInlineStart(
-                isTree,
-                depth,
-                cells,
-                firstDataCellIndex,
-                row.table.options.meta?.ledger?.expansionConfig.placement
-              )}
-            >
-              {fullWidthContent}
-            </FullWidthCell>
-          )
-        : (
-            <RowNameContext value={name}>
-              <RowCells
-                canExpand={props.canExpand}
-                cells={drawnCells}
-                columnWindow={props.columnWindow}
-                depth={depth}
-                editingColumnId={props.editingColumnId}
-                editingRow={props.editingRow}
-                filler={props.filler}
-                firstDataCellIndex={firstDataCellIndex}
-                last={last}
-                rowLoading={props.rowLoading}
-                rowsBelow={props.rowsBelow}
-                spanning={props.spanning}
-              />
-
-              {renderListRow !== undefined && (
-                <ListCell
-                  canExpand={props.canExpand}
-                  depth={depth}
-                  last={last}
-                  leading={drawnCells.length === 0}
-                  render={renderListRow}
-                  row={row}
-                  rowLoading={props.rowLoading}
-                />
-              )}
-            </RowNameContext>
+  const given = resolveElementProps(rowProps, row);
+  const drawn = mergeElementProps(given, {
+    ...rowAttributes(props, isTree, isFullWidth),
+    "data-clickable": handlers.onClick ? true : undefined,
+    ...handlers,
+    ...getStyles("row", { style: pinnedRowStyle(props.pinnedPosition, props.pinnedOffset) })
+  });
+  const content = isFullWidth
+    ? (
+        <FullWidthCell
+          colSpan={props.fullWidthColSpan}
+          last={last}
+          paddingInlineStart={fullWidthPaddingInlineStart(
+            isTree,
+            depth,
+            cells,
+            firstDataCellIndex,
+            row.table.options.meta?.ledger?.expansionConfig.placement
           )}
-    </MantineTable.Tr>
-  );
+        >
+          {fullWidthContent}
+        </FullWidthCell>
+      )
+    : (
+        <RowNameContext value={name}>
+          <RowCells
+            canExpand={props.canExpand}
+            cells={drawnCells}
+            columnWindow={props.columnWindow}
+            depth={depth}
+            editingColumnId={props.editingColumnId}
+            editingRow={props.editingRow}
+            filler={props.filler}
+            firstDataCellIndex={firstDataCellIndex}
+            last={last}
+            rowLoading={props.rowLoading}
+            rowsBelow={props.rowsBelow}
+            spanning={props.spanning}
+          />
+
+          {renderListRow !== undefined && (
+            <ListCell
+              canExpand={props.canExpand}
+              depth={depth}
+              last={last}
+              leading={drawnCells.length === 0}
+              render={renderListRow}
+              row={row}
+              rowLoading={props.rowLoading}
+            />
+          )}
+        </RowNameContext>
+      );
+
+  return given === undefined && tableParts.row !== null
+    ? <tr ref={props.measureRef} {...dressed(tableParts.row, drawn)}>{content}</tr>
+    : <MantineTable.Tr ref={props.measureRef} {...drawn}>{content}</MantineTable.Tr>;
 }
 
 export const DataRow = memo(DataRowImpl) as typeof DataRowImpl;

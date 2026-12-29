@@ -43,6 +43,7 @@ All the border and background props are rendered by ledger itself rather than Ma
 
 - Stripes and hover flow through the row-background pipeline (below) instead of `:nth-of-type` rules — virtualization spacer rows would break parity, and pinned cells must cover the tint.
 - `withTableBorder` draws its frame on the `main` region so it wraps the (separately rendered) header, body, and footer as one box and stays at the viewport edge under horizontal scroll — four real borders, so `radius` draws continuous corners (see [Borders](#borders)).
+- Mantine's own borders, stripes and hover are off in the tables ledger draws, whatever a theme has for its `Table`s: say them of `DataTable`. What a theme dresses a `Table`'s parts in (`classNames`, `styles`, `attributes`) does reach ledger's rows and cells.
 - `withRowBorders` / `withColumnBorders` become root data-attributes and paint at **cell level** in ledger's layer: the tables are `border-collapse: separate` (inline — the host's unlayered `collapse` would win otherwise), because Chrome does not repaint collapsed borders at stuck sticky positions — cell-level borders travel with pinned rows and columns.
 
 ### Borders
@@ -129,7 +130,7 @@ The Styles API dresses a **slot**: `attributes` reaches every element of that sl
 />
 ```
 
-The types are Mantine's own (`TableTrProps`, `TableTdProps`, `TableThProps`), so Mantine style props (`bg`, `p`, `c`) work alongside plain DOM attributes. Five composition rules:
+The types are Mantine's own (`TableTrProps`, `TableTdProps`, `TableThProps`), so Mantine style props (`bg`, `p`, `c`) work alongside plain DOM attributes. Resolving those takes Mantine's component for the row or the cell, which costs several times the bare element ledger draws where a hook answers nothing: let a function return `undefined` for the rows and cells it has nothing to say of. Five composition rules:
 
 - **ledger's structural props win** — `role`, the `data-*` state contract below, and the ARIA indices. They are the contract the stylesheet and the accessibility tree are written against.
 - **…but only where ledger sets one.** Where ledger has no opinion (a cell's `onClick` when the edit trigger is `double-click`, say) your value stands.
