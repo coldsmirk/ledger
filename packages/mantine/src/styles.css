@@ -741,6 +741,16 @@
     justify-content: center;
   }
 
+  /* A box is animated for whoever is at it, and changes at once where it is changed from elsewhere, as
+     select-all changes one in every row: each animation repaints the table for its whole length, however small
+     it is. Mantine 10 does so of itself; 9 animates every change. */
+  /* stylelint-disable declaration-no-important -- outranks Mantine's unlayered transitions */
+  .ledger-selection-cell:not(:hover, :focus-within) .ledger-selection-control :is(input, svg),
+  .ledger-header-cell:not(:hover, :focus-within) .ledger-selection-control :is(input, svg) {
+    transition: none !important;
+  }
+  /* stylelint-enable declaration-no-important */
+
   /* The reorder handle: quiet dim while something else controls the order (the tooltip says
      what — labels.rowOrderingUnavailable). Its cursor is set inline, since Mantine's button
      carries an unlayered one. */
@@ -760,12 +770,12 @@
     vertical-align: middle;
   }
 
-  /* Expander chevrons rotate open (rows, groups, inline tree cells, expand-all). */
-  .ledger-expander-cell button svg,
-  [data-group-cell] button svg,
-  [data-tree-cell] button svg,
-  .ledger-header-cell button[data-expanded] svg,
-  .ledger-expander-cell button[data-expanded] svg {
+  /* Expander chevrons rotate open (rows, groups, inline tree cells, expand-all), by the same rule: animated
+     under the pointer or the focus that opens them, at once where expand-all or a key opens them. */
+  .ledger-expander-cell button:is(:hover, :focus-visible) svg,
+  [data-group-cell] button:is(:hover, :focus-visible) svg,
+  [data-tree-cell] button:is(:hover, :focus-visible) svg,
+  .ledger-header-cell button:is(:hover, :focus-visible) svg {
     transition: rotate 150ms ease;
   }
 
@@ -1482,11 +1492,10 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .ledger-expander-cell button svg,
-    [data-group-cell] button svg,
-    [data-tree-cell] button svg,
-    .ledger-expander-cell button[data-expanded] svg,
-    .ledger-header-cell button[data-expanded] svg,
+    .ledger-expander-cell button:is(:hover, :focus-visible) svg,
+    [data-group-cell] button:is(:hover, :focus-visible) svg,
+    [data-tree-cell] button:is(:hover, :focus-visible) svg,
+    .ledger-header-cell button:is(:hover, :focus-visible) svg,
     .ledger-columns-panel-handle,
     .ledger-columns-panel-controls {
       transition: none;
