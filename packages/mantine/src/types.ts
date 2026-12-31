@@ -630,7 +630,7 @@ declare module "@tanstack/react-table" {
      */
     align?: "start" | "center" | "end";
     /**
-     * Single-line truncation with a title tooltip (host vocabulary: `Text.truncate`).
+     * Single-line truncation with a tooltip of the whole text (host vocabulary: `Text.truncate`).
      */
     truncate?: boolean;
     /**

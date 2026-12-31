@@ -81,7 +81,7 @@ Contributor-facing: how the package is built, the internal pipelines, and the in
 | `use-pinned-row-offsets.ts` | Measured cumulative sticky offsets for pinned rows, and the variables that say how far each end's reach |
 | `own-elements.ts` | A table's own rows and cells in the DOM, told from those of a table drawn in one of its detail panels or cells |
 | `element-props.ts` | The DOM escape hatch: the `TProps \| (subject) => TProps` shape, and the merge rules that keep ledger's structural props authoritative |
-| `truncate.ts` | The hover-time truncation tooltip — measured on the element, never at render |
+| `truncation-tooltip.tsx` | The table's one tooltip for whatever text is clipped — heard where the pointer goes, measured on the element, never at render |
 | `interactive.ts` | Whether an event is the row's (or the viewport's) own — not a control's inside it, not a portal's bubbling through React — and whether a click ended a text selection: the one definition the row's pointer handlers and the active-row keyboard share |
 | `pinning.ts` / `utils.ts` | Which pinned columns a table of this width holds ([pinning.md](pinning.md#room-for-what-scrolls)), what they come to, and where their cells and a pinned row stick; CSS-variable names; `useEventCallback`; `toPx` |
 | `released-columns.ts` | The pinned columns that are not held, told by the table on screen to the columns panel, which has the instance alone, and to the host |

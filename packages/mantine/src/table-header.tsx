@@ -26,7 +26,6 @@ import { FilterPopover } from "./filter-popover";
 import { headerRowCells } from "./header-cells";
 import { ledgerCommands } from "./ledger-commands";
 import { SIZES } from "./size";
-import { syncTruncationTitle } from "./truncate";
 import { useColumnReorder } from "./use-column-reorder";
 import { useColumnResize } from "./use-column-resize";
 
@@ -201,7 +200,7 @@ function HeaderCell<TData extends RowData>({
                   ? <SortButton column={column} label={label} sorted={sorted} table={table} />
                   : (
                       <div {...getStyles("headerLabel")} data-align={meta?.align}>
-                        <span data-truncate onPointerEnter={syncTruncationTitle}>{label}</span>
+                        <span data-truncate>{label}</span>
                       </div>
                     )}
 
@@ -284,7 +283,7 @@ function SortButton<TData extends RowData>({
       {...getStyles("headerLabel")}
       data-align={column.columnDef.meta?.align}
     >
-      <span data-truncate onPointerEnter={syncTruncationTitle}>{label}</span>
+      <span data-truncate>{label}</span>
 
       <span {...getStyles("sortIndicator")} data-sorted={sorted || undefined}>
         {sorted === "asc" && <icons.sortAsc size={glyph} />}

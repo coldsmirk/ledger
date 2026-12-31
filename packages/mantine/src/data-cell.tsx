@@ -21,7 +21,6 @@ import { pressSelectionCell } from "./selection";
 import { SIZES } from "./size";
 import { dressed } from "./table-parts";
 import { inTree } from "./tree-place";
-import { syncTruncationTitle } from "./truncate";
 import { useEventCallback } from "./utils";
 
 /**
@@ -207,7 +206,7 @@ function cellContent(cell: Cell<any, unknown>, kind: CellKind, editMode: "cell" 
   const content = flexRender(column.columnDef.cell, cell.getContext());
 
   return column.columnDef.meta?.truncate
-    ? <span data-truncate onPointerEnter={syncTruncationTitle}>{content}</span>
+    ? <span data-truncate>{content}</span>
     : content;
 }
 

@@ -54,6 +54,7 @@ import { DataTableSelectionBar } from "./selection-bar";
 import { DEFAULT_SIZE } from "./size";
 import { tableHasFooter } from "./table-footer";
 import { useTableParts } from "./table-parts";
+import { TruncationTooltip } from "./truncation-tooltip";
 import { bodyViewportProps, useBodyLayout } from "./use-body-layout";
 import { useColumnGeometry } from "./use-column-geometry";
 import { useDataTable } from "./use-data-table";
@@ -532,6 +533,8 @@ function DataTableFrame<TData extends RowData>({ frame }: { frame: TableFrame<TD
           onKeyDown: keyboard.onKeyDown
         })}
       />
+
+      <TruncationTooltip main={body.main} />
 
       {status.paginationEnabled && presentation.withPaginationBar
         && <PaginationBar pageSizeOptions={presentation.pageSizeOptions ?? DEFAULT_PAGE_SIZE_OPTIONS} table={table} />}

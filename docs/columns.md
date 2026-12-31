@@ -65,7 +65,7 @@ ledger declaration-merges its presentation surface into TanStack's `ColumnMeta`,
 | --- | --- | --- |
 | `label` | `string` | Plain-text column name for every surface that cannot render the `header` — the columns panel, CSV headers, filter and editor field names. Wins over a string `header`; without either, those surfaces fall back to the column id, so a column whose `header` is a render function should declare one |
 | `align` | `"start" \| "center" \| "end"` | Logical text alignment for header, cells, and footer — RTL-correct by construction. An `end` header leads with its sort mark and opens its filter from the leading edge, so its text lines up with the values under it |
-| `truncate` | `boolean` | Single-line ellipsis, plus a `title` tooltip **when the text is actually clipped** (host vocabulary: `Text.truncate`) |
+| `truncate` | `boolean` | Single-line ellipsis, plus a [tooltip](#truncation-tooltips) of the whole text **where it is actually clipped** (host vocabulary: `Text.truncate`) |
 | `autosize` | `boolean` | The width the column wants is its rendered content's, kept so as the content changes — the header, the rendered cells and the footer, each whole; a `truncate` column wants its typical content and leaves the outliers to the ellipsis. See [A width from the content](sizing.md#a-width-from-the-content) |
 | `grow` | `boolean \| number` | The column's share of the room the table has to spare, on top of the width it wants (CSS's `flex-grow`); `true` is 1, `false` none. Unsaid, the table's `columnGrow` says it, and unsaid there too, the columns with no width of their own take the room. See [Room to spare](sizing.md#room-to-spare) |
 | `shrink` | `boolean` | Where the table has too little room, the column gives way, down to its minimum, before the table scrolls. See [Too little room](sizing.md#too-little-room) |
@@ -82,7 +82,9 @@ ledger declaration-merges its presentation surface into TanStack's `ColumnMeta`,
 
 ### Truncation tooltips
 
-`meta.truncate` clips to one line and resolves its `title` on hover, from the rendered text of the element itself — so a custom `cell` renderer's output is what you read, a non-string value still gets a readable tooltip, and text that fits gets no tooltip at all. Truncated **header** labels behave the same way, with no opt-in. Being a native `title`, it reaches pointer users; for a tooltip that survives keyboard and touch, render your own inside `cell` or attach it through `meta.cellProps` ([DOM props](styling.md#dom-props)).
+`meta.truncate` clips to one line, and a Mantine `Tooltip` says the whole of what was clipped once the pointer has rested on it for half a second. It is read from the rendered text of the element itself — so a custom `cell` renderer's output is what you read, a non-string value still gets a readable tooltip, and text that fits gets none. A `cell` that clips a part of itself, a `<Text truncate>` beside a badge, gets the tooltip of that part. Truncated **header** labels behave the same way, with no opt-in.
+
+The table draws one tooltip, not one for each cell. It takes its look from your theme, as every `Tooltip` does (`components: { Tooltip: Tooltip.extend({ … }) }`). It reaches pointer users; for a tooltip that survives keyboard and touch, render your own inside `cell` or attach it through `meta.cellProps` ([DOM props](styling.md#dom-props)).
 
 ### Hiding the header
 
